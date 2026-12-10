@@ -97,7 +97,9 @@ export function NewVehicle() {
           try {
             await w.action("create", null, p);
             w.setNewOpen(false);
-          } catch {}
+          } catch {
+            // erreur déjà signalée par le fournisseur
+          }
         }}
       >
         <div className="form-section-title">Le véhicule</div>
@@ -191,7 +193,9 @@ function TaskCard({ task, canEdit }: { task: Task; canEdit: boolean }) {
             try {
               await w.action("task_edit", task.id, p);
               setAssigning(false);
-            } catch {}
+            } catch {
+              // erreur déjà signalée par le fournisseur
+            }
           }}
         >
           <label className="form-field">
@@ -223,7 +227,9 @@ function TaskCard({ task, canEdit }: { task: Task; canEdit: boolean }) {
             try {
               await w.action("task_status", task.id, p);
               setEditing(false);
-            } catch {}
+            } catch {
+              // erreur déjà signalée par le fournisseur
+            }
           }}
         >
           <label className="form-field">
@@ -324,7 +330,9 @@ export function VehicleDetail({ id }: { id: string }) {
             try {
               await w.action("case_edit", id, p);
               setEditReception(false);
-            } catch {}
+            } catch {
+              // erreur déjà signalée par le fournisseur
+            }
           }}
         >
           <div className="form-grid">
@@ -419,7 +427,9 @@ export function VehicleDetail({ id }: { id: string }) {
                   try {
                     await w.action("task_add", id, p);
                     setAdd(false);
-                  } catch {}
+                  } catch {
+                    // erreur déjà signalée par le fournisseur
+                  }
                 }}
               >
                 <Field label="Intitulé de l’intervention" name="title" required />
@@ -497,7 +507,9 @@ export function VehicleDetail({ id }: { id: string }) {
                   try {
                     await w.action("quote", id, p);
                     setTab("Interventions");
-                  } catch {}
+                  } catch {
+                    // erreur déjà signalée par le fournisseur
+                  }
                 }}
               >
                 <div className="form-grid">
