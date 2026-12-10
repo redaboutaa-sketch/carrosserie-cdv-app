@@ -283,6 +283,8 @@ export type Database = {
         Args: { p_action: string; p_data?: Json; p_id?: string }
         Returns: string
       }
+      edit_case: { Args: { p_data: Json; p_id: string }; Returns: undefined }
+      edit_task: { Args: { p_data: Json; p_id: string }; Returns: undefined }
       has_role: {
         Args: { r: Database["public"]["Enums"]["app_role"]; u: string }
         Returns: boolean

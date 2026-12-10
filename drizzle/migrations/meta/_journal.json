@@ -15,6 +15,13 @@
       "when": 1796897238637,
       "tag": "0001_secure_profile_trigger",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1796897759581,
+      "tag": "0002_edit_reception_and_assignments",
+      "breakpoints": true
     }
   ]
 }
