@@ -1,5 +1,9 @@
 import { useState } from "react";
+import { useMutation } from "@tanstack/react-query";
+import { useServerFn } from "@tanstack/react-start";
+import { reviewQuote } from "@/lib/quote-review.functions";
 import {
+  Sparkles,
   FileText,
   Plus,
   Send,
@@ -204,6 +208,25 @@ function QuoteDetail({ q, close, edit }: { q: Quote; close: () => void; edit: ()
   const [method, setMethod] = useState<string>("Signature");
   const t = totals(q.lines, q.vat_rate);
   const invoice = s.invoices.find((i) => i.quote_id === q.id);
+  const [checked, setChecked] = useState(false);
+  const review = useServerFn(reviewQuote);
+  const ai = useMutation({
+    mutationFn: () =>
+      review({
+        data: {
+          number: q.number,
+          customer_name: q.customer_name,
+          customer_email: q.customer_email,
+          customer_address: q.customer_address,
+          vehicle: q.vehicle,
+          status: q.status,
+          vat_rate: q.vat_rate,
+          accepted_method: q.accepted_method,
+          sent: !!q.sent_at,
+          lines: q.lines,
+        },
+      }),
+  });
   const pdf = () =>
     downloadDocument({
       type: "Devis",
@@ -243,6 +266,35 @@ function QuoteDetail({ q, close, edit }: { q: Quote; close: () => void; edit: ()
             Accepté le {day(q.accepted_at)} ({q.accepted_method}) · démarrage des travaux notifié
             {q.sent_at && ` · envoyé au client le ${day(q.sent_at)} (mode test)`}
           </p>
+        )}
+        {q.status === "Accepté" && (
+          <div className="quote-review">
+            <div className="quote-review-head">
+              <b>Avant facturation</b>
+              <button
+                className="button secondary small"
+                disabled={ai.isPending}
+                onClick={() => ai.mutate()}
+              >
+                <Sparkles size={14} />{" "}
+                {ai.isPending ? "Analyse en cours…" : ai.data ? "Relancer le résumé" : "Résumé IA"}
+              </button>
+            </div>
+            {ai.data?.error && <p className="form-hint">{ai.data.error}</p>}
+            {ai.isError && <p className="form-hint">Le résumé n’a pas pu être généré.</p>}
+            {ai.data?.text && <p className="quote-review-text">{ai.data.text}</p>}
+            <p className="form-hint">
+              Suggestion générée par IA, à contrôler : elle ne remplace pas votre vérification.
+            </p>
+            <label className="quote-review-check">
+              <input
+                type="checkbox"
+                checked={checked}
+                onChange={(e) => setChecked(e.target.checked)}
+              />{" "}
+              J’ai vérifié les montants, le client et les lignes du devis
+            </label>
+          </div>
         )}
         <div className="quote-actions">
           <button className="button secondary small" onClick={pdf}>
@@ -293,7 +345,8 @@ function QuoteDetail({ q, close, edit }: { q: Quote; close: () => void; edit: ()
           {q.status === "Accepté" && (
             <button
               className="button primary small"
-              disabled={s.busy}
+              disabled={s.busy || !checked}
+              title={checked ? undefined : "Confirmez d’abord la vérification"}
               onClick={() => s.act("invoice", q.id)}
             >
               <Receipt size={14} /> Transformer en facture

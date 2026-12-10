@@ -35,3 +35,7 @@
 .table-toolbar select,.subpage-toolbar select{height:38px;border:1px solid var(--border);border-radius:6px;padding:0 12px;background:var(--card);color:var(--foreground);font-size:11px;cursor:pointer}
 .kanban-column{border:1px solid var(--border)}
 @media(max-width:760px){.subpage-toolbar select{flex:1;min-width:0}.quote-tabs button{flex:1}}
+.quote-review{border:1px solid var(--border);border-radius:10px;padding:12px;margin:10px 0;display:grid;gap:8px}
+.quote-review-head{display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap}
+.quote-review-text{white-space:pre-wrap;font-size:.9rem;margin:0}
+.quote-review-check{display:flex;gap:8px;align-items:flex-start;font-size:.9rem}
