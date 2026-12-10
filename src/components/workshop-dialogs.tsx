@@ -1,4 +1,5 @@
 import { useState, useEffect, type ReactNode, type FormEvent } from "react";
+import logo from "@/assets/logo-carrosserie-vendeville.png.asset.json";
 import { Dialog, DialogContent, DialogTitle, DialogDescription } from "@/components/ui/dialog";
 import {
   X,
@@ -28,16 +29,19 @@ export function Modal({
   children,
   close,
   wide = false,
+  header,
 }: {
   title: string;
   description: string;
   children: ReactNode;
   close: () => void;
   wide?: boolean;
+  header?: ReactNode;
 }) {
   return (
     <Dialog open onOpenChange={(v) => !v && close()}>
-      <DialogContent className={`workshop-modal ${wide ? "wide" : ""}`}>
+      <DialogContent className={`workshop-modal ${wide ? "wide" : ""} ${header ? "has-logo" : ""}`}>
+        {header}
         <DialogTitle>{title}</DialogTitle>
         <DialogDescription>{description}</DialogDescription>
         {children}
@@ -748,6 +752,16 @@ export function LoginModal() {
       }
       description="Accès réservé aux collaborateurs autorisés de la Carrosserie de Vendeville."
       close={() => w.setLoginOpen(false)}
+      header={
+        <div className="login-logo">
+          <img
+            src={logo.url}
+            alt="Carrosserie de Vendeville — carrosserie, peinture, pare-brise"
+            width={801}
+            height={401}
+          />
+        </div>
+      }
     >
       <form
         onSubmit={async (e) => {

@@ -40,3 +40,4 @@ use the editor.
 - Keep customer/vehicle schemas and demo registry rules in `src/lib/registry.ts`, and shared registry state in `src/components/registry-provider.tsx`, so navigation preserves ephemeral demo edits.
 - Registry records are office-only, written through role-checked RPCs; case links are explicit and never rewrite historical reception fields.
 - Quote/invoice rules, rates and legal mentions live in `src/lib/quotes.ts` (PDF in `src/lib/quote-pdf.ts`); Cloud writes go through `quote_action` RPC only; invoices are immutable snapshots with chronological numbering.
+- Brand visuals: the real logo is the CDN asset `src/assets/logo-carrosserie-vendeville.png.asset.json`, shown unframed on dark zones whose colour matches its background; accent blue = `--primary`, taupe = `--border`/`--secondary`; status colours stay semantic.

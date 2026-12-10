@@ -19,6 +19,7 @@ import {
 import { useState, type ReactNode } from "react";
 import { useWorkshop } from "./workshop-provider";
 import { VehicleDetail, NewVehicle, LoginModal } from "./workshop-dialogs";
+import logo from "@/assets/logo-carrosserie-vendeville.png.asset.json";
 import { supabase } from "@/integrations/supabase/client";
 const nav = [
   { to: "/" as const, label: "Tableau de bord", icon: LayoutDashboard },
@@ -39,12 +40,13 @@ export function WorkshopShell({ children }: { children: ReactNode }) {
     <div className="app-shell">
       <aside className={`sidebar ${mobile ? "mobile-open" : ""}`}>
         <Link to="/" className="brand" onClick={() => setMobile(false)}>
-          <span className="brand-mark">
-            <Car size={23} />
-          </span>
-          <span>
-            CARROSSERIE<span className="brand-sub">DE VENDEVILLE</span>
-          </span>
+          <img
+            className="brand-logo"
+            src={logo.url}
+            alt="Carrosserie de Vendeville — carrosserie, peinture, pare-brise"
+            width={801}
+            height={401}
+          />
         </Link>
         <div className="workspace-label">ESPACE ATELIER</div>
         <nav>
