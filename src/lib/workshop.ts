@@ -180,6 +180,15 @@ export function demoAction(
     c.quote_validated_at = now;
     c.quote_method = p["method"] ?? "Signature";
     title = "Devis validé par le client";
+    if (p["notify"])
+      d.notifications.unshift({
+        id: `quote-${now}`,
+        case_id: c.id,
+        title: `Devis ${p["reference"]} accepté · démarrage des travaux autorisé`,
+        created_at: now,
+        recipient_id: null,
+        read_at: null,
+      });
   }
   if (action === "task_add") {
     if (!c.quote_validated_at) throw Error("Validez le devis avant les interventions");

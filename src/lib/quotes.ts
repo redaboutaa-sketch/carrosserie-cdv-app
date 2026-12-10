@@ -1,0 +1,205 @@
+import type { Case } from "./workshop";
+
+export const quoteStatuses = ["Brouillon", "Accepté", "Refusé", "Facturé"] as const;
+export type QuoteStatus = (typeof quoteStatuses)[number];
+export const acceptMethods = ["Signature", "Téléphone", "E-mail", "En personne"] as const;
+export type QuoteLine = { kind: string; label: string; qty: number; unit_price: number };
+export type Quote = {
+  id: string;
+  number: string;
+  case_id: string;
+  customer_name: string;
+  customer_email: string;
+  customer_address: string;
+  vehicle: string;
+  lines: QuoteLine[];
+  vat_rate: number;
+  status: QuoteStatus;
+  accepted_at: string | null;
+  accepted_method: string | null;
+  sent_at: string | null;
+  created_at: string;
+};
+export type Invoice = {
+  id: string;
+  number: string;
+  quote_id: string;
+  case_id: string;
+  customer_name: string;
+  customer_email: string;
+  customer_address: string;
+  vehicle: string;
+  lines: QuoteLine[];
+  vat_rate: number;
+  issued_at: string;
+};
+export type QuoteInput = {
+  case_id: string;
+  customer_name: string;
+  customer_email: string;
+  customer_address: string;
+  lines: QuoteLine[];
+  vat_rate: number;
+};
+
+/** Tarifs horaires HT de l'atelier (modifiables ici). */
+export const lineKinds: { kind: string; label: string; unit: string; price: number }[] = [
+  { kind: "T1", label: "Main-d’œuvre T1", unit: "h", price: 95 },
+  { kind: "T2", label: "Main-d’œuvre T2", unit: "h", price: 105 },
+  { kind: "T3", label: "Main-d’œuvre T3", unit: "h", price: 105 },
+  { kind: "Peinture", label: "Main-d’œuvre peinture", unit: "h", price: 85 },
+  { kind: "Ingrédients", label: "Ingrédients peinture", unit: "unité", price: 75 },
+  { kind: "Pièce", label: "Pièce", unit: "u", price: 0 },
+  { kind: "Autre", label: "Autre", unit: "u", price: 0 },
+];
+
+/** Mentions légales imprimées sur les devis et factures. Les champs « à compléter » attendent les informations officielles de l'entreprise. */
+export const company = {
+  name: "Carrosserie de Vendeville",
+  address: "21 rue de Faches, 59175 Vendeville",
+  legalForm: "Forme juridique et capital : à compléter",
+  siret: "SIRET : à compléter",
+  vat: "N° TVA intracommunautaire : à compléter",
+  insurance: "Assurance responsabilité civile professionnelle : à compléter",
+};
+export const quoteMentions = [
+  "Devis gratuit, valable 30 jours à compter de sa date d’émission.",
+  "Les travaux ne débutent qu’après acceptation écrite ou signée du présent devis.",
+  "Les pièces remplacées sont tenues à la disposition du client, sauf pièces échangées en échange standard.",
+  "Tout travail supplémentaire fera l’objet d’un devis complémentaire.",
+];
+export const invoiceMentions = [
+  "Paiement à réception de la facture. Aucun escompte pour paiement anticipé.",
+  "En cas de retard de paiement : pénalités au taux de trois fois le taux d’intérêt légal, et indemnité forfaitaire pour frais de recouvrement de 40 € (clients professionnels, art. L441-10 du Code de commerce).",
+];
+
+const round = (n: number) => Math.round(n * 100) / 100;
+export function totals(lines: QuoteLine[], vatRate: number) {
+  const ht = round(lines.reduce((s, l) => s + l.qty * l.unit_price, 0));
+  const vat = round((ht * vatRate) / 100);
+  return { ht, vat, ttc: round(ht + vat) };
+}
+export function validateQuote(p: QuoteInput) {
+  if (!p.case_id) throw Error("Choisissez le dossier du véhicule");
+  if (!p.customer_name.trim()) throw Error("Renseignez le client");
+  if (!p.lines.length) throw Error("Ajoutez au moins une ligne");
+  for (const l of p.lines)
+    if (!l.label.trim() || !(l.qty > 0) || !(l.unit_price >= 0))
+      throw Error("Ligne de devis invalide");
+  if (!(p.vat_rate >= 0)) throw Error("Taux de TVA invalide");
+}
+
+export type QuoteState = {
+  quotes: Quote[];
+  invoices: Invoice[];
+  seq: { quote: number; invoice: number };
+};
+const year = (now: string) => now.slice(0, 4);
+const pad = (n: number) => String(n).padStart(4, "0");
+
+export function quoteDemo(
+  s: QuoteState,
+  action: "save" | "accept" | "refuse" | "send" | "invoice",
+  id: string | null,
+  p: Partial<QuoteInput> & { method?: string },
+  now: string,
+  cases: Case[] = [],
+): QuoteState {
+  const d: QuoteState = structuredClone(s);
+  if (action === "save") {
+    const input = p as QuoteInput;
+    validateQuote(input);
+    if (!id) {
+      const c = cases.find((c) => c.id === input.case_id);
+      if (!c) throw Error("Dossier introuvable");
+      d.seq.quote += 1;
+      d.quotes.unshift({
+        id: `quote-${d.seq.quote}`,
+        number: `D-${year(now)}-${pad(d.seq.quote)}`,
+        case_id: c.id,
+        customer_name: input.customer_name,
+        customer_email: input.customer_email,
+        customer_address: input.customer_address,
+        vehicle: `${c.brand} ${c.model} · ${c.plate}`,
+        lines: input.lines,
+        vat_rate: input.vat_rate,
+        status: "Brouillon",
+        accepted_at: null,
+        accepted_method: null,
+        sent_at: null,
+        created_at: now,
+      });
+      return d;
+    }
+  }
+  const q = d.quotes.find((q) => q.id === id);
+  if (!q) throw Error("Devis introuvable");
+  if (action === "save") {
+    if (q.status !== "Brouillon") throw Error("Seul un devis en brouillon est modifiable");
+    const input = p as QuoteInput;
+    Object.assign(q, {
+      customer_name: input.customer_name,
+      customer_email: input.customer_email,
+      customer_address: input.customer_address,
+      lines: input.lines,
+      vat_rate: input.vat_rate,
+    });
+  } else if (action === "accept") {
+    if (q.status !== "Brouillon") throw Error("Ce devis n’est plus en brouillon");
+    if (!acceptMethods.includes(p.method as never)) throw Error("Mode d’acceptation invalide");
+    q.status = "Accepté";
+    q.accepted_at = now;
+    q.accepted_method = p.method!;
+  } else if (action === "refuse") {
+    if (q.status !== "Brouillon") throw Error("Ce devis n’est plus en brouillon");
+    q.status = "Refusé";
+  } else if (action === "send") {
+    if (q.status !== "Accepté" && q.status !== "Facturé")
+      throw Error("Le devis doit être accepté avant l’envoi");
+    q.sent_at = now;
+  } else if (action === "invoice") {
+    if (q.status !== "Accepté") throw Error("Seul un devis accepté peut être facturé");
+    d.seq.invoice += 1;
+    d.invoices.unshift({
+      id: `invoice-${d.seq.invoice}`,
+      number: `F-${year(now)}-${pad(d.seq.invoice)}`,
+      quote_id: q.id,
+      case_id: q.case_id,
+      customer_name: q.customer_name,
+      customer_email: q.customer_email,
+      customer_address: q.customer_address,
+      vehicle: q.vehicle,
+      lines: structuredClone(q.lines),
+      vat_rate: q.vat_rate,
+      issued_at: now,
+    });
+    q.status = "Facturé";
+  }
+  return d;
+}
+
+export function makeQuoteDemo(cases: Case[]): QuoteState {
+  let s: QuoteState = { quotes: [], invoices: [], seq: { quote: 0, invoice: 0 } };
+  const now = "2026-12-09T09:00:00Z";
+  for (const c of cases.filter((c) => !c.quote_validated_at))
+    s = quoteDemo(
+      s,
+      "save",
+      null,
+      {
+        case_id: c.id,
+        customer_name: c.client_name,
+        customer_email: "",
+        customer_address: "",
+        vat_rate: 20,
+        lines: [
+          { kind: "T1", label: "Main-d’œuvre T1 · dépose et repose", qty: 2.5, unit_price: 95 },
+          { kind: "Peinture", label: "Main-d’œuvre peinture", qty: 3, unit_price: 85 },
+          { kind: "Ingrédients", label: "Ingrédients peinture", qty: 2, unit_price: 75 },
+        ],
+      },
+      now,
+      cases,
+    );
+  return s;
+}

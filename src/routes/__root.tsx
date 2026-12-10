@@ -10,6 +10,7 @@ import {
 } from "@tanstack/react-router";
 import { useEffect, type ReactNode } from "react";
 import { RegistryProvider } from "@/components/registry-provider";
+import { QuotesProvider } from "@/components/quotes-provider";
 import { WorkshopProvider } from "@/components/workshop-provider";
 import { Toaster } from "@/components/ui/sonner";
 
@@ -139,8 +140,10 @@ function RootComponent() {
       {/* Required: nested routes render here. Removing <WorkshopProvider><RegistryProvider><Outlet /><Toaster /></RegistryProvider></WorkshopProvider> breaks all child routes. */}
       <WorkshopProvider>
         <RegistryProvider>
-          <Outlet />
-          <Toaster />
+          <QuotesProvider>
+            <Outlet />
+            <Toaster />
+          </QuotesProvider>
         </RegistryProvider>
       </WorkshopProvider>
     </QueryClientProvider>

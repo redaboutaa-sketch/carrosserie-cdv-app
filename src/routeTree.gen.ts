@@ -11,6 +11,7 @@
 import { Route as rootRouteImport } from './routes/__root'
 import { Route as IndexRouteImport } from './routes/index'
 import { Route as ClientsRouteImport } from './routes/clients'
+import { Route as DevisRouteImport } from './routes/devis'
 import { Route as EquipeRouteImport } from './routes/equipe'
 import { Route as InterventionsRouteImport } from './routes/interventions'
 import { Route as NotificationsRouteImport } from './routes/notifications'
@@ -26,6 +27,11 @@ const IndexRoute = IndexRouteImport.update({
 const ClientsRoute = ClientsRouteImport.update({
   id: '/clients',
   path: '/clients',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const DevisRoute = DevisRouteImport.update({
+  id: '/devis',
+  path: '/devis',
   getParentRoute: () => rootRouteImport,
 } as any)
 const EquipeRoute = EquipeRouteImport.update({
@@ -62,6 +68,7 @@ const VehiculesRoute = VehiculesRouteImport.update({
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
   '/clients': typeof ClientsRoute
+  '/devis': typeof DevisRoute
   '/equipe': typeof EquipeRoute
   '/interventions': typeof InterventionsRoute
   '/notifications': typeof NotificationsRoute
@@ -72,6 +79,7 @@ export interface FileRoutesByFullPath {
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
   '/clients': typeof ClientsRoute
+  '/devis': typeof DevisRoute
   '/equipe': typeof EquipeRoute
   '/interventions': typeof InterventionsRoute
   '/notifications': typeof NotificationsRoute
@@ -83,6 +91,7 @@ export interface FileRoutesById {
   __root__: typeof rootRouteImport
   '/': typeof IndexRoute
   '/clients': typeof ClientsRoute
+  '/devis': typeof DevisRoute
   '/equipe': typeof EquipeRoute
   '/interventions': typeof InterventionsRoute
   '/notifications': typeof NotificationsRoute
@@ -95,6 +104,7 @@ export interface FileRouteTypes {
   fullPaths:
     | '/'
     | '/clients'
+    | '/devis'
     | '/equipe'
     | '/interventions'
     | '/notifications'
@@ -105,6 +115,7 @@ export interface FileRouteTypes {
   to:
     | '/'
     | '/clients'
+    | '/devis'
     | '/equipe'
     | '/interventions'
     | '/notifications'
@@ -115,6 +126,7 @@ export interface FileRouteTypes {
     | '__root__'
     | '/'
     | '/clients'
+    | '/devis'
     | '/equipe'
     | '/interventions'
     | '/notifications'
@@ -126,6 +138,7 @@ export interface FileRouteTypes {
 export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
   ClientsRoute: typeof ClientsRoute
+  DevisRoute: typeof DevisRoute
   EquipeRoute: typeof EquipeRoute
   InterventionsRoute: typeof InterventionsRoute
   NotificationsRoute: typeof NotificationsRoute
@@ -148,6 +161,13 @@ declare module '@tanstack/react-router' {
       path: '/clients'
       fullPath: '/clients'
       preLoaderRoute: typeof ClientsRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/devis': {
+      id: '/devis'
+      path: '/devis'
+      fullPath: '/devis'
+      preLoaderRoute: typeof DevisRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/equipe': {
@@ -198,6 +218,7 @@ declare module '@tanstack/react-router' {
 const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
   ClientsRoute: ClientsRoute,
+  DevisRoute: DevisRoute,
   EquipeRoute: EquipeRoute,
   InterventionsRoute: InterventionsRoute,
   NotificationsRoute: NotificationsRoute,

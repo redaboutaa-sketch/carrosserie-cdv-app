@@ -14,7 +14,10 @@
 - [x] Phase 2 — clients et véhicules : fiches, coordonnées, types, VIN, recherche, rattachement et historique.
 - [x] Créations, modifications, VIN, recherche, historique et affichage mobile vérifiés en démonstration ; 17 tests réussis.
 - [ ] Répertoire Cloud connecté : contrôle utilisateur en attente d’un compte autorisé.
-- [ ] Phase 2 — devis et planning : après les fiches clients/véhicules et présentation du périmètre.
+- [x] Phase 2 — devis : page Devis, acceptation (notification de démarrage des travaux), envoi au client en mode test avec PDF et mentions légales, transformation en facture ; 21 tests.
+- [ ] Mentions légales : SIRET, TVA intracommunautaire, forme juridique et assurance à fournir par le propriétaire.
+- [ ] Envoi réel des devis par e-mail : en attente d'un domaine d'envoi.
+- [ ] Phase 2 — planning : après les fiches clients/véhicules et présentation du périmètre.
 - [ ] Phase 3 : fournisseurs, pièces, facturation et rentabilité ; après phase 2 et présentation.
 - [ ] Phase 4 : site commercial et espace client ; après phase 3 et présentation.
 - [ ] Phase 5 : notifications et assistant IA ; après phase 4 et présentation.

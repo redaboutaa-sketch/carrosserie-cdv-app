@@ -165,6 +165,67 @@ export type Database = {
           },
         ]
       }
+      invoices: {
+        Row: {
+          case_id: string
+          customer_address: string
+          customer_email: string
+          customer_name: string
+          id: string
+          issued_at: string
+          issued_by: string | null
+          lines: NonNullable<Json>
+          number: string
+          quote_id: string
+          vat_rate: number
+          vehicle: string
+        }
+        ComputedFields: never
+        Insert: {
+          case_id: string
+          customer_address?: string
+          customer_email?: string
+          customer_name: string
+          id?: string
+          issued_at?: string
+          issued_by?: string | null
+          lines: NonNullable<Json>
+          number?: string
+          quote_id: string
+          vat_rate: number
+          vehicle?: string
+        }
+        Update: {
+          case_id?: string
+          customer_address?: string
+          customer_email?: string
+          customer_name?: string
+          id?: string
+          issued_at?: string
+          issued_by?: string | null
+          lines?: NonNullable<Json>
+          number?: string
+          quote_id?: string
+          vat_rate?: number
+          vehicle?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "invoices_case_id_fkey"
+            columns: ["case_id"]
+            isOneToOne: false
+            referencedRelation: "cases"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "invoices_quote_id_fkey"
+            columns: ["quote_id"]
+            isOneToOne: true
+            referencedRelation: "quotes"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       notifications: {
         Row: {
           case_id: string
@@ -219,6 +280,69 @@ export type Database = {
           id?: string
         }
         Relationships: []
+      }
+      quotes: {
+        Row: {
+          accepted_at: string | null
+          accepted_method: string | null
+          case_id: string
+          created_at: string
+          created_by: string | null
+          customer_address: string
+          customer_email: string
+          customer_name: string
+          id: string
+          lines: NonNullable<Json>
+          number: string
+          sent_at: string | null
+          status: string
+          vat_rate: number
+          vehicle: string
+        }
+        ComputedFields: never
+        Insert: {
+          accepted_at?: string | null
+          accepted_method?: string | null
+          case_id: string
+          created_at?: string
+          created_by?: string | null
+          customer_address?: string
+          customer_email?: string
+          customer_name: string
+          id?: string
+          lines?: NonNullable<Json>
+          number?: string
+          sent_at?: string | null
+          status?: string
+          vat_rate?: number
+          vehicle?: string
+        }
+        Update: {
+          accepted_at?: string | null
+          accepted_method?: string | null
+          case_id?: string
+          created_at?: string
+          created_by?: string | null
+          customer_address?: string
+          customer_email?: string
+          customer_name?: string
+          id?: string
+          lines?: NonNullable<Json>
+          number?: string
+          sent_at?: string | null
+          status?: string
+          vat_rate?: number
+          vehicle?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "quotes_case_id_fkey"
+            columns: ["case_id"]
+            isOneToOne: false
+            referencedRelation: "cases"
+            referencedColumns: ["id"]
+          },
+        ]
       }
       registry_events: {
         Row: {
@@ -458,6 +582,10 @@ export type Database = {
       link_case_vehicle: {
         Args: { p_case: string; p_vehicle: string }
         Returns: undefined
+      }
+      quote_action: {
+        Args: { p_action: string; p_data: Json; p_id: string }
+        Returns: string
       }
       save_customer: { Args: { p_data: Json; p_id?: string }; Returns: string }
       save_vehicle: { Args: { p_data: Json; p_id?: string }; Returns: string }
