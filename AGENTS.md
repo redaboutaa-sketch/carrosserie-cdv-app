@@ -36,3 +36,6 @@ use the editor.
 - Keep roles in `user_roles`, never editable profile metadata; new signups get no workshop role automatically.
 - Private documents use the `dossiers` bucket with case-scoped access and short-lived signed URLs.
 - Shared navigation and workshop state are in `src/components`; each main section has a TanStack file route, and filters use URL search parameters.
+
+- Keep customer/vehicle schemas and demo registry rules in `src/lib/registry.ts`, and shared registry state in `src/components/registry-provider.tsx`, so navigation preserves ephemeral demo edits.
+- Registry records are office-only, written through role-checked RPCs; case links are explicit and never rewrite historical reception fields.

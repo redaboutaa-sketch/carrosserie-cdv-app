@@ -10,15 +10,22 @@
 
 import { Route as rootRouteImport } from './routes/__root'
 import { Route as IndexRouteImport } from './routes/index'
+import { Route as ClientsRouteImport } from './routes/clients'
 import { Route as EquipeRouteImport } from './routes/equipe'
 import { Route as InterventionsRouteImport } from './routes/interventions'
 import { Route as NotificationsRouteImport } from './routes/notifications'
 import { Route as ParametresRouteImport } from './routes/parametres'
 import { Route as ResetPasswordRouteImport } from './routes/reset-password'
+import { Route as VehiculesRouteImport } from './routes/vehicules'
 
 const IndexRoute = IndexRouteImport.update({
   id: '/',
   path: '/',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ClientsRoute = ClientsRouteImport.update({
+  id: '/clients',
+  path: '/clients',
   getParentRoute: () => rootRouteImport,
 } as any)
 const EquipeRoute = EquipeRouteImport.update({
@@ -46,66 +53,85 @@ const ResetPasswordRoute = ResetPasswordRouteImport.update({
   path: '/reset-password',
   getParentRoute: () => rootRouteImport,
 } as any)
+const VehiculesRoute = VehiculesRouteImport.update({
+  id: '/vehicules',
+  path: '/vehicules',
+  getParentRoute: () => rootRouteImport,
+} as any)
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
+  '/clients': typeof ClientsRoute
   '/equipe': typeof EquipeRoute
   '/interventions': typeof InterventionsRoute
   '/notifications': typeof NotificationsRoute
   '/parametres': typeof ParametresRoute
   '/reset-password': typeof ResetPasswordRoute
+  '/vehicules': typeof VehiculesRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
+  '/clients': typeof ClientsRoute
   '/equipe': typeof EquipeRoute
   '/interventions': typeof InterventionsRoute
   '/notifications': typeof NotificationsRoute
   '/parametres': typeof ParametresRoute
   '/reset-password': typeof ResetPasswordRoute
+  '/vehicules': typeof VehiculesRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
   '/': typeof IndexRoute
+  '/clients': typeof ClientsRoute
   '/equipe': typeof EquipeRoute
   '/interventions': typeof InterventionsRoute
   '/notifications': typeof NotificationsRoute
   '/parametres': typeof ParametresRoute
   '/reset-password': typeof ResetPasswordRoute
+  '/vehicules': typeof VehiculesRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
   fullPaths:
     | '/'
+    | '/clients'
     | '/equipe'
     | '/interventions'
     | '/notifications'
     | '/parametres'
     | '/reset-password'
+    | '/vehicules'
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/'
+    | '/clients'
     | '/equipe'
     | '/interventions'
     | '/notifications'
     | '/parametres'
     | '/reset-password'
+    | '/vehicules'
   id:
     | '__root__'
     | '/'
+    | '/clients'
     | '/equipe'
     | '/interventions'
     | '/notifications'
     | '/parametres'
     | '/reset-password'
+    | '/vehicules'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
+  ClientsRoute: typeof ClientsRoute
   EquipeRoute: typeof EquipeRoute
   InterventionsRoute: typeof InterventionsRoute
   NotificationsRoute: typeof NotificationsRoute
   ParametresRoute: typeof ParametresRoute
   ResetPasswordRoute: typeof ResetPasswordRoute
+  VehiculesRoute: typeof VehiculesRoute
 }
 
 declare module '@tanstack/react-router' {
@@ -115,6 +141,13 @@ declare module '@tanstack/react-router' {
       path: '/'
       fullPath: '/'
       preLoaderRoute: typeof IndexRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/clients': {
+      id: '/clients'
+      path: '/clients'
+      fullPath: '/clients'
+      preLoaderRoute: typeof ClientsRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/equipe': {
@@ -152,16 +185,25 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ResetPasswordRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/vehicules': {
+      id: '/vehicules'
+      path: '/vehicules'
+      fullPath: '/vehicules'
+      preLoaderRoute: typeof VehiculesRouteImport
+      parentRoute: typeof rootRouteImport
+    }
   }
 }
 
 const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
+  ClientsRoute: ClientsRoute,
   EquipeRoute: EquipeRoute,
   InterventionsRoute: InterventionsRoute,
   NotificationsRoute: NotificationsRoute,
   ParametresRoute: ParametresRoute,
   ResetPasswordRoute: ResetPasswordRoute,
+  VehiculesRoute: VehiculesRoute,
 }
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)

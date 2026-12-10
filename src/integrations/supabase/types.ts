@@ -32,6 +32,7 @@ export type Database = {
           quote_validated_by: string | null
           reason: string
           returned_at: string | null
+          vehicle_id: string | null
         }
         ComputedFields: never
         Insert: {
@@ -51,6 +52,7 @@ export type Database = {
           quote_validated_by?: string | null
           reason?: string
           returned_at?: string | null
+          vehicle_id?: string | null
         }
         Update: {
           brand?: string
@@ -69,6 +71,64 @@ export type Database = {
           quote_validated_by?: string | null
           reason?: string
           returned_at?: string | null
+          vehicle_id?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "cases_vehicle_id_fkey"
+            columns: ["vehicle_id"]
+            isOneToOne: false
+            referencedRelation: "vehicles"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      customers: {
+        Row: {
+          address: string
+          city: string
+          company: string
+          created_at: string
+          email: string
+          id: string
+          kind: string
+          name: string
+          notes: string
+          phone: string
+          postal_code: string
+          siret: string
+          updated_at: string
+        }
+        ComputedFields: never
+        Insert: {
+          address?: string
+          city?: string
+          company?: string
+          created_at?: string
+          email?: string
+          id?: string
+          kind?: string
+          name: string
+          notes?: string
+          phone?: string
+          postal_code?: string
+          siret?: string
+          updated_at?: string
+        }
+        Update: {
+          address?: string
+          city?: string
+          company?: string
+          created_at?: string
+          email?: string
+          id?: string
+          kind?: string
+          name?: string
+          notes?: string
+          phone?: string
+          postal_code?: string
+          siret?: string
+          updated_at?: string
         }
         Relationships: []
       }
@@ -159,6 +219,49 @@ export type Database = {
           id?: string
         }
         Relationships: []
+      }
+      registry_events: {
+        Row: {
+          actor_id: string | null
+          created_at: string
+          customer_id: string | null
+          id: string
+          title: string
+          vehicle_id: string | null
+        }
+        ComputedFields: never
+        Insert: {
+          actor_id?: string | null
+          created_at?: string
+          customer_id?: string | null
+          id?: string
+          title: string
+          vehicle_id?: string | null
+        }
+        Update: {
+          actor_id?: string | null
+          created_at?: string
+          customer_id?: string | null
+          id?: string
+          title?: string
+          vehicle_id?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "registry_events_customer_id_fkey"
+            columns: ["customer_id"]
+            isOneToOne: false
+            referencedRelation: "customers"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "registry_events_vehicle_id_fkey"
+            columns: ["vehicle_id"]
+            isOneToOne: false
+            referencedRelation: "vehicles"
+            referencedColumns: ["id"]
+          },
+        ]
       }
       sms_logs: {
         Row: {
@@ -273,6 +376,63 @@ export type Database = {
         }
         Relationships: []
       }
+      vehicles: {
+        Row: {
+          brand: string
+          created_at: string
+          customer_id: string
+          engine: string
+          first_registration: string | null
+          id: string
+          mileage: number
+          model: string
+          notes: string
+          plate: string
+          plate_key: string | null
+          updated_at: string
+          vin: string
+        }
+        ComputedFields: never
+        Insert: {
+          brand: string
+          created_at?: string
+          customer_id: string
+          engine?: string
+          first_registration?: string | null
+          id?: string
+          mileage?: number
+          model: string
+          notes?: string
+          plate: string
+          plate_key?: never
+          updated_at?: string
+          vin?: string
+        }
+        Update: {
+          brand?: string
+          created_at?: string
+          customer_id?: string
+          engine?: string
+          first_registration?: string | null
+          id?: string
+          mileage?: number
+          model?: string
+          notes?: string
+          plate?: string
+          plate_key?: never
+          updated_at?: string
+          vin?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "vehicles_customer_id_fkey"
+            columns: ["customer_id"]
+            isOneToOne: false
+            referencedRelation: "customers"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
     }
     Views: {
       [_ in never]: never
@@ -283,6 +443,10 @@ export type Database = {
         Args: { p_action: string; p_data?: Json; p_id?: string }
         Returns: string
       }
+      create_vehicle_case: {
+        Args: { p_data: Json; p_vehicle: string }
+        Returns: string
+      }
       edit_case: { Args: { p_data: Json; p_id: string }; Returns: undefined }
       edit_task: { Args: { p_data: Json; p_id: string }; Returns: undefined }
       has_role: {
@@ -291,6 +455,12 @@ export type Database = {
       }
       is_office: { Args: Record<PropertyKey, never>; Returns: boolean }
       is_staff: { Args: Record<PropertyKey, never>; Returns: boolean }
+      link_case_vehicle: {
+        Args: { p_case: string; p_vehicle: string }
+        Returns: undefined
+      }
+      save_customer: { Args: { p_data: Json; p_id?: string }; Returns: string }
+      save_vehicle: { Args: { p_data: Json; p_id?: string }; Returns: string }
       set_staff_role: {
         Args: {
           p_role: Database["public"]["Enums"]["app_role"]

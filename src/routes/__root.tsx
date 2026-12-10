@@ -9,6 +9,7 @@ import {
   type ErrorComponentProps,
 } from "@tanstack/react-router";
 import { useEffect, type ReactNode } from "react";
+import { RegistryProvider } from "@/components/registry-provider";
 import { WorkshopProvider } from "@/components/workshop-provider";
 import { Toaster } from "@/components/ui/sonner";
 
@@ -84,16 +85,25 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
       { charSet: "utf-8" },
       { name: "viewport", content: "width=device-width, initial-scale=1" },
       { title: "Carrosserie de Vendeville" },
-      { name: "description", content: "Suivi sécurisé des véhicules et des interventions de votre atelier." },
+      {
+        name: "description",
+        content: "Suivi sécurisé des véhicules et des interventions de votre atelier.",
+      },
       { name: "author", content: "Lovable" },
       { property: "og:title", content: "Carrosserie de Vendeville" },
-      { property: "og:description", content: "Suivi sécurisé des véhicules et des interventions de votre atelier." },
+      {
+        property: "og:description",
+        content: "Suivi sécurisé des véhicules et des interventions de votre atelier.",
+      },
       { property: "og:type", content: "website" },
       { name: "twitter:card", content: "summary_large_image" },
       { name: "twitter:site", content: "@Lovable" },
     ],
     links: [
-      { rel: "stylesheet", href: "https://fonts.googleapis.com/css2?family=Inter:wght@400;450;500;550;600;650;700;750&display=swap" },
+      {
+        rel: "stylesheet",
+        href: "https://fonts.googleapis.com/css2?family=Inter:wght@400;450;500;550;600;650;700;750&display=swap",
+      },
       {
         rel: "stylesheet",
         href: appCss,
@@ -126,8 +136,13 @@ function RootComponent() {
 
   return (
     <QueryClientProvider client={queryClient}>
-      {/* Required: nested routes render here. Removing <WorkshopProvider><Outlet /><Toaster /></WorkshopProvider> breaks all child routes. */}
-      <WorkshopProvider><Outlet /><Toaster /></WorkshopProvider>
+      {/* Required: nested routes render here. Removing <WorkshopProvider><RegistryProvider><Outlet /><Toaster /></RegistryProvider></WorkshopProvider> breaks all child routes. */}
+      <WorkshopProvider>
+        <RegistryProvider>
+          <Outlet />
+          <Toaster />
+        </RegistryProvider>
+      </WorkshopProvider>
     </QueryClientProvider>
   );
 }

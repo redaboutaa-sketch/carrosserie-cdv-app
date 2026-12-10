@@ -20,6 +20,7 @@ export type Task = {
 };
 export type Case = {
   id: string;
+  vehicle_id?: string | null;
   plate: string;
   brand: string;
   model: string;
@@ -98,6 +99,7 @@ export function demoAction(
   if (action === "create") {
     c = {
       id: `demo-${now}`,
+      vehicle_id: p["vehicle_id"] || null,
       plate: (p["plate"] ?? "").toUpperCase(),
       brand: p["brand"] ?? "",
       model: p["model"] ?? "",
@@ -158,6 +160,12 @@ export function demoAction(
       });
   }
   if (!c) throw Error("Dossier introuvable");
+  if (action === "link_vehicle") {
+    if (c.vehicle_id && c.vehicle_id !== p["vehicle_id"])
+      throw Error("Ce dossier est déjà rattaché");
+    c.vehicle_id = p["vehicle_id"] || null;
+    title = "Dossier rattaché à la fiche véhicule";
+  }
   if (action === "case_edit") {
     if (c.returned_at) throw Error("Dossier restitué");
     c.client_name = p["client_name"] ?? c.client_name;
@@ -255,6 +263,7 @@ export function makeDemo(): WorkshopData {
   ];
   const cases: Case[] = names.map((n, i) => ({
     id: `demo-${i}`,
+    vehicle_id: `vehicle-${i}`,
     plate: n[0] ?? "",
     brand: n[1] ?? "",
     model: n[2] ?? "",
