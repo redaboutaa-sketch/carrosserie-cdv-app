@@ -5,6 +5,7 @@ import { supabase } from "@/integrations/supabase/client";
 import { useWorkshop } from "./workshop-provider";
 import {
   makeRegistry,
+  canLinkCase,
   saveDemoCustomer,
   saveDemoVehicle,
   customerSchema,
@@ -99,6 +100,12 @@ export function RegistryProvider({ children }: { children: ReactNode }) {
       }
       if (a.kind === "link") {
         if (w.demo) {
+          const c = w.data.cases.find((c) => c.id === a.id),
+            v = demo.vehicles.find((v) => v.id === a.data["vehicle_id"]);
+          if (!c || !v || !canLinkCase(c, v))
+            throw Error(
+              "Les immatriculations ne correspondent pas ou le dossier est déjà rattaché",
+            );
           await w.action("link_vehicle", a.id ?? null, a.data);
           return null;
         }

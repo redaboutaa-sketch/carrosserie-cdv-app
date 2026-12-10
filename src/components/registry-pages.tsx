@@ -27,9 +27,14 @@ import {
   type Customer,
   type Vehicle,
 } from "@/lib/registry";
-import { caseStatus, type Case } from "@/lib/workshop";
+import { caseStatus, type Case, type Task } from "@/lib/workshop";
 import { supabase } from "@/integrations/supabase/client";
-export type RegistrySearch = { q?: string; kind?: string; id?: string; page?: number };
+export type RegistrySearch = {
+  q?: string | undefined;
+  kind?: string | undefined;
+  id?: string | undefined;
+  page?: number | undefined;
+};
 export function RegistryPage({
   mode,
   search,
@@ -248,7 +253,7 @@ export function RegistryPage({
                       </p>
                     )}
                   </section>
-                  <History vehicles={owned} selectedVehicle={vehicle ?? null} />
+                  <History key={selected.id} vehicles={owned} selectedVehicle={vehicle ?? null} />
                 </div>
               </div>
             </>
@@ -576,7 +581,24 @@ function History({
         .range(page * 20, page * 20 + 19)
         .abortSignal(signal);
       if (error) throw error;
-      return { cases: (data ?? []) as Case[], total: count ?? 0 };
+      const tasks: Task[] = [];
+      if (data?.length)
+        for (let offset = 0; ; offset += 200) {
+          const result = await supabase
+            .from("tasks")
+            .select("*")
+            .in(
+              "case_id",
+              data.map((c) => c.id),
+            )
+            .order("id")
+            .range(offset, offset + 199)
+            .abortSignal(signal);
+          if (result.error) throw result.error;
+          tasks.push(...((result.data ?? []) as Task[]));
+          if ((result.data?.length ?? 0) < 200) break;
+        }
+      return { cases: (data ?? []) as Case[], total: count ?? 0, tasks };
     },
   });
   const demoCases = w.data.cases.filter((c) => !!c.vehicle_id && ids.includes(c.vehicle_id));
@@ -619,7 +641,7 @@ function History({
               </b>
               <span>{c.quote_reference || "Devis non validé"}</span>
             </span>
-            <StatusBadge status={caseStatus(c, w.data.tasks)} />
+            <StatusBadge status={caseStatus(c, w.demo ? w.data.tasks : (q.data?.tasks ?? []))} />
             <ArrowRight size={15} />
           </button>
         ))

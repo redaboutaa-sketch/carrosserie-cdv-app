@@ -261,7 +261,20 @@ export function VehicleDetail({ id }: { id: string }) {
   const [tab, setTab] = useState("Interventions"),
     [add, setAdd] = useState(false);
   const [editReception, setEditReception] = useState(false);
-  if (!c) return null;
+  if (!c)
+    return (
+      <Modal
+        title="Dossier véhicule"
+        description={
+          w.loading
+            ? "Chargement du dossier…"
+            : "Ce dossier n’est pas accessible. Fermez cette fenêtre puis réessayez."
+        }
+        close={() => w.openCase(null)}
+      >
+        <p>{w.loading ? "Chargement…" : "Dossier indisponible"}</p>
+      </Modal>
+    );
   const ts = w.data.tasks.filter((t) => t.case_id === id);
   const status = caseStatus(c, w.data.tasks);
   const office = w.demo || w.role === "accueil" || w.role === "responsable";

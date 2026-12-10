@@ -101,6 +101,64 @@ export function WorkshopProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     if (q.error) toast.error("Les dossiers n’ont pas pu être chargés. Réessayez.");
   }, [q.error]);
+  const detail = useQuery({
+    queryKey: ["atelier", user?.id, "detail", selected],
+    enabled: !demo && !!user && !!role && !!selected,
+    queryFn: async ({ signal }): Promise<WorkshopData> => {
+      const { data: vehicleCase, error } = await supabase
+        .from("cases")
+        .select("*")
+        .eq("id", selected!)
+        .abortSignal(signal)
+        .single();
+      if (error) throw error;
+      const result: WorkshopData = { ...empty, cases: [vehicleCase] };
+      for (const table of ["tasks", "events", "sms_logs", "notifications"] as const) {
+        const rows: unknown[] = [];
+        for (let offset = 0; ; offset += 200) {
+          const { data, error } = await supabase
+            .from(table)
+            .select("*")
+            .eq("case_id", selected!)
+            .order("id")
+            .range(offset, offset + 199)
+            .abortSignal(signal);
+          if (error) throw error;
+          rows.push(...(data ?? []));
+          if ((data?.length ?? 0) < 200) break;
+        }
+        if (table === "tasks") result.tasks = rows as WorkshopData["tasks"];
+        if (table === "events")
+          result.events = (rows as WorkshopData["events"]).sort((a, b) =>
+            b.created_at.localeCompare(a.created_at),
+          );
+        if (table === "sms_logs") result.sms = rows as WorkshopData["sms"];
+        if (table === "notifications") result.notifications = rows as WorkshopData["notifications"];
+      }
+      return result;
+    },
+  });
+  useEffect(() => {
+    if (detail.error) toast.error("Ce dossier n’a pas pu être chargé.");
+  }, [detail.error]);
+  const liveData = { ...(q.data ?? empty) };
+  if (detail.data) {
+    liveData.cases = [...liveData.cases.filter((c) => c.id !== selected), ...detail.data.cases];
+    liveData.tasks = [
+      ...liveData.tasks.filter((t) => t.case_id !== selected),
+      ...detail.data.tasks,
+    ];
+    liveData.events = [
+      ...liveData.events.filter((e) => e.case_id !== selected),
+      ...detail.data.events,
+    ];
+    liveData.sms = [...liveData.sms.filter((e) => e.case_id !== selected), ...detail.data.sms];
+    liveData.notifications = [
+      ...liveData.notifications.filter((e) => e.case_id !== selected),
+      ...detail.data.notifications,
+    ];
+  }
+
   async function action(a: string, id: string | null, p: Record<string, string>) {
     setBusy(true);
     try {
@@ -138,11 +196,11 @@ export function WorkshopProvider({ children }: { children: ReactNode }) {
   return (
     <WorkshopContext.Provider
       value={{
-        data: demo ? demoData : (q.data ?? empty),
+        data: demo ? demoData : liveData,
         demo,
         user,
         role,
-        loading: q.isLoading,
+        loading: q.isLoading || detail.isLoading,
         busy,
         action,
         enterLive: () => {
