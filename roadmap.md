@@ -5,5 +5,5 @@
 - [x] Notifications, journal SMS test et protection contre les doublons.
 - [x] Scénario de démonstration à deux interventions et affichage mobile vérifiés ; neuf tests réussis.
 - [ ] SMS réels : en attente du prestataire et de sa connexion (mode test conservé).
-- [ ] Premier responsable : confirmation du domaine de l’adresse, puis création et confirmation du compte par le propriétaire.
+- [ ] Premier responsable : adresse notée telle quelle (gmail.fr non confirmé), création et confirmation du compte en attente du feu vert du propriétaire.
 - [ ] Parcours Cloud réel : vérification avec un compte autorisé (compte de test refusé).
