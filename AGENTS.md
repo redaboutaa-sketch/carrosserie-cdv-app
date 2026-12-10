@@ -28,3 +28,11 @@ use the editor.
   own key and store it in Secrets.
 - **Secrets.** Lovable manages them. Do not put secret values in the repo.
 <!-- LOVABLE:END -->
+
+## Workshop architecture
+- Keep workshop business types, readiness calculation and demo reducer in `src/lib/workshop.ts`; shared rules must stay testable independently of the interface.
+- Cloud writes use role-checked atomic PostgreSQL RPCs; never grant direct task/status writes or derive live SMS readiness solely in the browser.
+- Demo mode contains only fictitious ephemeral data and never sends SMS; authenticated real records are stored in Lovable Cloud under RLS.
+- Keep roles in `user_roles`, never editable profile metadata; new signups get no workshop role automatically.
+- Private documents use the `dossiers` bucket with case-scoped access and short-lived signed URLs.
+- Shared navigation and workshop state are in `src/components`; each main section has a TanStack file route, and filters use URL search parameters.

@@ -1,0 +1,20 @@
+{
+  "version": "7",
+  "dialect": "postgresql",
+  "entries": [
+    {
+      "idx": 0,
+      "version": "7",
+      "when": 1796896772699,
+      "tag": "0000_atelier_secure_workflow",
+      "breakpoints": true
+    },
+    {
+      "idx": 1,
+      "version": "7",
+      "when": 1796897238637,
+      "tag": "0001_secure_profile_trigger",
+      "breakpoints": true
+    }
+  ]
+}
