@@ -5,7 +5,7 @@
 - [x] Notifications, journal SMS test et protection contre les doublons.
 - [x] Scénario de démonstration à deux interventions et affichage mobile vérifiés ; neuf tests réussis.
 - [ ] SMS réels : en attente du prestataire et de sa connexion (mode test conservé).
-- [ ] Premier responsable : contact.carrosserie.cdv@gmail.com confirmé ; création et confirmation du compte en attente du propriétaire, puis attribution des droits.
+- [x] Premier responsable : compte existant contact.carrosserie.cdv@gmail.com, adresse confirmée et rôle responsable attribué ; contrôle des droits dans Lovable Cloud effectué.
 - [ ] Parcours Cloud réel : vérification avec un compte autorisé (compte de test refusé).
 
 ## Évolution vers la gestion automobile complète
