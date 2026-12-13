@@ -1,9 +1,43 @@
+import { z } from "zod";
 import type { Case } from "./workshop";
 
-export const quoteStatuses = ["Brouillon", "Accepté", "Refusé", "Facturé"] as const;
+export const quoteStatuses = ["Brouillon", "Envoyé", "Accepté", "Refusé", "Facturé"] as const;
 export type QuoteStatus = (typeof quoteStatuses)[number];
-export const acceptMethods = ["Signature", "Téléphone", "E-mail", "En personne"] as const;
+export const acceptMethods = ["Signature", "E-mail", "Courrier"] as const;
 export type QuoteLine = { kind: string; label: string; qty: number; unit_price: number };
+
+export const companySchema = z.object({
+  company_name: z.string(),
+  address: z.string(),
+  legal_form: z.string(),
+  capital: z.string(),
+  siret: z.string(),
+  vat_number: z.string(),
+  insurance: z.string(),
+});
+export type CompanyInfo = z.infer<typeof companySchema>;
+export const company: CompanyInfo = {
+  company_name: "Carrosserie de Vendeville",
+  address: "21 rue de Faches, 59175 Vendeville",
+  legal_form: "",
+  capital: "",
+  siret: "",
+  vat_number: "",
+  insurance: "",
+};
+export function companyMissingFields(info: CompanyInfo) {
+  const required: { key: keyof CompanyInfo; label: string }[] = [
+    { key: "company_name", label: "Société" },
+    { key: "address", label: "Adresse" },
+    { key: "legal_form", label: "Forme juridique" },
+    { key: "capital", label: "Capital" },
+    { key: "siret", label: "SIRET" },
+    { key: "vat_number", label: "TVA intracommunautaire" },
+    { key: "insurance", label: "Assurance professionnelle" },
+  ];
+  return required.filter(({ key }) => !info[key].trim()).map(({ label }) => label);
+}
+
 export type Quote = {
   id: string;
   number: string;
@@ -17,7 +51,16 @@ export type Quote = {
   status: QuoteStatus;
   accepted_at: string | null;
   accepted_method: string | null;
+  accepted_by: string | null;
+  accepted_proof_path: string;
   sent_at: string | null;
+  sent_by: string | null;
+  send_status: string;
+  send_error: string;
+  send_provider_id: string;
+  send_attempted_at: string | null;
+  send_attempt_id: string | null;
+  send_origin: string;
   created_at: string;
 };
 export type Invoice = {
@@ -32,6 +75,7 @@ export type Invoice = {
   lines: QuoteLine[];
   vat_rate: number;
   issued_at: string;
+  issuer?: CompanyInfo;
 };
 export type QuoteInput = {
   case_id: string;
@@ -53,15 +97,6 @@ export const lineKinds: { kind: string; label: string; unit: string; price: numb
   { kind: "Autre", label: "Autre", unit: "u", price: 0 },
 ];
 
-/** Mentions légales imprimées sur les devis et factures. Les champs « à compléter » attendent les informations officielles de l'entreprise. */
-export const company = {
-  name: "Carrosserie de Vendeville",
-  address: "21 rue de Faches, 59175 Vendeville",
-  legalForm: "Forme juridique et capital : à compléter",
-  siret: "SIRET : à compléter",
-  vat: "N° TVA intracommunautaire : à compléter",
-  insurance: "Assurance responsabilité civile professionnelle : à compléter",
-};
 export const quoteMentions = [
   "Devis gratuit, valable 30 jours à compter de sa date d’émission.",
   "Les travaux ne débutent qu’après acceptation écrite ou signée du présent devis.",
@@ -88,6 +123,10 @@ export function validateQuote(p: QuoteInput) {
       throw Error("Ligne de devis invalide");
   if (!(p.vat_rate >= 0)) throw Error("Taux de TVA invalide");
 }
+export function quoteSendLabel(q: Pick<Quote, "send_status" | "sent_at">) {
+  if (q.send_status) return q.send_status;
+  return q.sent_at ? "Envoi non vérifié" : "";
+}
 
 export type QuoteState = {
   quotes: Quote[];
@@ -101,7 +140,7 @@ export function quoteDemo(
   s: QuoteState,
   action: "save" | "accept" | "refuse" | "send" | "invoice",
   id: string | null,
-  p: Partial<QuoteInput> & { method?: string },
+  p: Partial<QuoteInput> & { method?: string; proof_path?: string },
   now: string,
   cases: Case[] = [],
 ): QuoteState {
@@ -126,7 +165,16 @@ export function quoteDemo(
         status: "Brouillon",
         accepted_at: null,
         accepted_method: null,
+        accepted_by: null,
+        accepted_proof_path: "",
         sent_at: null,
+        sent_by: null,
+        send_status: "",
+        send_error: "",
+        send_provider_id: "",
+        send_attempted_at: null,
+        send_attempt_id: null,
+        send_origin: "",
         created_at: now,
       });
       return d;
@@ -145,19 +193,29 @@ export function quoteDemo(
       vat_rate: input.vat_rate,
     });
   } else if (action === "accept") {
-    if (q.status !== "Brouillon") throw Error("Ce devis n’est plus en brouillon");
+    if (q.status !== "Brouillon" && q.status !== "Envoyé")
+      throw Error("Ce devis ne peut plus recevoir d’accord");
     if (!acceptMethods.includes(p.method as never)) throw Error("Mode d’acceptation invalide");
     q.status = "Accepté";
     q.accepted_at = now;
     q.accepted_method = p.method!;
+    q.accepted_by = "demo";
+    q.accepted_proof_path = p.proof_path ?? "";
   } else if (action === "refuse") {
-    if (q.status !== "Brouillon") throw Error("Ce devis n’est plus en brouillon");
+    if (q.status !== "Brouillon" && q.status !== "Envoyé")
+      throw Error("Ce devis ne peut plus être refusé");
     q.status = "Refusé";
   } else if (action === "send") {
-    if (q.status !== "Accepté" && q.status !== "Facturé")
-      throw Error("Le devis doit être accepté avant l’envoi");
+    if (q.status === "Refusé") throw Error("Un devis refusé ne peut pas être envoyé");
+    if (!q.customer_email.includes("@")) throw Error("Renseignez l’e-mail du client");
     q.sent_at = now;
+    q.sent_by = "demo";
+    q.send_status = "Mode test";
+    q.send_origin = "test";
+    q.send_attempted_at = now;
+    if (q.status === "Brouillon") q.status = "Envoyé";
   } else if (action === "invoice") {
+    if (d.invoices.some((invoice) => invoice.quote_id === q.id)) return d;
     if (q.status !== "Accepté") throw Error("Seul un devis accepté peut être facturé");
     d.seq.invoice += 1;
     d.invoices.unshift({
@@ -172,6 +230,7 @@ export function quoteDemo(
       lines: structuredClone(q.lines),
       vat_rate: q.vat_rate,
       issued_at: now,
+      issuer: structuredClone(company),
     });
     q.status = "Facturé";
   }
@@ -189,8 +248,8 @@ export function makeQuoteDemo(cases: Case[]): QuoteState {
       {
         case_id: c.id,
         customer_name: c.client_name,
-        customer_email: "",
-        customer_address: "",
+        customer_email: "client.fictif@example.fr",
+        customer_address: "Adresse fictive de démonstration",
         vat_rate: 20,
         lines: [
           { kind: "T1", label: "Main-d’œuvre T1 · dépose et repose", qty: 2.5, unit_price: 95 },

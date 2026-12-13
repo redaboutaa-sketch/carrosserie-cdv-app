@@ -104,6 +104,46 @@ export type Database = {
           },
         ]
       }
+      company_settings: {
+        Row: {
+          address: string
+          capital: string
+          company_name: string
+          id: number
+          insurance: string
+          legal_form: string
+          siret: string
+          updated_at: string
+          updated_by: string | null
+          vat_number: string
+        }
+        ComputedFields: never
+        Insert: {
+          address?: string
+          capital?: string
+          company_name?: string
+          id?: number
+          insurance?: string
+          legal_form?: string
+          siret?: string
+          updated_at?: string
+          updated_by?: string | null
+          vat_number?: string
+        }
+        Update: {
+          address?: string
+          capital?: string
+          company_name?: string
+          id?: number
+          insurance?: string
+          legal_form?: string
+          siret?: string
+          updated_at?: string
+          updated_by?: string | null
+          vat_number?: string
+        }
+        Relationships: []
+      }
       customers: {
         Row: {
           address: string
@@ -195,6 +235,7 @@ export type Database = {
           id: string
           issued_at: string
           issued_by: string | null
+          issuer: NonNullable<Json>
           lines: NonNullable<Json>
           number: string
           quote_id: string
@@ -210,6 +251,7 @@ export type Database = {
           id?: string
           issued_at?: string
           issued_by?: string | null
+          issuer?: NonNullable<Json>
           lines: NonNullable<Json>
           number?: string
           quote_id: string
@@ -224,6 +266,7 @@ export type Database = {
           id?: string
           issued_at?: string
           issued_by?: string | null
+          issuer?: NonNullable<Json>
           lines?: NonNullable<Json>
           number?: string
           quote_id?: string
@@ -305,7 +348,9 @@ export type Database = {
       quotes: {
         Row: {
           accepted_at: string | null
+          accepted_by: string | null
           accepted_method: string | null
+          accepted_proof_path: string
           case_id: string
           created_at: string
           created_by: string | null
@@ -315,7 +360,14 @@ export type Database = {
           id: string
           lines: NonNullable<Json>
           number: string
+          send_attempt_id: string | null
+          send_attempted_at: string | null
+          send_error: string
+          send_origin: string
+          send_provider_id: string
+          send_status: string
           sent_at: string | null
+          sent_by: string | null
           status: string
           vat_rate: number
           vehicle: string
@@ -323,7 +375,9 @@ export type Database = {
         ComputedFields: never
         Insert: {
           accepted_at?: string | null
+          accepted_by?: string | null
           accepted_method?: string | null
+          accepted_proof_path?: string
           case_id: string
           created_at?: string
           created_by?: string | null
@@ -333,14 +387,23 @@ export type Database = {
           id?: string
           lines?: NonNullable<Json>
           number?: string
+          send_attempt_id?: string | null
+          send_attempted_at?: string | null
+          send_error?: string
+          send_origin?: string
+          send_provider_id?: string
+          send_status?: string
           sent_at?: string | null
+          sent_by?: string | null
           status?: string
           vat_rate?: number
           vehicle?: string
         }
         Update: {
           accepted_at?: string | null
+          accepted_by?: string | null
           accepted_method?: string | null
+          accepted_proof_path?: string
           case_id?: string
           created_at?: string
           created_by?: string | null
@@ -350,7 +413,14 @@ export type Database = {
           id?: string
           lines?: NonNullable<Json>
           number?: string
+          send_attempt_id?: string | null
+          send_attempted_at?: string | null
+          send_error?: string
+          send_origin?: string
+          send_provider_id?: string
+          send_status?: string
           sent_at?: string | null
+          sent_by?: string | null
           status?: string
           vat_rate?: number
           vehicle?: string
@@ -588,13 +658,30 @@ export type Database = {
         Args: { p_action: string; p_data?: Json; p_id?: string }
         Returns: string
       }
-      claim_ready_email: { Args: { p_case: string }; Returns: Json }
+      claim_quote_send: { Args: { p_quote: string }; Returns: Json }
+      claim_ready_email:
+        | { Args: { p_case: string }; Returns: Json }
+        | { Args: { p_case: string; p_manual: boolean }; Returns: Json }
+      company_missing_fields: {
+        Args: Record<PropertyKey, never>
+        Returns: string[]
+      }
       create_vehicle_case: {
         Args: { p_data: Json; p_vehicle: string }
         Returns: string
       }
       edit_case: { Args: { p_data: Json; p_id: string }; Returns: undefined }
       edit_task: { Args: { p_data: Json; p_id: string }; Returns: undefined }
+      finish_quote_send: {
+        Args: {
+          p_attempt: string
+          p_error?: string
+          p_provider_id?: string
+          p_quote: string
+          p_status: string
+        }
+        Returns: undefined
+      }
       finish_ready_email: {
         Args: {
           p_attempt: string
@@ -619,8 +706,22 @@ export type Database = {
         Args: { p_action: string; p_data: Json; p_id: string }
         Returns: string
       }
+      ready_email_preview: { Args: { p_case: string }; Returns: Json }
+      save_company_settings: { Args: { p_data: Json }; Returns: undefined }
       save_customer: { Args: { p_data: Json; p_id?: string }; Returns: string }
       save_vehicle: { Args: { p_data: Json; p_id?: string }; Returns: string }
+      search_cases: {
+        Args: {
+          p_category?: string
+          p_date?: string
+          p_page?: number
+          p_page_size?: number
+          p_query?: string
+          p_status?: string
+          p_technician?: string
+        }
+        Returns: Json
+      }
       set_staff_role: {
         Args: {
           p_role: Database["public"]["Enums"]["app_role"]

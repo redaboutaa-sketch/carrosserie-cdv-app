@@ -94,11 +94,18 @@ export function smsBody(c: Case) {
   return `Bonjour ${c.client_name.split(" ")[0]}, votre ${c.brand} ${c.model} est prêt à être récupéré à la Carrosserie de Vendeville, 21 rue de Faches, 59175 Vendeville. À bientôt !`;
 }
 type ReadyEmailVehicle = Pick<Case, "client_name" | "plate" | "brand" | "model">;
-export function readyEmailSubject(c: ReadyEmailVehicle) {
-  return `Votre ${c.brand} ${c.model} est prêt à être récupéré`;
+export function readyEmailSubject(c: ReadyEmailVehicle, returned = false) {
+  return returned
+    ? `Votre ${c.brand} ${c.model} vous a été restitué`
+    : `Votre ${c.brand} ${c.model} est prêt à être récupéré`;
 }
-export function readyEmailText(c: ReadyEmailVehicle) {
-  return `Bonjour ${c.client_name},\n\nVotre ${c.brand} ${c.model} (${c.plate}) est prêt à être récupéré à la Carrosserie de Vendeville, 21 rue de Faches, 59175 Vendeville.\n\nÀ bientôt !`;
+export function readyEmailText(c: ReadyEmailVehicle, returned = false) {
+  return `Bonjour ${c.client_name},\n\nVotre ${c.brand} ${c.model} (${c.plate}) ${returned ? "vous a bien été restitué par" : "est prêt à être récupéré à"} la Carrosserie de Vendeville, 21 rue de Faches, 59175 Vendeville.\n\nÀ bientôt !`;
+}
+export function smsStatusLabel(status: string) {
+  if (status === "Test enregistré" || status === "SMS simulé") return "SMS simulé";
+  if (status === "Numéro manquant") return "Numéro manquant · SMS simulé";
+  return status;
 }
 export function demoAction(
   data: WorkshopData,

@@ -1,4 +1,7 @@
 import { useState } from "react";
+import { Link } from "@tanstack/react-router";
+import { toast } from "sonner";
+import { supabase } from "@/integrations/supabase/client";
 import { useMutation } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
 import { reviewQuote } from "@/lib/quote-review.functions";
@@ -22,6 +25,7 @@ import {
   acceptMethods,
   lineKinds,
   quoteStatuses,
+  quoteSendLabel,
   totals,
   type Quote,
   type QuoteLine,
@@ -150,7 +154,7 @@ export function QuotesPage({
                             <td>{eur(totals(q.lines, q.vat_rate).ttc)}</td>
                             <td>
                               <span className={`quote-status s-${q.status}`}>{q.status}</span>
-                              {q.sent_at && <span className="table-subtext"> · envoyé</span>}
+                              {quoteSendLabel(q) && <span className="table-subtext"> · {quoteSendLabel(q)}</span>}
                             </td>
                           </tr>
                         ))
@@ -161,12 +165,15 @@ export function QuotesPage({
                                 className="vehicle-link"
                                 aria-label={`Télécharger la facture ${i.number}`}
                                 onClick={() =>
-                                  downloadDocument({
-                                    type: "Facture",
-                                    date: i.issued_at,
-                                    quoteNumber: s.quotes.find((q) => q.id === i.quote_id)?.number,
-                                    ...i,
-                                  })
+                                  downloadDocument(
+                                    {
+                                      type: "Facture",
+                                      date: i.issued_at,
+                                      quoteNumber: s.quotes.find((q) => q.id === i.quote_id)?.number,
+                                      ...i,
+                                    },
+                                    i.issuer ?? s.company,
+                                  )
                                 }
                               >
                                 <Download size={13} /> {i.number}
@@ -205,7 +212,10 @@ export function QuotesPage({
 
 function QuoteDetail({ q, close, edit }: { q: Quote; close: () => void; edit: () => void }) {
   const s = useQuotes();
+  const w = useWorkshop();
   const [method, setMethod] = useState<string>("Signature");
+  const [proof, setProof] = useState<File | null>(null);
+  const [proofBusy, setProofBusy] = useState(false);
   const t = totals(q.lines, q.vat_rate);
   const invoice = s.invoices.find((i) => i.quote_id === q.id);
   const [checked, setChecked] = useState(false);
@@ -228,12 +238,34 @@ function QuoteDetail({ q, close, edit }: { q: Quote; close: () => void; edit: ()
       }),
   });
   const pdf = () =>
-    downloadDocument({
-      type: "Devis",
-      date: q.created_at,
-      accepted: q.accepted_at,
-      ...q,
-    });
+    downloadDocument(
+      {
+        type: "Devis",
+        date: q.created_at,
+        accepted: q.accepted_at,
+        draft: q.status === "Brouillon" || s.missingCompanyFields.length > 0,
+        ...q,
+      },
+      s.company,
+    );
+  async function acceptQuote() {
+    let proofPath = "";
+    setProofBusy(true);
+    try {
+      if (proof && !w.demo) {
+        if (proof.size > 10 * 1024 * 1024 || proof.type !== "application/pdf")
+          throw Error("Le justificatif doit être un PDF de moins de 10 Mo");
+        proofPath = `${q.case_id}/accord-${q.id}-${Date.now()}.pdf`;
+        const { error } = await supabase.storage.from("dossiers").upload(proofPath, proof);
+        if (error) throw error;
+      }
+      await s.act("accept", q.id, { method, proof_path: proofPath });
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "L’accord n’a pas pu être enregistré");
+    } finally {
+      setProofBusy(false);
+    }
+  }
   return (
     <Dialog open onOpenChange={(o) => !o && close()}>
       <DialogContent className="quote-dialog">
@@ -262,10 +294,48 @@ function QuoteDetail({ q, close, edit }: { q: Quote; close: () => void; edit: ()
           <b>Total TTC {eur(t.ttc)}</b>
         </div>
         {q.accepted_at && (
-          <p className="form-hint">
-            Accepté le {day(q.accepted_at)} ({q.accepted_method}) · démarrage des travaux notifié
-            {q.sent_at && ` · envoyé au client le ${day(q.sent_at)} (mode test)`}
+          <div className="alert-box">
+            <Check size={18} />
+            <div>
+              <b>Accord enregistré hors application ou après envoi</b>
+              <p>
+                {day(q.accepted_at)} · {q.accepted_method} · {" "}
+                {w.data.people.find((p) => p.id === q.accepted_by)?.display_name ?? "Collaborateur"}
+                · démarrage des travaux synchronisé avec le dossier.
+              </p>
+              {q.accepted_proof_path && !w.demo && (
+                <button
+                  className="text-button"
+                  onClick={async () => {
+                    const { data, error } = await supabase.storage
+                      .from("dossiers")
+                      .createSignedUrl(q.accepted_proof_path, 300);
+                    if (error || !data?.signedUrl) toast.error("Le justificatif est inaccessible");
+                    else window.open(data.signedUrl, "_blank", "noopener,noreferrer");
+                  }}
+                >
+                  Voir la pièce justificative
+                </button>
+              )}
+            </div>
+          </div>
+        )}
+        {(quoteSendLabel(q) || q.send_error) && (
+          <p className={q.send_status === "Échec" ? "warning-text" : "form-hint"}>
+            E-mail : {quoteSendLabel(q)}
+            {q.sent_at ? ` · ${day(q.sent_at)}` : ""}
+            {q.send_error ? ` · ${q.send_error}` : ""}
           </p>
+        )}
+        {s.missingCompanyFields.length > 0 && (
+          <div className="alert-box">
+            <ShieldCheck size={18} />
+            <div>
+              <b>Envoi et nouvelle facture indisponibles</b>
+              <p>À compléter : {s.missingCompanyFields.join(", ")}. Le PDF marqué « Brouillon » reste téléchargeable.</p>
+              <Link className="text-button" to="/parametres">Compléter les informations de l’entreprise</Link>
+            </div>
+          </div>
         )}
         {q.status === "Accepté" && (
           <div className="quote-review">
@@ -296,57 +366,61 @@ function QuoteDetail({ q, close, edit }: { q: Quote; close: () => void; edit: ()
             </label>
           </div>
         )}
-        <div className="quote-actions">
-          <button className="button secondary small" onClick={pdf}>
-            <FileText size={14} /> Télécharger le PDF
-          </button>
-          {q.status === "Brouillon" && (
-            <>
-              <button className="button secondary small" onClick={edit}>
-                Modifier
+        {(q.status === "Brouillon" || q.status === "Envoyé") && (
+          <div className="quote-review">
+            <b>Accord reçu hors de l’application</b>
+            <p className="form-hint">L’accord reste enregistrable même sans envoi Brevo. La date et le collaborateur sont ajoutés automatiquement.</p>
+            <div className="form-grid">
+              <label className="form-field">
+                <span>Mode d’accord</span>
+                <select aria-label="Mode d’acceptation" value={method} onChange={(e) => setMethod(e.target.value)}>
+                  {acceptMethods.map((m) => <option key={m}>{m}</option>)}
+                </select>
+              </label>
+              <label className="form-field">
+                <span>Pièce justificative PDF (facultative)</span>
+                <input type="file" accept="application/pdf" onChange={(e) => setProof(e.target.files?.[0] ?? null)} />
+              </label>
+            </div>
+            <div className="quote-actions">
+              <button className="button primary small" disabled={s.busy || proofBusy} onClick={acceptQuote}>
+                <Check size={14} /> Enregistrer l’accord et ouvrir les interventions
               </button>
-              <select
-                aria-label="Mode d’acceptation"
-                value={method}
-                onChange={(e) => setMethod(e.target.value)}
-              >
-                {acceptMethods.map((m) => (
-                  <option key={m}>{m}</option>
-                ))}
-              </select>
-              <button
-                className="button primary small"
-                disabled={s.busy}
-                onClick={() => s.act("accept", q.id, { method })}
-              >
-                <Check size={14} /> Accepté par le client
-              </button>
-              <button
-                className="button secondary small"
-                disabled={s.busy}
-                onClick={() => s.act("refuse", q.id)}
-              >
+              <button className="button secondary small" disabled={s.busy || proofBusy} onClick={() => s.act("refuse", q.id)}>
                 <X size={14} /> Refusé
               </button>
-            </>
+            </div>
+          </div>
+        )}
+        <div className="quote-actions">
+          <button className="button secondary small" onClick={pdf}>
+            <FileText size={14} /> Télécharger le PDF{q.status === "Brouillon" ? " brouillon" : ""}
+          </button>
+          {q.status === "Brouillon" && (
+            <button className="button secondary small" onClick={edit}>Modifier</button>
           )}
-          {(q.status === "Accepté" || q.status === "Facturé") && (
+          {q.status !== "Refusé" && (
             <button
               className="button secondary small"
-              disabled={s.busy}
+              disabled={s.busy || s.missingCompanyFields.length > 0 || q.send_status === "En cours" || q.send_status === "Résultat à vérifier"}
+              title={s.missingCompanyFields.length ? "Complétez d’abord les informations de l’entreprise" : q.send_status === "Résultat à vérifier" ? "Vérifiez l’envoi précédent avant une relance" : undefined}
               onClick={async () => {
-                await s.act("send", q.id);
-                await pdf();
+                if (!q.customer_email) {
+                  toast.error("Ajoutez l’adresse e-mail du client dans le devis");
+                  return;
+                }
+                if (window.confirm(`Envoyer le devis ${q.number} avec son PDF à ${q.customer_email} ?`))
+                  await s.act("send", q.id);
               }}
             >
-              <Send size={14} /> {q.sent_at ? "Renvoyer au client" : "Envoyer au client"}
+              <Send size={14} /> {q.sent_at ? "Renvoyer avec PDF" : "Envoyer avec PDF"}
             </button>
           )}
           {q.status === "Accepté" && (
             <button
               className="button primary small"
-              disabled={s.busy || !checked}
-              title={checked ? undefined : "Confirmez d’abord la vérification"}
+              disabled={s.busy || !checked || s.missingCompanyFields.length > 0}
+              title={!checked ? "Confirmez d’abord la vérification" : s.missingCompanyFields.length ? "Complétez les informations de l’entreprise" : undefined}
               onClick={() => s.act("invoice", q.id)}
             >
               <Receipt size={14} /> Transformer en facture
@@ -356,24 +430,21 @@ function QuoteDetail({ q, close, edit }: { q: Quote; close: () => void; edit: ()
             <button
               className="button primary small"
               onClick={() =>
-                downloadDocument({
-                  type: "Facture",
-                  date: invoice.issued_at,
-                  quoteNumber: q.number,
-                  ...invoice,
-                })
+                downloadDocument(
+                  { type: "Facture", date: invoice.issued_at, quoteNumber: q.number, ...invoice },
+                  invoice.issuer ?? s.company,
+                )
               }
             >
               <Download size={14} /> Facture {invoice.number}
             </button>
           )}
         </div>
-        {(q.status === "Accepté" || q.status === "Facturé") && (
-          <p className="form-hint">
-            Mode test : l’envoi est enregistré et le PDF avec mentions légales est téléchargé, aucun
-            e-mail réel n’est envoyé{q.customer_email ? ` à ${q.customer_email}` : ""}.
-          </p>
-        )}
+        <p className="form-hint">
+          {w.demo
+            ? "Démonstration : l’envoi est marqué « Mode test » et aucun e-mail réel n’est envoyé."
+            : "Le statut « Envoyé » apparaît uniquement après acceptation de la demande par Brevo. Le téléchargement du PDF est une action distincte."}
+        </p>
       </DialogContent>
     </Dialog>
   );

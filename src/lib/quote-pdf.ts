@@ -1,10 +1,17 @@
-import { company, invoiceMentions, quoteMentions, totals, type QuoteLine } from "./quotes";
+import {
+  company as defaultCompany,
+  invoiceMentions,
+  quoteMentions,
+  totals,
+  type CompanyInfo,
+  type QuoteLine,
+} from "./quotes";
 
 const eur = (n: number) =>
   n.toLocaleString("fr-FR", { style: "currency", currency: "EUR" }).replace(/\u202f|\u00a0/g, " ");
 const date = (s: string) => new Date(s).toLocaleDateString("fr-FR");
 
-export async function downloadDocument(doc: {
+export type DocumentData = {
   type: "Devis" | "Facture";
   number: string;
   date: string;
@@ -16,15 +23,23 @@ export async function downloadDocument(doc: {
   vat_rate: number;
   accepted?: string | null;
   quoteNumber?: string | undefined;
-}) {
+  draft?: boolean | undefined;
+};
+
+export async function createDocument(doc: DocumentData, issuer: CompanyInfo = defaultCompany) {
   const { jsPDF } = await import("jspdf");
   const pdf = new jsPDF({ unit: "mm", format: "a4" });
   let y = 20;
-  pdf.setFont("helvetica", "bold").setFontSize(16).text(company.name, 15, y);
+  pdf.setFont("helvetica", "bold").setFontSize(16).text(issuer.company_name || "Société à compléter", 15, y);
   pdf.setFont("helvetica", "normal").setFontSize(9);
-  [company.address, company.legalForm, company.siret, company.vat].forEach((l) => {
+  [
+    issuer.address || "Adresse à compléter",
+    `${issuer.legal_form || "Forme juridique à compléter"} · Capital : ${issuer.capital || "à compléter"}`,
+    `SIRET : ${issuer.siret || "à compléter"}`,
+    `N° TVA intracommunautaire : ${issuer.vat_number || "à compléter"}`,
+  ].forEach((line) => {
     y += 5;
-    pdf.text(l, 15, y);
+    pdf.text(pdf.splitTextToSize(line, 95), 15, y);
   });
   pdf
     .setFont("helvetica", "bold")
@@ -36,15 +51,20 @@ export async function downloadDocument(doc: {
     .text(`Date : ${date(doc.date)}`, 195, 26, { align: "right" });
   if (doc.quoteNumber)
     pdf.text(`Devis d’origine : ${doc.quoteNumber}`, 195, 31, { align: "right" });
+  if (doc.draft) {
+    pdf.setTextColor(180, 45, 45).setFont("helvetica", "bold").setFontSize(11);
+    pdf.text("BROUILLON", 195, 39, { align: "right" });
+    pdf.setTextColor(0);
+  }
   y = 52;
   pdf.setFont("helvetica", "bold").text("Client", 120, y);
   pdf.setFont("helvetica", "normal");
-  [doc.customer_name, doc.customer_address, doc.customer_email].filter(Boolean).forEach((l) => {
+  [doc.customer_name, doc.customer_address, doc.customer_email].filter(Boolean).forEach((line) => {
     y += 5;
-    pdf.text(pdf.splitTextToSize(l, 75), 120, y);
+    pdf.text(pdf.splitTextToSize(line, 75), 120, y);
   });
   pdf.setFont("helvetica", "bold").text("Véhicule", 15, 52);
-  pdf.setFont("helvetica", "normal").text(doc.vehicle, 15, 57);
+  pdf.setFont("helvetica", "normal").text(pdf.splitTextToSize(doc.vehicle, 95), 15, 57);
   y = Math.max(y, 62) + 12;
   pdf.setFillColor(20, 20, 20).rect(15, y - 5, 180, 7, "F");
   pdf.setTextColor(255).setFont("helvetica", "bold");
@@ -53,16 +73,16 @@ export async function downloadDocument(doc: {
   pdf.text("PU HT", 160, y, { align: "right" });
   pdf.text("Total HT", 193, y, { align: "right" });
   pdf.setTextColor(0).setFont("helvetica", "normal");
-  for (const l of doc.lines) {
+  for (const line of doc.lines) {
     y += 7;
     if (y > 260) {
       pdf.addPage();
       y = 20;
     }
-    pdf.text(pdf.splitTextToSize(l.label, 105), 17, y);
-    pdf.text(String(l.qty).replace(".", ","), 130, y, { align: "right" });
-    pdf.text(eur(l.unit_price), 160, y, { align: "right" });
-    pdf.text(eur(l.qty * l.unit_price), 193, y, { align: "right" });
+    pdf.text(pdf.splitTextToSize(line.label, 105), 17, y);
+    pdf.text(String(line.qty).replace(".", ","), 130, y, { align: "right" });
+    pdf.text(eur(line.unit_price), 160, y, { align: "right" });
+    pdf.text(eur(line.qty * line.unit_price), 193, y, { align: "right" });
   }
   const t = totals(doc.lines, doc.vat_rate);
   y += 10;
@@ -85,13 +105,18 @@ export async function downloadDocument(doc: {
   }
   y = Math.max(y + 12, 235);
   pdf.setFont("helvetica", "normal").setFontSize(7.5).setTextColor(80);
-  for (const m of [
+  for (const mention of [
     ...(doc.type === "Devis" ? quoteMentions : invoiceMentions),
-    company.insurance,
+    `Assurance responsabilité civile professionnelle : ${issuer.insurance || "à compléter"}`,
   ]) {
-    const lines = pdf.splitTextToSize(m, 180);
+    const lines = pdf.splitTextToSize(mention, 180);
     pdf.text(lines, 15, y);
     y += lines.length * 3.6;
   }
+  return pdf;
+}
+
+export async function downloadDocument(doc: DocumentData, issuer: CompanyInfo = defaultCompany) {
+  const pdf = await createDocument(doc, issuer);
   pdf.save(`${doc.type}-${doc.number}.pdf`);
 }

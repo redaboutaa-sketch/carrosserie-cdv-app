@@ -1,19 +1,34 @@
 import { createContext, useContext, useState, type ReactNode } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useServerFn } from "@tanstack/react-start";
 import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
+import { sendQuoteEmail } from "@/lib/quote-email.functions";
 import { useWorkshop } from "./workshop-provider";
 import {
+  company as demoLegalCompany,
+  companyMissingFields,
+  companySchema,
   makeQuoteDemo,
   quoteDemo,
   validateQuote,
+  type CompanyInfo,
   type Invoice,
   type Quote,
   type QuoteInput,
   type QuoteState,
 } from "@/lib/quotes";
 
+const fictitiousDemoCompany: CompanyInfo = {
+  ...demoLegalCompany,
+  legal_form: "Démonstration · sans valeur légale",
+  capital: "Démonstration",
+  siret: "00000000000000",
+  vat_number: "DÉMONSTRATION",
+  insurance: "Assurance fictive de démonstration",
+};
 type Action = "save" | "accept" | "refuse" | "send" | "invoice";
+type QuotePayload = Partial<QuoteInput> & { method?: string; proof_path?: string };
 const Ctx = createContext<null | {
   quotes: Quote[];
   invoices: Invoice[];
@@ -21,51 +36,40 @@ const Ctx = createContext<null | {
   error: boolean;
   allowed: boolean;
   busy: boolean;
-  act: (
-    a: Action,
-    id: string | null,
-    p?: Partial<QuoteInput> & { method?: string },
-  ) => Promise<void>;
+  company: CompanyInfo;
+  missingCompanyFields: string[];
+  saveCompany: (info: CompanyInfo) => Promise<void>;
+  savingCompany: boolean;
+  act: (a: Action, id: string | null, p?: QuotePayload) => Promise<void>;
 }>(null);
 
 export function QuotesProvider({ children }: { children: ReactNode }) {
-  const w = useWorkshop(),
-    qc = useQueryClient();
+  const w = useWorkshop();
+  const qc = useQueryClient();
+  const runSendQuote = useServerFn(sendQuoteEmail);
   const [demo, setDemo] = useState<QuoteState>(() => makeQuoteDemo(w.data.cases));
   const allowed = w.demo || w.role === "accueil" || w.role === "responsable";
   const q = useQuery({
     queryKey: ["quotes", w.user?.id],
     enabled: !w.demo && !!w.user && allowed,
     queryFn: async ({ signal }) => {
-      const [a, b] = await Promise.all([
-        supabase
-          .from("quotes")
-          .select("*")
-          .order("created_at", { ascending: false })
-          .limit(500)
-          .abortSignal(signal),
-        supabase
-          .from("invoices")
-          .select("*")
-          .order("issued_at", { ascending: false })
-          .limit(500)
-          .abortSignal(signal),
+      const [a, b, c] = await Promise.all([
+        supabase.from("quotes").select("*").order("created_at", { ascending: false }).limit(500).abortSignal(signal),
+        supabase.from("invoices").select("*").order("issued_at", { ascending: false }).limit(500).abortSignal(signal),
+        supabase.from("company_settings").select("*").eq("id", 1).abortSignal(signal).single(),
       ]);
       if (a.error) throw a.error;
       if (b.error) throw b.error;
-      return { quotes: a.data as unknown as Quote[], invoices: b.data as unknown as Invoice[] };
+      if (c.error) throw c.error;
+      return {
+        quotes: a.data as unknown as Quote[],
+        invoices: b.data as unknown as Invoice[],
+        company: companySchema.parse(c.data),
+      };
     },
   });
   const m = useMutation({
-    mutationFn: async ({
-      a,
-      id,
-      p,
-    }: {
-      a: Action;
-      id: string | null;
-      p: Partial<QuoteInput> & { method?: string };
-    }) => {
+    mutationFn: async ({ a, id, p }: { a: Action; id: string | null; p: QuotePayload }) => {
       if (a === "save") validateQuote(p as QuoteInput);
       const now = new Date().toISOString();
       if (w.demo) {
@@ -73,13 +77,15 @@ export function QuotesProvider({ children }: { children: ReactNode }) {
         setDemo(next);
         if (a === "accept") {
           const quote = next.quotes.find((x) => x.id === id)!;
-          await w.action("quote", quote.case_id, {
-            reference: quote.number,
-            method: p.method!,
-            notify: "1",
-          });
+          await w.action("quote", quote.case_id, { reference: quote.number, method: p.method!, notify: "1" });
         }
-        return;
+        return {};
+      }
+      if (a === "send") {
+        const emailResult = await runSendQuote({ data: { quoteId: id! } });
+        await qc.invalidateQueries({ queryKey: ["quotes"] });
+        await qc.invalidateQueries({ queryKey: ["atelier"] });
+        return { emailResult };
       }
       const { error } = await supabase.rpc("quote_action", {
         p_action: a,
@@ -89,19 +95,45 @@ export function QuotesProvider({ children }: { children: ReactNode }) {
       if (error) throw Error(error.message);
       await qc.invalidateQueries({ queryKey: ["quotes"] });
       if (a !== "save") await qc.invalidateQueries({ queryKey: ["atelier"] });
+      await qc.invalidateQueries({ queryKey: ["case-search"] });
+      return {};
     },
-    onSuccess: (_, { a }) =>
+    onSuccess: (result, { a }) => {
+      if (a === "send") {
+        if (w.demo) {
+          toast.success("Mode test : envoi simulé, aucun e-mail réel envoyé.");
+          return;
+        }
+        const email = "emailResult" in result ? result.emailResult : undefined;
+        if (email?.status === "sent") toast.success(email.message);
+        else toast.warning(email?.message ?? "L’envoi n’a pas abouti ; le PDF reste téléchargeable.");
+        return;
+      }
       toast.success(
         {
           save: "Devis enregistré",
-          accept: "Devis accepté · démarrage des travaux notifié",
-          refuse: "Devis marqué refusé",
-          send: "Envoi au client enregistré (mode test, aucun e-mail réel)",
-          invoice: "Facture créée",
+          accept: "Accord enregistré · devis et dossier atelier synchronisés",
+          refuse: "Devis marqué refusé · validation du dossier inchangée",
+          invoice: "Facture créée ou facture existante retrouvée, sans doublon",
+          send: "",
         }[a],
-      ),
+      );
+    },
     onError: (e) => toast.error(e instanceof Error ? e.message : "L’action a échoué"),
   });
+  const companyMutation = useMutation({
+    mutationFn: async (info: CompanyInfo) => {
+      const parsed = companySchema.parse(info);
+      if (parsed.siret && !/^\d{14}$/.test(parsed.siret)) throw Error("Le SIRET doit contenir exactement 14 chiffres");
+      if (w.demo) throw Error("Passez aux dossiers réels avec le compte responsable pour modifier ces informations");
+      const { error } = await supabase.rpc("save_company_settings", { p_data: parsed });
+      if (error) throw error;
+      await qc.invalidateQueries({ queryKey: ["quotes"] });
+    },
+    onSuccess: () => toast.success("Informations de l’entreprise enregistrées"),
+    onError: (e) => toast.error(e instanceof Error ? e.message : "L’enregistrement a échoué"),
+  });
+  const currentCompany = w.demo ? fictitiousDemoCompany : (q.data?.company ?? demoLegalCompany);
   return (
     <Ctx.Provider
       value={{
@@ -111,7 +143,11 @@ export function QuotesProvider({ children }: { children: ReactNode }) {
         error: !w.demo && q.isError,
         allowed,
         busy: m.isPending,
-        act: (a, id, p = {}) => m.mutateAsync({ a, id, p }),
+        company: currentCompany,
+        missingCompanyFields: companyMissingFields(currentCompany),
+        saveCompany: (info) => companyMutation.mutateAsync(info),
+        savingCompany: companyMutation.isPending,
+        act: (a, id, p = {}) => m.mutateAsync({ a, id, p }).then(() => undefined),
       }}
     >
       {children}
@@ -119,7 +155,7 @@ export function QuotesProvider({ children }: { children: ReactNode }) {
   );
 }
 export function useQuotes() {
-  const v = useContext(Ctx);
-  if (!v) throw Error("Devis indisponibles");
-  return v;
+  const value = useContext(Ctx);
+  if (!value) throw Error("Devis indisponibles");
+  return value;
 }

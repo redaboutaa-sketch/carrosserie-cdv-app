@@ -1,23 +1,16 @@
 import { createFileRoute } from "@tanstack/react-router";
-import {
-  FlaskConical,
-  ShieldCheck,
-  MessageSquare,
-  MapPin,
-  Database,
-  Check,
-  Mail,
-} from "lucide-react";
+import { useEffect, useState } from "react";
+import { FlaskConical, ShieldCheck, MessageSquare, MapPin, Database, Check, Mail, Building2 } from "lucide-react";
 import { WorkshopShell } from "@/components/workshop-shell";
 import { useWorkshop } from "@/components/workshop-provider";
+import { useQuotes } from "@/components/quotes-provider";
+import type { CompanyInfo } from "@/lib/quotes";
+
 export const Route = createFileRoute("/parametres")({
   head: () => ({
     meta: [
       { title: "Paramètres · Carrosserie de Vendeville" },
-      {
-        name: "description",
-        content: "Informations de l’atelier, sécurité, e-mails Brevo et configuration SMS test.",
-      },
+      { name: "description", content: "Informations légales de l’atelier, sécurité, e-mails Brevo et SMS simulés." },
       { property: "og:title", content: "Paramètres de votre atelier" },
       { property: "og:description", content: "Votre atelier et les paramètres de notification." },
       { property: "og:type", content: "website" },
@@ -26,6 +19,63 @@ export const Route = createFileRoute("/parametres")({
   }),
   component: Settings,
 });
+
+function CompanySettings() {
+  const w = useWorkshop();
+  const s = useQuotes();
+  const [form, setForm] = useState<CompanyInfo>(s.company);
+  useEffect(() => setForm(s.company), [s.company]);
+  const canEdit = !w.demo && w.role === "responsable";
+  const fields: { key: keyof CompanyInfo; label: string; required?: boolean }[] = [
+    { key: "company_name", label: "Société" },
+    { key: "address", label: "Adresse de l’émetteur" },
+    { key: "legal_form", label: "Forme juridique" },
+    { key: "capital", label: "Capital social" },
+    { key: "siret", label: "SIRET de la société émettrice · 14 chiffres" },
+    { key: "vat_number", label: "N° de TVA intracommunautaire" },
+    { key: "insurance", label: "Assureur et référence du contrat professionnel" },
+  ];
+  return (
+    <section className="section-card">
+      <div className="section-row">
+        <h2><Building2 size={18} /> Informations légales de l’émetteur</h2>
+        {!canEdit && <span className="badge">Modification réservée au responsable</span>}
+      </div>
+      <p>Ces informations sont reprises sur les nouveaux devis et figées dans chaque nouvelle facture.</p>
+      {s.missingCompanyFields.length > 0 && (
+        <div className="alert-box">
+          <ShieldCheck size={18} />
+          <div>
+            <b>Informations requises avant envoi ou facturation</b>
+            <p>{s.missingCompanyFields.join(", ")}</p>
+          </div>
+        </div>
+      )}
+      <form onSubmit={async (e) => { e.preventDefault(); await s.saveCompany(form); }}>
+        <div className="form-grid">
+          {fields.map((field) => (
+            <label className="form-field" key={field.key}>
+              <span>{field.label}</span>
+              <input
+                value={form[field.key]}
+                disabled={!canEdit}
+                inputMode={field.key === "siret" ? "numeric" : undefined}
+                maxLength={field.key === "siret" ? 14 : 500}
+                onChange={(e) => setForm((current) => ({ ...current, [field.key]: e.target.value }))}
+              />
+            </label>
+          ))}
+        </div>
+        {canEdit && (
+          <button className="button primary" disabled={s.savingCompany}>
+            {s.savingCompany ? "Enregistrement…" : "Enregistrer les informations confirmées"}
+          </button>
+        )}
+      </form>
+    </section>
+  );
+}
+
 function Settings() {
   const w = useWorkshop();
   return (
@@ -39,54 +89,34 @@ function Settings() {
       </div>
       <div className="settings-grid">
         <div>
+          <CompanySettings />
           <section className="section-card">
             <h2>Notifications client</h2>
             <div className="settings-row">
               <Mail size={22} />
               <div>
                 <b>E-mail de fin de travaux</b>
-                <p>
-                  Envoi automatique après la dernière intervention terminée, à l’adresse de la fiche
-                  client. Expéditeur : contact@carrosserie-cdv.fr.
-                </p>
+                <p>Envoi automatique après validation du devis et fin de toutes les interventions. Expéditeur : contact@carrosserie-cdv.fr.</p>
               </div>
-              <span className="badge success">Brevo connecté</span>
+              <span className="badge success">Brevo · expéditeur actif</span>
             </div>
             <div className="settings-row">
               <FlaskConical size={22} />
-              <div>
-                <b>Mode test SMS</b>
-                <p>Les SMS sont enregistrés sans envoyer de message réel.</p>
-              </div>
+              <div><b>SMS simulé</b><p>Les SMS simulés sont enregistrés sans envoyer de message réel.</p></div>
               <span className="badge success">Activé</span>
             </div>
             <div className="settings-row">
               <MessageSquare size={22} />
-              <div>
-                <b>SMS de restitution automatique</b>
-                <p>
-                  Déclenché après la dernière intervention terminée. Un seul enregistrement
-                  automatique par dossier.
-                </p>
-              </div>
+              <div><b>SMS de restitution automatique</b><p>Un seul enregistrement simulé automatique par dossier.</p></div>
               <Check size={16} />
             </div>
             <div className="settings-row">
               <ShieldCheck size={22} />
-              <div>
-                <b>Protection contre les doublons</b>
-                <p>La relance manuelle est réservée à l’accueil et au responsable.</p>
-              </div>
+              <div><b>Protection contre les doublons</b><p>La relance manuelle est réservée à l’accueil et au responsable.</p></div>
             </div>
-            <h3 style={{ marginTop: 20, fontSize: 12 }}>Message envoyé au client</h3>
-            <div className="settings-address">
-              Bonjour [Prénom], votre [Marque] [Modèle] est prêt à être récupéré à la Carrosserie de
-              Vendeville, 21 rue de Faches, 59175 Vendeville. À bientôt !
-            </div>
-            <p>
-              Les SMS réels restent désactivés. Le choix et la connexion d’un prestataire (Twilio ou
-              OVHcloud SMS) sont nécessaires avant leur activation.
-            </p>
+            <h3 style={{ marginTop: 20, fontSize: 12 }}>Contenu du SMS simulé</h3>
+            <div className="settings-address">Bonjour [Prénom], votre [Marque] [Modèle] est prêt à être récupéré à la Carrosserie de Vendeville, 21 rue de Faches, 59175 Vendeville. À bientôt !</div>
+            <p>Les SMS réels restent désactivés tant qu’aucun prestataire réel n’est configuré.</p>
           </section>
           <section className="section-card">
             <h2>Données de l’atelier</h2>
@@ -94,64 +124,21 @@ function Settings() {
               <Database size={22} />
               <div>
                 <b>{w.demo ? "Démonstration temporaire" : "Lovable Cloud"}</b>
-                <p>
-                  {w.demo
-                    ? "Les véhicules, clients et collaborateurs sont fictifs. Les modifications disparaissent après une actualisation."
-                    : "Les dossiers sont conservés avec des accès contrôlés selon les rôles."}
-                </p>
+                <p>{w.demo ? "Les véhicules, clients et collaborateurs sont fictifs. Les modifications disparaissent après une actualisation." : "Les dossiers sont conservés avec des accès contrôlés selon les rôles."}</p>
               </div>
             </div>
             <div className="settings-actions">
-              {w.demo ? (
-                <button className="button primary" onClick={w.enterLive}>
-                  Ouvrir mes dossiers réels
-                </button>
-              ) : (
-                <button className="button secondary" onClick={w.enterDemo}>
-                  Ouvrir la démonstration
-                </button>
-              )}
+              {w.demo ? <button className="button primary" onClick={w.enterLive}>Ouvrir mes dossiers réels</button> : <button className="button secondary" onClick={w.enterDemo}>Ouvrir la démonstration</button>}
             </div>
           </section>
         </div>
         <section className="section-card" style={{ height: "fit-content" }}>
           <h2>Carrosserie de Vendeville</h2>
-          <div className="settings-row">
-            <MapPin size={22} />
-            <div>
-              <b>Adresse de l’atelier</b>
-              <p>
-                21 rue de Faches
-                <br />
-                59175 Vendeville
-              </p>
-            </div>
-          </div>
-          <div className="settings-row">
-            <ShieldCheck size={22} />
-            <div>
-              <b>Accès réservés à l’équipe</b>
-              <p>Comptes individuels, trois rôles et historique horodaté des actions.</p>
-            </div>
-          </div>
+          <div className="settings-row"><MapPin size={22} /><div><b>Adresse de l’atelier</b><p>21 rue de Faches<br />59175 Vendeville</p></div></div>
+          <div className="settings-row"><ShieldCheck size={22} /><div><b>Accès réservés à l’équipe</b><p>Comptes individuels, trois rôles et historique horodaté des actions.</p></div></div>
           <h3 style={{ marginTop: 24, fontSize: 12 }}>Besoin d’un repère ?</h3>
-          <p
-            style={{
-              marginTop: 10,
-              lineHeight: 1.9,
-              fontSize: 11,
-              color: "var(--muted-foreground)",
-            }}
-          >
-            1. Enregistrez le véhicule.
-            <br />
-            2. Validez le devis avec le client.
-            <br />
-            3. Activez et assignez les interventions.
-            <br />
-            4. Suivez les pièces et les réparations.
-            <br />
-            5. Enregistrez la restitution.
+          <p style={{ marginTop: 10, lineHeight: 1.9, fontSize: 11, color: "var(--muted-foreground)" }}>
+            1. Enregistrez le véhicule.<br />2. Envoyez le devis ou enregistrez un accord externe.<br />3. Activez et assignez les interventions.<br />4. Suivez les pièces et les réparations.<br />5. Enregistrez la restitution.
           </p>
         </section>
       </div>

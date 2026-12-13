@@ -85,7 +85,15 @@ export function WorkshopShell({ children }: { children: ReactNode }) {
                   ? "Camille Durand"
                   : (w.data.people.find((p) => p.id === w.user?.id)?.display_name ?? "Mon compte")}
               </b>
-              <span>{w.demo ? "Accueil · Démonstration" : (w.role ?? "Accès en attente")}</span>
+              <span>
+                {w.demo
+                  ? "Accueil · Démonstration"
+                  : w.roleLoading || w.authLoading
+                    ? "Connexion en cours"
+                    : w.roleError
+                      ? "Erreur de chargement des droits"
+                      : (w.role ?? "Aucun rôle attribué")}
+              </span>
             </div>
             <ChevronDown size={15} />
           </div>
@@ -134,15 +142,34 @@ export function WorkshopShell({ children }: { children: ReactNode }) {
             )}
           </div>
         </header>
-        {!w.demo && !w.role ? (
+        {!w.demo && (w.authLoading || w.roleLoading) ? (
           <main className="content">
             <div className="empty-state">
               <ShieldCheck size={38} />
-              <h1>Votre accès attend une autorisation</h1>
-              <p>
-                Votre compte est connecté. Le responsable doit vous attribuer un rôle avant l’accès
-                aux dossiers.
-              </p>
+              <h1>Connexion en cours</h1>
+              <p>Nous vérifions votre compte et vos autorisations.</p>
+            </div>
+          </main>
+        ) : !w.demo && w.roleError ? (
+          <main className="content">
+            <div className="empty-state">
+              <ShieldCheck size={38} />
+              <h1>Erreur de chargement des droits</h1>
+              <p>Vos autorisations n’ont pas pu être vérifiées. Aucun rôle n’a été supposé.</p>
+              <button className="button primary" onClick={w.retryRole}>
+                Réessayer
+              </button>
+              <button className="button secondary" onClick={w.enterDemo}>
+                Revenir à la démonstration
+              </button>
+            </div>
+          </main>
+        ) : !w.demo && !w.role ? (
+          <main className="content">
+            <div className="empty-state">
+              <ShieldCheck size={38} />
+              <h1>Aucun rôle attribué</h1>
+              <p>Le responsable doit attribuer un rôle à ce compte avant l’accès aux dossiers.</p>
               <button className="button secondary" onClick={w.enterDemo}>
                 Revenir à la démonstration
               </button>
@@ -158,7 +185,7 @@ export function WorkshopShell({ children }: { children: ReactNode }) {
           </span>
           <span className="test-label">
             <FlaskConical size={13} />
-            {w.demo ? "Données de démonstration" : "Dossiers de l’atelier"} · SMS en mode test
+            {w.demo ? "Données de démonstration" : "Dossiers de l’atelier"} · SMS simulés
           </span>
         </footer>
       </div>

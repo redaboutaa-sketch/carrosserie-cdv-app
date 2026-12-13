@@ -5,6 +5,7 @@ import {
   caseStatus,
   readyEmailSubject,
   readyEmailText,
+  smsStatusLabel,
 } from "@/lib/workshop";
 describe("Atelier : règles métier", () => {
   it("bloque les interventions tant que le devis n’est pas validé", () => {
@@ -67,6 +68,16 @@ describe("E-mail de fin de travaux", () => {
     expect(readyEmailText(c)).toContain("Bonjour Thomas Martin");
     expect(readyEmailText(c)).toContain("21 rue de Faches, 59175 Vendeville");
     expect(readyEmailText(c)).toContain("AB-123-CD");
+  });
+  it("utilise un texte au passé pour un véhicule déjà restitué", () => {
+    const c = makeDemo().cases[0]!;
+    expect(readyEmailSubject(c, true)).toBe("Votre Peugeot 308 vous a été restitué");
+    expect(readyEmailText(c, true)).toContain("vous a bien été restitué");
+    expect(readyEmailText(c, true)).not.toContain("est prêt à être récupéré");
+  });
+  it("identifie toujours le SMS sans prestataire comme simulé", () => {
+    expect(smsStatusLabel("Test enregistré")).toBe("SMS simulé");
+    expect(smsStatusLabel("Numéro manquant")).toBe("Numéro manquant · SMS simulé");
   });
   it("ne déclenche aucun envoi réel en démonstration", () => {
     const d = demoAction(

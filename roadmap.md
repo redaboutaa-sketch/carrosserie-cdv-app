@@ -1,4 +1,12 @@
 # Travail en cours
+## Correctifs demandés le 13 décembre 2026
+- [ ] Devis : parcours Brouillon → Envoyé → Accepté/Refusé → Facturé, envoi Brevo réel avec PDF, accord externe tracé, synchronisation atelier et facture idempotente.
+- [ ] E-mail « véhicule prêt » : états explicites, reprise après échec ou coupure, relance sans changer les interventions, prévisualisation sur dossier restitué.
+- [ ] SMS : libellés « SMS simulé » partout tant qu’aucun prestataire réel n’est connecté.
+- [ ] Entreprise : paramètres responsable, champs légaux confirmés uniquement, blocage avant envoi/facture et instantané émetteur des nouvelles factures.
+- [ ] Accès et atelier : états d’authentification distincts, recherche/filtres/pagination côté serveur, droits vérifiés pour chaque action.
+- [ ] Vérifications : données et destinataires fictifs, rôles responsable/accueil/technicien, aucune publication ni message à un vrai client.
+
 - [x] Tableau de bord, recherche, filtres et dossiers de démonstration.
 - [x] Saisie des véhicules, devis, interventions et restitution.
 - [x] Accès et conservation préparés dans Lovable Cloud ; contrôle signé en attente ci-dessous.

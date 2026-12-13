@@ -19,13 +19,14 @@ import {
 } from "lucide-react";
 import { toast } from "sonner";
 import { useServerFn } from "@tanstack/react-start";
-import { sendReadyEmail } from "@/lib/ready-email.functions";
+import { previewReadyEmail, sendReadyEmail } from "@/lib/ready-email.functions";
 import { supabase } from "@/integrations/supabase/client";
 import { lovable } from "@/integrations/lovable";
 import { LovableMark } from "@lovable.dev/cloud-auth-js/react";
 import { useWorkshop } from "./workshop-provider";
 import { Plate, StatusBadge, Category, Progress, dateLabel } from "./workshop-shared";
-import { caseStatus, taskStatuses, type Task } from "@/lib/workshop";
+import { caseStatus, smsStatusLabel, taskStatuses, type Task } from "@/lib/workshop";
+import { acceptMethods } from "@/lib/quotes";
 export function Modal({
   title,
   description,
@@ -268,14 +269,97 @@ function TaskCard({ task, canEdit }: { task: Task; canEdit: boolean }) {
     </div>
   );
 }
+type ReadyPreview = {
+  caseId: string;
+  recipient: string;
+  subject: string;
+  text: string;
+  returned: boolean;
+  status: string;
+};
+function ReadyEmailControl({ caseId, returned }: { caseId: string; returned: boolean }) {
+  const w = useWorkshop();
+  const c = w.data.cases.find((item) => item.id === caseId)!;
+  const [busy, setBusy] = useState(false);
+  const [preview, setPreview] = useState<ReadyPreview | null>(null);
+  const getPreview = useServerFn(previewReadyEmail);
+  const sendEmail = useServerFn(sendReadyEmail);
+  const status = c.ready_email_status;
+  const statusLabel =
+    status === "Envoyé"
+      ? "Accepté par Brevo"
+      : status || "Aucun envoi enregistré";
+  async function openPreview() {
+    setBusy(true);
+    try {
+      setPreview(await getPreview({ data: { caseId } }));
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "La prévisualisation est indisponible");
+    } finally {
+      setBusy(false);
+    }
+  }
+  async function confirmSend() {
+    setBusy(true);
+    try {
+      const result = await sendEmail({ data: { caseId } });
+      if (result.emailStatus === "sent") toast.success(result.message);
+      else toast.warning(result.message ?? "Aucun nouvel e-mail envoyé");
+      setPreview(null);
+      w.refresh();
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "L’envoi a échoué");
+    } finally {
+      setBusy(false);
+    }
+  }
+  return (
+    <div className="ready-box">
+      <Mail size={20} />
+      <div>
+        <b>E-mail client · {statusLabel}</b>
+        {status === "Envoyé" && (
+          <p className="success-text">
+            Accepté par Brevo{c.ready_email_sent_at ? ` le ${new Date(c.ready_email_sent_at).toLocaleString("fr-FR")}` : ""}
+            {c.ready_email_recipient ? ` pour ${c.ready_email_recipient}` : ""}.
+          </p>
+        )}
+        {status === "Adresse manquante" && <p className="warning-text">Adresse manquante : corrigez la fiche client avant de réessayer.</p>}
+        {status === "Échec" && <p className="warning-text">Échec confirmé : {c.ready_email_error || "Brevo a refusé l’envoi"}.</p>}
+        {status === "Résultat à vérifier" && <p className="warning-text">Résultat à vérifier : aucune relance tant que l’envoi précédent n’est pas confirmé.</p>}
+        {status === "En cours" && <p>Envoi en cours ; les doubles clics et relances simultanées sont bloqués.</p>}
+        {!status && <p>Le véhicule est prêt. Vérifiez le destinataire et le contenu avant l’envoi.</p>}
+        {c.ready_email_error && !["Échec", "Résultat à vérifier"].includes(status) && <p>{c.ready_email_error}</p>}
+      </div>
+      {status !== "Envoyé" && status !== "En cours" && (
+        <button className="button secondary small" disabled={busy} onClick={status === "Résultat à vérifier" ? confirmSend : openPreview}>
+          {busy ? "Veuillez patienter…" : status === "Résultat à vérifier" ? "Vérifier l’envoi précédent" : status === "Échec" || status === "Adresse manquante" ? "Réessayer l’envoi" : returned ? "Prévisualiser l’e-mail de restitution" : "Prévisualiser l’e-mail"}
+        </button>
+      )}
+      {preview && (
+        <div className="task-edit ready-email-preview">
+          <h3>Confirmation avant envoi</h3>
+          <p><b>Destinataire :</b> {preview.recipient || "Adresse manquante"}</p>
+          <p><b>Objet :</b> {preview.subject}</p>
+          <pre className="email-preview-text">{preview.text}</pre>
+          <div className="modal-actions">
+            <button className="button secondary" onClick={() => setPreview(null)}>Annuler</button>
+            <button className="button primary" disabled={busy || !preview.recipient || preview.status === "Envoyé"} onClick={confirmSend}>
+              {busy ? "Envoi en cours…" : "Confirmer l’envoi unique"}
+            </button>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
+
 export function VehicleDetail({ id }: { id: string }) {
   const w = useWorkshop();
   const c = w.data.cases.find((c) => c.id === id);
   const [tab, setTab] = useState("Interventions"),
     [add, setAdd] = useState(false);
   const [editReception, setEditReception] = useState(false);
-  const [emailBusy, setEmailBusy] = useState(false);
-  const sendEmail = useServerFn(sendReadyEmail);
   if (!c)
     return (
       <Modal
@@ -406,7 +490,7 @@ export function VehicleDetail({ id }: { id: string }) {
                 </div>
                 {office && (
                   <button className="text-button" onClick={() => setTab("Devis")}>
-                    Valider le devis <ArrowRight size={14} />
+                    Valider le devis lié <ArrowRight size={14} />
                   </button>
                 )}
               </div>
@@ -472,75 +556,15 @@ export function VehicleDetail({ id }: { id: string }) {
                 </button>
               </form>
             )}
-            {!w.demo && status === "Restitué" && office && ts.length > 0 && (
-              <div className="ready-box">
-                <Mail size={20} />
-                <div>
-                  <b>Notification de fin de travaux</b>
-                  {c.ready_email_status === "Envoyé" ? (
-                    <p className="success-text">
-                      E-mail envoyé
-                      {c.ready_email_sent_at
-                        ? ` le ${new Date(c.ready_email_sent_at).toLocaleString("fr-FR")}`
-                        : ""}
-                      {c.ready_email_recipient ? ` à ${c.ready_email_recipient}` : ""}.
-                    </p>
-                  ) : (
-                    <p>
-                      Envoyez l’e-mail sans modifier la restitution ni le statut de l’intervention.
-                    </p>
-                  )}
-                </div>
-                {c.ready_email_status !== "Envoyé" && (
-                  <button
-                    className="button primary small"
-                    disabled={emailBusy || c.ready_email_status === "En cours"}
-                    onClick={async () => {
-                      setEmailBusy(true);
-                      try {
-                        const result = await sendEmail({ data: { caseId: id } });
-                        if (result.emailStatus === "sent") toast.success(result.message);
-                        else toast.warning(result.message ?? "Aucun e-mail envoyé");
-                        w.refresh();
-                      } catch (error) {
-                        toast.error(error instanceof Error ? error.message : "L’envoi a échoué");
-                      } finally {
-                        setEmailBusy(false);
-                      }
-                    }}
-                  >
-                    {emailBusy ? "Envoi en cours…" : "Envoyer une seule fois"}
-                  </button>
-                )}
-              </div>
+            {!w.demo && office && ts.length > 0 && (status === "Prêt à restituer" || status === "Restitué") && (
+              <ReadyEmailControl caseId={id} returned={status === "Restitué"} />
             )}
             {status === "Prêt à restituer" && office && (
               <div className="ready-box">
                 <Check size={20} />
                 <div>
                   <b>Le véhicule est prêt à être récupéré</b>
-                  <p>Toutes les interventions sont terminées.</p>
-                  {!w.demo && c.ready_email_status === "Envoyé" && (
-                    <p className="success-text">
-                      <Mail size={14} /> E-mail client envoyé
-                      {c.ready_email_sent_at
-                        ? ` le ${new Date(c.ready_email_sent_at).toLocaleString("fr-FR")}`
-                        : ""}
-                      {c.ready_email_recipient ? ` à ${c.ready_email_recipient}` : ""}.
-                    </p>
-                  )}
-                  {!w.demo && c.ready_email_status === "Adresse manquante" && (
-                    <p className="warning-text">
-                      <AlertTriangle size={14} /> Ajoutez une adresse e-mail sur la fiche client
-                      rattachée pour envoyer la notification.
-                    </p>
-                  )}
-                  {!w.demo && c.ready_email_status === "Échec" && (
-                    <p className="warning-text">
-                      <AlertTriangle size={14} /> L’e-mail n’a pas pu être envoyé. Enregistrez à
-                      nouveau le statut pour réessayer après correction.
-                    </p>
-                  )}
+                  <p>Toutes les interventions sont terminées. La relance de l’e-mail ne modifie aucun statut.</p>
                 </div>
                 <button
                   className="button primary small"
@@ -573,6 +597,11 @@ export function VehicleDetail({ id }: { id: string }) {
                 </div>
               </div>
             ) : office ? (
+              <div>
+                <a className="button secondary full" href="/devis">
+                  <FileText size={16} /> Valider le devis lié dans la page Devis
+                </a>
+                <div className="form-section-title">Enregistrer un devis externe</div>
               <form
                 onSubmit={async (e) => {
                   const p = payload(e);
@@ -589,7 +618,7 @@ export function VehicleDetail({ id }: { id: string }) {
                   <label className="form-field">
                     <span>Mode de validation client</span>
                     <select name="method">
-                      {["Signature", "Téléphone", "E-mail", "En personne"].map((s) => (
+                      {acceptMethods.map((s) => (
                         <option key={s}>{s}</option>
                       ))}
                     </select>
@@ -600,9 +629,10 @@ export function VehicleDetail({ id }: { id: string }) {
                   ci-dessous.
                 </p>
                 <button className="button primary" disabled={w.busy}>
-                  <Check size={16} /> Enregistrer la validation du client
+                  <Check size={16} /> Enregistrer un devis externe
                 </button>
               </form>
+              </div>
             ) : (
               <div className="alert-box">Le devis attend une validation par l’accueil.</div>
             )}
@@ -638,8 +668,8 @@ export function VehicleDetail({ id }: { id: string }) {
             <div className="alert-box">
               <FlaskConical size={20} />
               <div>
-                <b>Mode test activé</b>
-                <p>Aucun SMS réel n’est envoyé. Chaque message est enregistré dans ce journal.</p>
+                <b>SMS simulé</b>
+                <p>Aucun SMS réel n’est envoyé. Chaque SMS simulé est enregistré dans ce journal.</p>
               </div>
             </div>
             {w.data.sms
@@ -647,7 +677,7 @@ export function VehicleDetail({ id }: { id: string }) {
               .map((s) => (
                 <div className="sms-card" key={s.id}>
                   <div>
-                    <b>{s.status}</b>
+                    <b>{smsStatusLabel(s.status)}</b>
                     <span>
                       {new Date(s.created_at).toLocaleString("fr-FR")} ·{" "}
                       {s.automatic ? "Automatique" : "Relance manuelle"}
@@ -670,11 +700,11 @@ export function VehicleDetail({ id }: { id: string }) {
               <button
                 className="button secondary"
                 onClick={() => {
-                  if (window.confirm("Enregistrer une relance manuelle de test ?"))
+                  if (window.confirm("Enregistrer une relance manuelle de SMS simulé ?"))
                     w.action("sms_retry", id, {}).catch(() => {});
                 }}
               >
-                Enregistrer une relance de test
+                Enregistrer une relance de SMS simulé
               </button>
             )}
           </>

@@ -50,6 +50,27 @@
       "when": 1797162035599,
       "tag": "0006_allow_returned_ready_email",
       "breakpoints": true
+    },
+    {
+      "idx": 7,
+      "version": "7",
+      "when": 1797179063384,
+      "tag": "0007_quote_brevo_company_workflow",
+      "breakpoints": true
+    },
+    {
+      "idx": 8,
+      "version": "7",
+      "when": 1797179116034,
+      "tag": "0008_ready_email_recovery",
+      "breakpoints": true
+    },
+    {
+      "idx": 9,
+      "version": "7",
+      "when": 1797179127040,
+      "tag": "0009_server_side_case_search",
+      "breakpoints": true
     }
   ]
 }
