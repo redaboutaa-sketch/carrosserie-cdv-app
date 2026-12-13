@@ -1,9 +1,17 @@
 import { createContext, useContext, useEffect, useState, type ReactNode } from "react";
 import { supabase } from "@/integrations/supabase/client";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useServerFn } from "@tanstack/react-start";
+import { updateTaskStatus } from "@/lib/ready-email.functions";
 import type { User } from "@supabase/supabase-js";
 import { toast } from "sonner";
-import { demoAction, makeDemo, type WorkshopData, type Role } from "@/lib/workshop";
+import {
+  demoAction,
+  makeDemo,
+  type WorkshopData,
+  type Role,
+  type TaskStatus,
+} from "@/lib/workshop";
 const empty: WorkshopData = {
   cases: [],
   tasks: [],
@@ -42,6 +50,7 @@ export function WorkshopProvider({ children }: { children: ReactNode }) {
     [newOpen, setNewOpen] = useState(false),
     [loginOpen, setLoginOpen] = useState(false);
   const qc = useQueryClient();
+  const runTaskStatus = useServerFn(updateTaskStatus);
   useEffect(() => {
     const {
       data: { subscription },
@@ -164,6 +173,24 @@ export function WorkshopProvider({ children }: { children: ReactNode }) {
     try {
       if (demo) setDemoData((d) => demoAction(d, a, id, p, new Date().toISOString()));
       else {
+        if (a === "task_status") {
+          const result = await runTaskStatus({
+            data: {
+              taskId: id!,
+              input: {
+                status: (p["status"] ?? "À faire") as TaskStatus,
+                part: p["part"] ?? "",
+                delivery_date: p["delivery_date"] ?? "",
+                notes: p["notes"] ?? "",
+              },
+            },
+          });
+          await qc.invalidateQueries({ queryKey: ["atelier"] });
+          if (result.emailStatus === "sent") toast.success(result.message);
+          else if (result.message) toast.warning(result.message);
+          else toast.success("Modification enregistrée");
+          return;
+        }
         const { error } =
           a === "case_edit"
             ? await supabase.rpc("edit_case", { p_id: id!, p_data: p })

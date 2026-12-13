@@ -1,5 +1,11 @@
 import { describe, it, expect } from "vitest";
-import { makeDemo, demoAction, caseStatus } from "@/lib/workshop";
+import {
+  makeDemo,
+  demoAction,
+  caseStatus,
+  readyEmailSubject,
+  readyEmailText,
+} from "@/lib/workshop";
 describe("Atelier : règles métier", () => {
   it("bloque les interventions tant que le devis n’est pas validé", () => {
     expect(() =>
@@ -52,6 +58,26 @@ describe("Atelier : règles métier", () => {
     d.cases.find((c) => c.id === "demo-1")!.phone = "";
     const r = demoAction(d, "task_status", "t-1-2", { status: "Terminée" }, "2026-12-10T10:00:00Z");
     expect(r.sms.find((s) => s.case_id === "demo-1")?.status).toBe("Numéro manquant");
+  });
+});
+describe("E-mail de fin de travaux", () => {
+  it("reprend le véhicule, le client et l’adresse exacte de l’atelier", () => {
+    const c = makeDemo().cases[0]!;
+    expect(readyEmailSubject(c)).toBe("Votre Peugeot 308 est prêt à être récupéré");
+    expect(readyEmailText(c)).toContain("Bonjour Thomas Martin");
+    expect(readyEmailText(c)).toContain("21 rue de Faches, 59175 Vendeville");
+    expect(readyEmailText(c)).toContain("AB-123-CD");
+  });
+  it("ne déclenche aucun envoi réel en démonstration", () => {
+    const d = demoAction(
+      makeDemo(),
+      "task_status",
+      "t-1-2",
+      { status: "Terminée" },
+      "2026-12-10T10:00:00Z",
+    );
+    expect(d.cases.find((c) => c.id === "demo-1")?.ready_email_status).toBe("");
+    expect(d.cases.find((c) => c.id === "demo-1")?.ready_email_sent_at).toBeNull();
   });
 });
 describe("Corrections de réception et affectations", () => {

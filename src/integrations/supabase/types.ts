@@ -30,6 +30,13 @@ export type Database = {
           quote_reference: string
           quote_validated_at: string | null
           quote_validated_by: string | null
+          ready_email_attempt_id: string | null
+          ready_email_attempted_at: string | null
+          ready_email_error: string
+          ready_email_provider_id: string
+          ready_email_recipient: string
+          ready_email_sent_at: string | null
+          ready_email_status: string
           reason: string
           returned_at: string | null
           vehicle_id: string | null
@@ -50,6 +57,13 @@ export type Database = {
           quote_reference?: string
           quote_validated_at?: string | null
           quote_validated_by?: string | null
+          ready_email_attempt_id?: string | null
+          ready_email_attempted_at?: string | null
+          ready_email_error?: string
+          ready_email_provider_id?: string
+          ready_email_recipient?: string
+          ready_email_sent_at?: string | null
+          ready_email_status?: string
           reason?: string
           returned_at?: string | null
           vehicle_id?: string | null
@@ -69,6 +83,13 @@ export type Database = {
           quote_reference?: string
           quote_validated_at?: string | null
           quote_validated_by?: string | null
+          ready_email_attempt_id?: string | null
+          ready_email_attempted_at?: string | null
+          ready_email_error?: string
+          ready_email_provider_id?: string
+          ready_email_recipient?: string
+          ready_email_sent_at?: string | null
+          ready_email_status?: string
           reason?: string
           returned_at?: string | null
           vehicle_id?: string | null
@@ -567,12 +588,23 @@ export type Database = {
         Args: { p_action: string; p_data?: Json; p_id?: string }
         Returns: string
       }
+      claim_ready_email: { Args: { p_case: string }; Returns: Json }
       create_vehicle_case: {
         Args: { p_data: Json; p_vehicle: string }
         Returns: string
       }
       edit_case: { Args: { p_data: Json; p_id: string }; Returns: undefined }
       edit_task: { Args: { p_data: Json; p_id: string }; Returns: undefined }
+      finish_ready_email: {
+        Args: {
+          p_attempt: string
+          p_case: string
+          p_error?: string
+          p_provider_id?: string
+          p_status: string
+        }
+        Returns: undefined
+      }
       has_role: {
         Args: { r: Database["public"]["Enums"]["app_role"]; u: string }
         Returns: boolean

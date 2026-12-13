@@ -36,6 +36,13 @@ export type Case = {
   quote_validated_by: string | null;
   returned_at: string | null;
   created_at: string;
+  ready_email_status: string;
+  ready_email_recipient: string;
+  ready_email_attempted_at: string | null;
+  ready_email_sent_at: string | null;
+  ready_email_provider_id: string;
+  ready_email_error: string;
+  ready_email_attempt_id: string | null;
 };
 export type Notice = {
   id: string;
@@ -86,6 +93,13 @@ export function progress(c: Case, tasks: Task[]) {
 export function smsBody(c: Case) {
   return `Bonjour ${c.client_name.split(" ")[0]}, votre ${c.brand} ${c.model} est prêt à être récupéré à la Carrosserie de Vendeville, 21 rue de Faches, 59175 Vendeville. À bientôt !`;
 }
+type ReadyEmailVehicle = Pick<Case, "client_name" | "plate" | "brand" | "model">;
+export function readyEmailSubject(c: ReadyEmailVehicle) {
+  return `Votre ${c.brand} ${c.model} est prêt à être récupéré`;
+}
+export function readyEmailText(c: ReadyEmailVehicle) {
+  return `Bonjour ${c.client_name},\n\nVotre ${c.brand} ${c.model} (${c.plate}) est prêt à être récupéré à la Carrosserie de Vendeville, 21 rue de Faches, 59175 Vendeville.\n\nÀ bientôt !`;
+}
 export function demoAction(
   data: WorkshopData,
   action: string,
@@ -115,6 +129,13 @@ export function demoAction(
       quote_validated_by: null,
       returned_at: null,
       created_at: now,
+      ready_email_status: "",
+      ready_email_recipient: "",
+      ready_email_attempted_at: null,
+      ready_email_sent_at: null,
+      ready_email_provider_id: "",
+      ready_email_error: "",
+      ready_email_attempt_id: null,
     };
     d.cases.unshift(c);
     title = "Véhicule enregistré à l’accueil";
@@ -291,6 +312,13 @@ export function makeDemo(): WorkshopData {
     quote_validated_by: null,
     returned_at: null,
     created_at: "2026-12-08T09:00:00Z",
+    ready_email_status: "",
+    ready_email_recipient: "",
+    ready_email_attempted_at: null,
+    ready_email_sent_at: null,
+    ready_email_provider_id: "",
+    ready_email_error: "",
+    ready_email_attempt_id: null,
   }));
   const tasks: Task[] = cases
     .filter((c) => c.quote_validated_at)

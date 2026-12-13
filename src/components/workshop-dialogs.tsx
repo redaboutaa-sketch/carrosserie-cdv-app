@@ -15,6 +15,7 @@ import {
   ArrowRight,
   ShieldCheck,
   Paperclip,
+  Mail,
 } from "lucide-react";
 import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
@@ -473,6 +474,27 @@ export function VehicleDetail({ id }: { id: string }) {
                 <div>
                   <b>Le véhicule est prêt à être récupéré</b>
                   <p>Toutes les interventions sont terminées.</p>
+                  {!w.demo && c.ready_email_status === "Envoyé" && (
+                    <p className="success-text">
+                      <Mail size={14} /> E-mail client envoyé
+                      {c.ready_email_sent_at
+                        ? ` le ${new Date(c.ready_email_sent_at).toLocaleString("fr-FR")}`
+                        : ""}
+                      {c.ready_email_recipient ? ` à ${c.ready_email_recipient}` : ""}.
+                    </p>
+                  )}
+                  {!w.demo && c.ready_email_status === "Adresse manquante" && (
+                    <p className="warning-text">
+                      <AlertTriangle size={14} /> Ajoutez une adresse e-mail sur la fiche client
+                      rattachée pour envoyer la notification.
+                    </p>
+                  )}
+                  {!w.demo && c.ready_email_status === "Échec" && (
+                    <p className="warning-text">
+                      <AlertTriangle size={14} /> L’e-mail n’a pas pu être envoyé. Enregistrez à
+                      nouveau le statut pour réessayer après correction.
+                    </p>
+                  )}
                 </div>
                 <button
                   className="button primary small"
