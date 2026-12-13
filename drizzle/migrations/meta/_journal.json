@@ -43,6 +43,13 @@
       "when": 1797161495204,
       "tag": "0005_ready_customer_email",
       "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "7",
+      "when": 1797162035599,
+      "tag": "0006_allow_returned_ready_email",
+      "breakpoints": true
     }
   ]
 }

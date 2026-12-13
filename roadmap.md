@@ -19,7 +19,7 @@
 - [ ] Mentions légales : SIRET, TVA intracommunautaire, forme juridique et assurance à fournir par le propriétaire.
 - [ ] Envoi réel des devis par e-mail : à connecter à Brevo.
 - [x] E-mail client « véhicule terminé » : Brevo connecté avec le compte reda.boutaa@gmail.com, expéditeur contact@carrosserie-cdv.fr actif, e-mail test responsable accepté, déclenchement de démonstration et 23 tests vérifiés.
-- [ ] Premier envoi client réel : à constater sur un dossier réel ; aucun client n’a été contacté pendant la mise en place et les dossiers déjà terminés ne génèrent pas d’envoi rétroactif.
+- [ ] Premier envoi client réel : dossier Clio « vidange » déjà restitué ; envoyer une seule fois sans modifier la restitution ni l’intervention, vérifier l’acceptation Brevo et l’absence de doublon.
 - [ ] Phase 2 — planning : après les fiches clients/véhicules et présentation du périmètre.
 - [ ] Phase 3 : fournisseurs, pièces, facturation et rentabilité ; après phase 2 et présentation.
 - [ ] Phase 4 : site commercial et espace client ; après phase 3 et présentation.

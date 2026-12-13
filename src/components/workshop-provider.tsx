@@ -186,8 +186,9 @@ export function WorkshopProvider({ children }: { children: ReactNode }) {
             },
           });
           await qc.invalidateQueries({ queryKey: ["atelier"] });
-          if (result.emailStatus === "sent") toast.success(result.message);
-          else if (result.message) toast.warning(result.message);
+          if (result.emailStatus === "sent")
+            toast.success(`Intervention enregistrée. ${result.message}`);
+          else if (result.message) toast.warning(`Intervention enregistrée. ${result.message}`);
           else toast.success("Modification enregistrée");
           return;
         }

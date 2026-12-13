@@ -18,6 +18,8 @@ import {
   Mail,
 } from "lucide-react";
 import { toast } from "sonner";
+import { useServerFn } from "@tanstack/react-start";
+import { sendReadyEmail } from "@/lib/ready-email.functions";
 import { supabase } from "@/integrations/supabase/client";
 import { lovable } from "@/integrations/lovable";
 import { LovableMark } from "@lovable.dev/cloud-auth-js/react";
@@ -272,6 +274,8 @@ export function VehicleDetail({ id }: { id: string }) {
   const [tab, setTab] = useState("Interventions"),
     [add, setAdd] = useState(false);
   const [editReception, setEditReception] = useState(false);
+  const [emailBusy, setEmailBusy] = useState(false);
+  const sendEmail = useServerFn(sendReadyEmail);
   if (!c)
     return (
       <Modal
@@ -467,6 +471,48 @@ export function VehicleDetail({ id }: { id: string }) {
                   Ajouter l’intervention
                 </button>
               </form>
+            )}
+            {!w.demo && status === "Restitué" && office && ts.length > 0 && (
+              <div className="ready-box">
+                <Mail size={20} />
+                <div>
+                  <b>Notification de fin de travaux</b>
+                  {c.ready_email_status === "Envoyé" ? (
+                    <p className="success-text">
+                      E-mail envoyé
+                      {c.ready_email_sent_at
+                        ? ` le ${new Date(c.ready_email_sent_at).toLocaleString("fr-FR")}`
+                        : ""}
+                      {c.ready_email_recipient ? ` à ${c.ready_email_recipient}` : ""}.
+                    </p>
+                  ) : (
+                    <p>
+                      Envoyez l’e-mail sans modifier la restitution ni le statut de l’intervention.
+                    </p>
+                  )}
+                </div>
+                {c.ready_email_status !== "Envoyé" && (
+                  <button
+                    className="button primary small"
+                    disabled={emailBusy || c.ready_email_status === "En cours"}
+                    onClick={async () => {
+                      setEmailBusy(true);
+                      try {
+                        const result = await sendEmail({ data: { caseId: id } });
+                        if (result.emailStatus === "sent") toast.success(result.message);
+                        else toast.warning(result.message ?? "Aucun e-mail envoyé");
+                        w.refresh();
+                      } catch (error) {
+                        toast.error(error instanceof Error ? error.message : "L’envoi a échoué");
+                      } finally {
+                        setEmailBusy(false);
+                      }
+                    }}
+                  >
+                    {emailBusy ? "Envoi en cours…" : "Envoyer une seule fois"}
+                  </button>
+                )}
+              </div>
             )}
             {status === "Prêt à restituer" && office && (
               <div className="ready-box">
