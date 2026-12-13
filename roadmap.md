@@ -18,7 +18,7 @@
 - [x] Phase 2 — devis : page Devis, acceptation (notification de démarrage des travaux), envoi au client en mode test avec PDF et mentions légales, transformation en facture ; 21 tests.
 - [ ] Mentions légales : SIRET, TVA intracommunautaire, forme juridique et assurance à fournir par le propriétaire.
 - [ ] Envoi réel des devis par e-mail : en attente d'un domaine d'envoi.
-- [ ] E-mail client « véhicule terminé » après la dernière intervention : en attente d'un domaine d'envoi, puis création et vérification de la notification.
+- [ ] E-mail client « véhicule terminé » après la dernière intervention : Brevo avec le compte reda.boutaa@gmail.com et l’expéditeur contact@carrosserie-cdv.fr ; connexion sécurisée, création et vérification à terminer.
 - [ ] Phase 2 — planning : après les fiches clients/véhicules et présentation du périmètre.
 - [ ] Phase 3 : fournisseurs, pièces, facturation et rentabilité ; après phase 2 et présentation.
 - [ ] Phase 4 : site commercial et espace client ; après phase 3 et présentation.
