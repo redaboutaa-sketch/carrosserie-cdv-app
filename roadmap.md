@@ -17,8 +17,9 @@
 - [ ] Répertoire Cloud connecté : accès responsable confirmé par le propriétaire ; créations et modifications réelles restent à vérifier.
 - [x] Phase 2 — devis : page Devis, acceptation (notification de démarrage des travaux), envoi au client en mode test avec PDF et mentions légales, transformation en facture ; 21 tests.
 - [ ] Mentions légales : SIRET, TVA intracommunautaire, forme juridique et assurance à fournir par le propriétaire.
-- [ ] Envoi réel des devis par e-mail : en attente d'un domaine d'envoi.
-- [ ] E-mail client « véhicule terminé » après la dernière intervention : Brevo connecté avec le compte reda.boutaa@gmail.com et l’expéditeur contact@carrosserie-cdv.fr ; vérifier l’expéditeur, le déclenchement et l’envoi réel.
+- [ ] Envoi réel des devis par e-mail : à connecter à Brevo.
+- [x] E-mail client « véhicule terminé » : Brevo connecté avec le compte reda.boutaa@gmail.com, expéditeur contact@carrosserie-cdv.fr actif, e-mail test responsable accepté, déclenchement de démonstration et 23 tests vérifiés.
+- [ ] Premier envoi client réel : à constater sur un dossier réel ; aucun client n’a été contacté pendant la mise en place et les dossiers déjà terminés ne génèrent pas d’envoi rétroactif.
 - [ ] Phase 2 — planning : après les fiches clients/véhicules et présentation du périmètre.
 - [ ] Phase 3 : fournisseurs, pièces, facturation et rentabilité ; après phase 2 et présentation.
 - [ ] Phase 4 : site commercial et espace client ; après phase 3 et présentation.
