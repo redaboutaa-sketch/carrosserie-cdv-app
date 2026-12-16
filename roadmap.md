@@ -9,7 +9,8 @@
 - [x] Vérifications : 33 tests, parcours devis en démonstration, rôle technicien vérifié avec compte fictif ; aucune publication ni message à un vrai client.
 - [ ] Rôles responsable et accueil sur données réelles, et envoi réel d’un devis : non vérifiés (session responsable non autorisée, informations légales manquantes).
 - [x] Écran simplifié mécaniciens et carrossiers : « Mes interventions » tactile (Commencer / Terminer), menu réduit, limité aux interventions assignées ; vérifié avec un compte et un dossier fictifs, supprimés ensuite.
-- [ ] Comptes des mécaniciens et carrossiers : atelier.carrosserie.cdv@gmail.com et atelier.meca.cdv@gmail.com (mécanicien) fournies ; création des comptes et type individuel/partagé à confirmer. Chaque compte se crée depuis « Se connecter », puis le responsable attribue « Mécanicien / carrossier » dans Équipe.
+- [x] Compte mécanicien atelier.meca.cdv@gmail.com : compte existant, e-mail confirmé et rôle « Mécanicien / carrossier » attribué puis vérifié le 16 décembre 2026 ; aucune intervention assignée à cette date, connexion non testée.
+- [ ] Compte carrossier atelier.carrosserie.cdv@gmail.com : absent au contrôle du 16 décembre 2026 ; création avec mot de passe privé depuis « Se connecter → Créer un compte », puis confirmation du lien reçu par e-mail attendues avant attribution du rôle atelier. Type individuel/partagé à confirmer.
 
 - [x] Tableau de bord, recherche, filtres et dossiers de démonstration.
 - [x] Saisie des véhicules, devis, interventions et restitution.
