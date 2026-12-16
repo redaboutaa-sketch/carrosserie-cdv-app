@@ -93,6 +93,10 @@ export function WorkshopProvider({ children }: { children: ReactNode }) {
     },
   });
   const role = user ? (roleQuery.data ?? null) : null;
+  // Un technicien déjà connecté arrive directement sur ses interventions, sans passer par la démonstration.
+  useEffect(() => {
+    if (role === "technicien") setDemo(false);
+  }, [role]);
 
   const q = useQuery({
     queryKey: ["atelier", user?.id],
@@ -215,7 +219,9 @@ export function WorkshopProvider({ children }: { children: ReactNode }) {
           });
           await qc.invalidateQueries({ queryKey: ["atelier"] });
           await qc.invalidateQueries({ queryKey: ["case-search"] });
-          if (result.emailStatus === "sent") toast.success(`Intervention enregistrée. ${result.message}`);
+          if (result.emailStatus === "not_ready" || result.emailStatus === "ignored")
+            toast.success("Intervention enregistrée");
+          else if (result.emailStatus === "sent") toast.success(`Intervention enregistrée. ${result.message}`);
           else if (result.message) toast.warning(`Intervention enregistrée. ${result.message}`);
           else toast.success("Modification enregistrée");
           return;

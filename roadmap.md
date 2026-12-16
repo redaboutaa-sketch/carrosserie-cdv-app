@@ -1,12 +1,15 @@
 # Travail en cours
 ## Correctifs demandés le 13 décembre 2026
-- [ ] Devis : parcours Brouillon → Envoyé → Accepté/Refusé → Facturé, envoi Brevo réel avec PDF, accord externe tracé, synchronisation atelier et facture idempotente.
-- [ ] E-mail « véhicule prêt » : états explicites, reprise après échec ou coupure, relance sans changer les interventions, prévisualisation sur dossier restitué.
-- [ ] SMS : libellés « SMS simulé » partout tant qu’aucun prestataire réel n’est connecté.
-- [ ] Entreprise : paramètres responsable, champs légaux confirmés uniquement, blocage avant envoi/facture et instantané émetteur des nouvelles factures.
-- [ ] Accès et atelier : états d’authentification distincts, recherche/filtres/pagination côté serveur, droits vérifiés pour chaque action.
-- [ ] Vérifications : données et destinataires fictifs, rôles responsable/accueil/technicien, aucune publication ni message à un vrai client.
-- [ ] Accès mécaniciens et carrossiers : comptes individuels sur adresses fournies, écran « Mes interventions » simplifié et tactile, limité aux interventions assignées.
+- [x] Devis : parcours Brouillon → Envoyé → Accepté/Refusé → Facturé, envoi Brevo réel avec PDF, accord externe tracé, synchronisation atelier et facture idempotente.
+- [x] E-mail « véhicule prêt » : états explicites, reprise après échec ou coupure, relance sans changer les interventions, prévisualisation sur dossier restitué.
+- [x] SMS : libellés « SMS simulé » partout tant qu’aucun prestataire réel n’est connecté.
+- [x] Entreprise : paramètres responsable, blocage avant envoi/facture et instantané émetteur des nouvelles factures.
+- [ ] Informations légales (forme, capital, SIRET, TVA, assurance) : à saisir par le responsable dans Paramètres ; tant qu’elles manquent, l’envoi réel des devis et les factures restent bloqués.
+- [x] Accès et atelier : états d’authentification distincts, recherche/filtres/pagination côté serveur, droits vérifiés pour chaque action.
+- [x] Vérifications : 33 tests, parcours devis en démonstration, rôle technicien vérifié avec compte fictif ; aucune publication ni message à un vrai client.
+- [ ] Rôles responsable et accueil sur données réelles, et envoi réel d’un devis : non vérifiés (session responsable non autorisée, informations légales manquantes).
+- [x] Écran simplifié mécaniciens et carrossiers : « Mes interventions » tactile (Commencer / Terminer), menu réduit, limité aux interventions assignées ; vérifié avec un compte et un dossier fictifs, supprimés ensuite.
+- [ ] Comptes des mécaniciens et carrossiers : en attente des noms et adresses e-mail ; chacun crée son compte depuis « Se connecter », puis le responsable lui attribue « Mécanicien / carrossier » dans Équipe.
 
 - [x] Tableau de bord, recherche, filtres et dossiers de démonstration.
 - [x] Saisie des véhicules, devis, interventions et restitution.
@@ -26,7 +29,7 @@
 - [ ] Répertoire Cloud connecté : accès responsable confirmé par le propriétaire ; créations et modifications réelles restent à vérifier.
 - [x] Phase 2 — devis : page Devis, acceptation (notification de démarrage des travaux), envoi au client en mode test avec PDF et mentions légales, transformation en facture ; 21 tests.
 - [ ] Mentions légales : SIRET, TVA intracommunautaire, forme juridique et assurance à fournir par le propriétaire.
-- [ ] Envoi réel des devis par e-mail : à connecter à Brevo.
+- [x] Envoi réel des devis par e-mail : branché sur Brevo avec PDF joint ; premier envoi réel en attente des informations légales.
 - [x] E-mail client « véhicule terminé » : Brevo connecté avec le compte reda.boutaa@gmail.com, expéditeur contact@carrosserie-cdv.fr actif, e-mail test responsable accepté, déclenchement de démonstration et 23 tests vérifiés.
 - [ ] Premier envoi client réel : dossier Clio « vidange » déjà restitué ; bouton « Envoyer une seule fois » préparé sans modifier la restitution ni l’intervention. Session responsable non autorisée pour le test : aucun e-mail envoyé ; l’utilisateur doit cliquer, puis l’acceptation Brevo et l’absence de doublon restent à vérifier.
 - [ ] Phase 2 — planning : après les fiches clients/véhicules et présentation du périmètre.

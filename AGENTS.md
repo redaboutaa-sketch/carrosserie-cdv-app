@@ -42,3 +42,5 @@ use the editor.
 - Quote/invoice rules, rates and legal mentions live in `src/lib/quotes.ts` (PDF in `src/lib/quote-pdf.ts`); Cloud writes go through `quote_action` RPC only; invoices are immutable snapshots with chronological numbering.
 - Brand visuals: the real logo is the CDN asset `src/assets/logo-carrosserie-vendeville.png.asset.json`, shown unframed on dark zones whose colour matches its background; accent blue = `--primary`, taupe = `--border`/`--secondary`; status colours stay semantic.
 - AI quote review (`src/lib/quote-review.functions.ts`) is advisory only; invoicing requires an explicit human confirmation checkbox in the quote detail.
+- Server functions receive the user session through `src/lib/supabase-auth-attacher.ts`, which must pass the bearer token as request `headers` (not `sendContext`); otherwise every `requireSupabaseAuth` call fails as unauthorized.
+- The technician role renders `src/components/technician-workspace.tsx` on `/` and `/interventions` with a reduced menu; keep it limited to assigned tasks and to the existing `task_status` path.
