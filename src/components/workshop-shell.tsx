@@ -35,7 +35,9 @@ export function WorkshopShell({ children }: { children: ReactNode }) {
   const w = useWorkshop();
   const pathname = useRouterState({ select: (s) => s.location.pathname });
   const [mobile, setMobile] = useState(false);
-  const title = nav.find((n) => n.to === pathname)?.label ?? "Atelier";
+  const technician = !w.demo && w.role === "technicien";
+  const visibleNav = technician ? nav.filter((n) => n.to === "/interventions" || n.to === "/notifications") : nav;
+  const title = technician ? "Mes interventions" : (nav.find((n) => n.to === pathname)?.label ?? "Atelier");
   return (
     <div className="app-shell">
       <aside className={`sidebar ${mobile ? "mobile-open" : ""}`}>
@@ -50,7 +52,7 @@ export function WorkshopShell({ children }: { children: ReactNode }) {
         </Link>
         <div className="workspace-label">ESPACE ATELIER</div>
         <nav>
-          {nav.map((n) => (
+          {visibleNav.map((n) => (
             <Link
               key={n.to}
               to={n.to}
@@ -72,9 +74,11 @@ export function WorkshopShell({ children }: { children: ReactNode }) {
             <span className="live-dot" />
             Votre atelier, en un coup d’œil.<span>Du premier accueil à la restitution.</span>
           </div>
-          <Link to="/parametres" className="help-link">
-            <HelpCircle size={16} /> Aide et informations <ArrowUpRight size={14} />
-          </Link>
+          {!technician && (
+            <Link to="/parametres" className="help-link">
+              <HelpCircle size={16} /> Aide et informations <ArrowUpRight size={14} />
+            </Link>
+          )}
           <div className="user-card">
             <span className="avatar">
               {w.demo ? "CD" : (w.user?.email ?? "U").slice(0, 2).toUpperCase()}

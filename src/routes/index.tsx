@@ -13,6 +13,7 @@ import { WorkshopShell } from "@/components/workshop-shell";
 import { Plate, StatusBadge, Progress, Category, dateLabel } from "@/components/workshop-shared";
 import { caseStatus, type Case, type Task } from "@/lib/workshop";
 import { searchWorkshopCases } from "@/lib/cases.functions";
+import { TechnicianWorkspace } from "@/components/technician-workspace";
 
 const PAGE_SIZE = 8;
 type SearchRow = Case & { tasks: Task[]; computed_status: string };
@@ -36,8 +37,13 @@ export const Route = createFileRoute("/")({
       { name: "twitter:card", content: "summary_large_image" },
     ],
   }),
-  component: Dashboard,
+  component: DashboardEntry,
 });
+
+function DashboardEntry() {
+  const w = useWorkshop();
+  return !w.demo && w.role === "technicien" ? <TechnicianWorkspace /> : <Dashboard />;
+}
 
 function Dashboard() {
   const w = useWorkshop();

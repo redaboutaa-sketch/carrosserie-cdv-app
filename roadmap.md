@@ -6,6 +6,7 @@
 - [ ] Entreprise : paramètres responsable, champs légaux confirmés uniquement, blocage avant envoi/facture et instantané émetteur des nouvelles factures.
 - [ ] Accès et atelier : états d’authentification distincts, recherche/filtres/pagination côté serveur, droits vérifiés pour chaque action.
 - [ ] Vérifications : données et destinataires fictifs, rôles responsable/accueil/technicien, aucune publication ni message à un vrai client.
+- [ ] Accès mécaniciens et carrossiers : comptes individuels sur adresses fournies, écran « Mes interventions » simplifié et tactile, limité aux interventions assignées.
 
 - [x] Tableau de bord, recherche, filtres et dossiers de démonstration.
 - [x] Saisie des véhicules, devis, interventions et restitution.
