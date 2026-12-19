@@ -286,6 +286,79 @@ export type Database = {
           },
         ]
       }
+      fixed_costs: {
+        Row: {
+          created_at: string
+          created_by: string | null
+          end_month: string | null
+          id: string
+          label: string
+          monthly_amount: number
+          start_month: string
+        }
+        ComputedFields: never
+        Insert: {
+          created_at?: string
+          created_by?: string | null
+          end_month?: string | null
+          id?: string
+          label: string
+          monthly_amount: number
+          start_month: string
+        }
+        Update: {
+          created_at?: string
+          created_by?: string | null
+          end_month?: string | null
+          id?: string
+          label?: string
+          monthly_amount?: number
+          start_month?: string
+        }
+        Relationships: []
+      }
+      invoice_payments: {
+        Row: {
+          amount: number
+          created_at: string
+          created_by: string | null
+          id: string
+          invoice_id: string
+          method: string
+          note: string
+          paid_on: string
+        }
+        ComputedFields: never
+        Insert: {
+          amount: number
+          created_at?: string
+          created_by?: string | null
+          id?: string
+          invoice_id: string
+          method: string
+          note?: string
+          paid_on: string
+        }
+        Update: {
+          amount?: number
+          created_at?: string
+          created_by?: string | null
+          id?: string
+          invoice_id?: string
+          method?: string
+          note?: string
+          paid_on?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "invoice_payments_invoice_id_fkey"
+            columns: ["invoice_id"]
+            isOneToOne: false
+            referencedRelation: "invoices"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       invoices: {
         Row: {
           case_id: string
@@ -350,6 +423,42 @@ export type Database = {
           },
         ]
       }
+      labor_costs: {
+        Row: {
+          created_at: string
+          created_by: string | null
+          effective_from: string
+          hourly_cost: number
+          id: string
+          person_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          created_at?: string
+          created_by?: string | null
+          effective_from: string
+          hourly_cost: number
+          id?: string
+          person_id: string
+        }
+        Update: {
+          created_at?: string
+          created_by?: string | null
+          effective_from?: string
+          hourly_cost?: number
+          id?: string
+          person_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "labor_costs_person_id_fkey"
+            columns: ["person_id"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       notifications: {
         Row: {
           case_id: string
@@ -385,6 +494,37 @@ export type Database = {
             referencedColumns: ["id"]
           },
         ]
+      }
+      objectives: {
+        Row: {
+          created_at: string
+          created_by: string | null
+          id: string
+          metric: string
+          period: string
+          period_start: string
+          target: number
+        }
+        ComputedFields: never
+        Insert: {
+          created_at?: string
+          created_by?: string | null
+          id?: string
+          metric: string
+          period: string
+          period_start: string
+          target: number
+        }
+        Update: {
+          created_at?: string
+          created_by?: string | null
+          id?: string
+          metric?: string
+          period?: string
+          period_start?: string
+          target?: number
+        }
+        Relationships: []
       }
       part_price_rules: {
         Row: {
@@ -1376,6 +1516,10 @@ export type Database = {
         Returns: string
       }
       plan_task: { Args: { p_data: Json; p_id: string }; Returns: undefined }
+      profitability_report: {
+        Args: { p_from: string; p_to: string }
+        Returns: Json
+      }
       quote_action: {
         Args: { p_action: string; p_data: Json; p_id: string }
         Returns: string
@@ -1392,6 +1536,10 @@ export type Database = {
       save_absence: { Args: { p_data: Json }; Returns: string }
       save_company_settings: { Args: { p_data: Json }; Returns: undefined }
       save_customer: { Args: { p_data: Json; p_id?: string }; Returns: string }
+      save_fixed_cost: { Args: { p_data: Json; p_id: string }; Returns: string }
+      save_invoice_payment: { Args: { p_data: Json }; Returns: string }
+      save_labor_cost: { Args: { p_data: Json }; Returns: string }
+      save_objective: { Args: { p_data: Json }; Returns: string }
       save_part: { Args: { p_data: Json; p_id: string }; Returns: string }
       save_part_price_rule: { Args: { p_data: Json }; Returns: string }
       save_part_request: { Args: { p_data: Json }; Returns: string }

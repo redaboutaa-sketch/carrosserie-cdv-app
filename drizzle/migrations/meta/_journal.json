@@ -113,6 +113,13 @@
       "when": 1797701331630,
       "tag": "0015_correct_receipt_quantities_after_returns",
       "breakpoints": true
+    },
+    {
+      "idx": 16,
+      "version": "7",
+      "when": 1797702001593,
+      "tag": "0016_profitability_objectives",
+      "breakpoints": true
     }
   ]
 }

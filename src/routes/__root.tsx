@@ -13,6 +13,7 @@ import { RegistryProvider } from "@/components/registry-provider";
 import { QuotesProvider } from "@/components/quotes-provider";
 import { WorkshopProvider } from "@/components/workshop-provider";
 import { PartsProvider } from "@/components/parts-provider";
+import { ProfitProvider } from "@/components/profit-provider";
 import { Toaster } from "@/components/ui/sonner";
 
 import appCss from "../styles.css?url";
@@ -143,8 +144,10 @@ function RootComponent() {
         <RegistryProvider>
           <QuotesProvider>
             <PartsProvider>
-              <Outlet />
-              <Toaster />
+              <ProfitProvider>
+                <Outlet />
+                <Toaster />
+              </ProfitProvider>
             </PartsProvider>
           </QuotesProvider>
         </RegistryProvider>

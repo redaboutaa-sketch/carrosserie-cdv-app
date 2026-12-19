@@ -17,6 +17,8 @@ import {
   ChevronRight,
   CalendarDays,
   Package,
+  TrendingUp,
+  Target,
 } from "lucide-react";
 import { useState, type ReactNode } from "react";
 import { useWorkshop } from "./workshop-provider";
@@ -31,6 +33,8 @@ const nav = [
   { to: "/devis" as const, label: "Devis et factures", icon: FileText },
   { to: "/interventions" as const, label: "Interventions", icon: ClipboardList },
   { to: "/pieces" as const, label: "Pièces et fournisseurs", icon: Package },
+  { to: "/rentabilite" as const, label: "Rentabilité", icon: TrendingUp },
+  { to: "/objectifs" as const, label: "Objectifs", icon: Target },
   { to: "/notifications" as const, label: "Notifications", icon: Bell },
   { to: "/equipe" as const, label: "Équipe", icon: Users },
   { to: "/parametres" as const, label: "Paramètres", icon: Settings },
@@ -40,7 +44,11 @@ export function WorkshopShell({ children }: { children: ReactNode }) {
   const pathname = useRouterState({ select: (s) => s.location.pathname });
   const [mobile, setMobile] = useState(false);
   const technician = !w.demo && w.role === "technicien";
-  const visibleNav = technician ? nav.filter((n) => n.to === "/interventions" || n.to === "/pieces" || n.to === "/notifications") : nav;
+  // Rentabilité et objectifs : réservés à la direction (rôle responsable) ; visibles en démonstration avec des données fictives.
+  const finance = w.demo || w.role === "responsable";
+  const visibleNav = technician
+    ? nav.filter((n) => n.to === "/interventions" || n.to === "/pieces" || n.to === "/notifications")
+    : nav.filter((n) => finance || (n.to !== "/rentabilite" && n.to !== "/objectifs"));
   const title = technician ? "Mes interventions" : (nav.find((n) => n.to === pathname)?.label ?? "Atelier");
   return (
     <div className="app-shell">
