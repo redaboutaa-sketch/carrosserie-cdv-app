@@ -25,7 +25,8 @@ import { lovable } from "@/integrations/lovable";
 import { LovableMark } from "@lovable.dev/cloud-auth-js/react";
 import { useWorkshop } from "./workshop-provider";
 import { Plate, StatusBadge, Category, Progress, dateLabel } from "./workshop-shared";
-import { caseStatus, smsStatusLabel, taskStatuses, type Task } from "@/lib/workshop";
+import { caseStatus, smsStatusLabel, taskCategories, taskStatuses, type Task } from "@/lib/workshop";
+import { PlanForm, planSummary } from "./plan-form";
 import { acceptMethods } from "@/lib/quotes";
 export function Modal({
   title,
@@ -157,6 +158,7 @@ function TaskCard({ task, canEdit }: { task: Task; canEdit: boolean }) {
   const w = useWorkshop();
   const [editing, setEditing] = useState(false);
   const [assigning, setAssigning] = useState(false);
+  const [planning, setPlanning] = useState(false);
   const office = w.demo || w.role === "accueil" || w.role === "responsable";
   return (
     <div className="task-card">
@@ -192,7 +194,18 @@ function TaskCard({ task, canEdit }: { task: Task; canEdit: boolean }) {
             Modifier l’affectation
           </button>
         )}
+        {canEdit && office && (
+          <button className="text-button" onClick={() => setPlanning(!planning)}>
+            <Calendar size={13} /> {planning ? "Fermer le planning" : task.planned_start ? "Modifier le rendez-vous" : "Planifier"}
+          </button>
+        )}
       </div>
+      <p className="task-notes">{planSummary(task)}</p>
+      {planning && (
+        <div className="task-edit">
+          <PlanForm task={task} onDone={() => setPlanning(false)} />
+        </div>
+      )}
       {assigning && (
         <form
           className="task-edit"
@@ -534,7 +547,7 @@ export function VehicleDetail({ id }: { id: string }) {
                   <label className="form-field">
                     <span>Catégorie</span>
                     <select name="category">
-                      {["Carrosserie", "Pare-brise", "Mécanique"].map((n) => (
+                      {taskCategories.map((n) => (
                         <option key={n}>{n}</option>
                       ))}
                     </select>

@@ -46,4 +46,4 @@ use the editor.
 - The technician role renders `src/components/technician-workspace.tsx` on `/` and `/interventions` with a reduced menu; keep it limited to assigned tasks and to the existing `task_status` path.
 - Service prices live in the `service_rates` table as append-only dated versions (written only through the `save_service_rate` RPC); resolution rules stay in `src/lib/rates.ts` and quote lines copy the price, so rate changes never touch saved quotes or invoices.
 - Quote and invoice lists are paged and filtered by Lovable Cloud inside `src/components/quotes-page.tsx`; `QuotesProvider` only holds demo lists, company settings and rates, so no screen loads every quote.
-
+- Planning rules (slots, conflicts, occupancy, timer display) live in `src/lib/planning.ts`; scheduling writes go through the `plan_task` RPC, and work timers are kept by the database (`tasks_timer` trigger + `task_timer` RPC) so time keeps running when the app is closed and one person never has two running timers.

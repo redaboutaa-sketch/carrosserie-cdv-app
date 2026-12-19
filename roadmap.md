@@ -1,4 +1,12 @@
 # Travail en cours
+## Cahier complet « OPTIMISATION DE L’ERP » (second envoi du 19 décembre 2026)
+- [x] Phase 1 — planning : onglet « Planning » (jour / semaine / mois, par salarié ou par poste, glisser-déposer, rendez-vous depuis le dossier, liste « À planifier », conflits, créneaux libres, urgences, restitution prévue, taux d’occupation, congés et absences, couleurs par activité) ; horaires et postes dans Paramètres. Vérifié en démonstration, puis en réel avec un compte et un dossier fictifs supprimés ensuite ; 56 tests.
+- [x] Phase 1 — chronomètre salarié : Commencer / Pause / Reprendre / Terminer tenu côté serveur, un seul chronomètre par salarié, notification « Temps prévu dépassé ». Vérifié avec un compte d’essai fictif.
+- [ ] Phase 1 — restes : postes de travail réels à saisir par le responsable (liste vide) ; notification automatique de retard (aujourd’hui affiché dans les alertes du planning seulement) ; glisser-déposer au doigt sur tablette (toucher l’intervention ouvre le formulaire) ; comparaison avec le temps facturé (phase 3) ; durée prévue par défaut 1 h ; salariés affichés « Collaborateur » tant que leur nom n’est pas renseigné.
+- [ ] Phase 2 — pièces, fournisseurs et stock (demandes, commandes, réceptions, stock, retours/avoirs, marges sur pièces, bon de commande PDF).
+- [ ] Phase 3 — rentabilité (coûts salariés, par véhicule, par salarié, charges fixes, tableau de bord financier, exports) et onglet « Objectifs ».
+- [ ] Phase 4 — synchronisation entre modules, accès par profil, TVA par prestation, archivage des PDF, sauvegardes, tests ; rapport détaillé.
+
 ## Optimisation de l’ERP (cahier du 19 décembre 2026)
 - [x] Étape 1 — corrections : coordonnées du client reprises de sa fiche au choix du véhicule ; PDF sur plusieurs pages sans chevauchement, pagination et totaux cohérents ; arrondi au centime par ligne ; devis et factures paginés côté serveur (plus de plafond à 500) ; résumé IA réservé à l’accueil/responsable et relu côté serveur ; factures émises non modifiables ni supprimables en base.
 - [x] Étape 2 — onglet « Tarifs et prestations » : grille en base (T1 95, T2 105, T3 105, peinture 85, ingrédients 75 €/h), horaire ou forfait, TVA, activation, date d’effet, tarifs par clientèle, historique avec auteur, modification réservée au responsable, proposition automatique dans les devis. Vérifié en démonstration et par 45 tests ; non vérifié avec le compte responsable réel.

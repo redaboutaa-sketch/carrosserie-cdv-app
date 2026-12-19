@@ -5,6 +5,14 @@ export const taskStatuses = [
   "Terminée",
 ] as const;
 export type TaskStatus = (typeof taskStatuses)[number];
+export const taskCategories = [
+  "Carrosserie",
+  "Peinture",
+  "Débosselage",
+  "Pare-brise",
+  "Mécanique",
+  "Service rapide",
+] as const;
 export type Role = "accueil" | "technicien" | "responsable";
 export type Task = {
   id: string;
@@ -17,6 +25,34 @@ export type Task = {
   part: string;
   delivery_date: string | null;
   notes: string;
+  planned_start: string | null;
+  planned_minutes: number;
+  workstation: string;
+  urgent: boolean;
+  timer_started_at: string | null;
+  worked_seconds: number;
+};
+export type Absence = {
+  id: string;
+  person_id: string;
+  kind: string;
+  start_date: string;
+  end_date: string;
+  note: string;
+};
+export type PlanningSettings = {
+  opening_start: string;
+  opening_end: string;
+  break_start: string | null;
+  break_end: string | null;
+  workstations: string[];
+};
+export const defaultPlanning: PlanningSettings = {
+  opening_start: "08:00",
+  opening_end: "18:00",
+  break_start: null,
+  break_end: null,
+  workstations: [],
 };
 export type Case = {
   id: string;
@@ -35,6 +71,7 @@ export type Case = {
   quote_method: string | null;
   quote_validated_by: string | null;
   returned_at: string | null;
+  expected_return_date?: string | null;
   created_at: string;
   ready_email_status: string;
   ready_email_recipient: string;
@@ -75,6 +112,8 @@ export type WorkshopData = {
   events: Event[];
   sms: SMS[];
   people: Person[];
+  absences: Absence[];
+  planning: PlanningSettings;
 };
 export function caseStatus(c: Case, tasks: Task[]): string {
   if (c.returned_at) return "Restitué";
@@ -115,6 +154,40 @@ export function demoAction(
   now: string,
 ): WorkshopData {
   const d = structuredClone(data);
+  if (action === "absence_save") {
+    if (!p["person_id"] || !p["start_date"] || !p["end_date"]) throw Error("Absence incomplète");
+    if (p["end_date"] < p["start_date"]) throw Error("La date de fin précède la date de début");
+    d.absences.push({
+      id: `absence-${now}`,
+      person_id: p["person_id"],
+      kind: p["kind"] || "Congé",
+      start_date: p["start_date"],
+      end_date: p["end_date"],
+      note: p["note"] ?? "",
+    });
+    return d;
+  }
+  if (action === "absence_delete") {
+    d.absences = d.absences.filter((a) => a.id !== id);
+    return d;
+  }
+  if (action === "planning_settings") {
+    const start = p["opening_start"] ?? "";
+    const end = p["opening_end"] ?? "";
+    if (!start || !end || end <= start) throw Error("Horaires d’ouverture invalides");
+    const breakStart = p["break_start"] || null;
+    const breakEnd = p["break_end"] || null;
+    if (!breakStart !== !breakEnd || (breakStart && breakEnd && (breakEnd <= breakStart || breakStart < start || breakEnd > end)))
+      throw Error("Pause invalide");
+    d.planning = {
+      opening_start: start,
+      opening_end: end,
+      break_start: breakStart,
+      break_end: breakEnd,
+      workstations: [...new Set((p["workstations"] ?? "").split("\n").map((x) => x.trim()).filter(Boolean))],
+    };
+    return d;
+  }
   let c = d.cases.find((c) => c.id === id);
   let title = "";
   if (action === "create") {
@@ -187,6 +260,35 @@ export function demoAction(
         read_at: null,
       });
   }
+  if (action === "task_plan") {
+    const t = d.tasks.find((t) => t.id === id);
+    if (!t) throw Error("Intervention introuvable");
+    c = d.cases.find((c) => c.id === t.case_id);
+    if (!c || c.returned_at) throw Error("Dossier restitué");
+    const before = { start: t.planned_start, assignee: t.assignee_id };
+    if ("planned_start" in p) t.planned_start = p["planned_start"] || null;
+    if (p["planned_minutes"]) {
+      const minutes = Number(p["planned_minutes"]);
+      if (!Number.isInteger(minutes) || minutes < 15 || minutes > 6000) throw Error("Durée prévue invalide");
+      t.planned_minutes = minutes;
+    }
+    if ("assignee_id" in p) t.assignee_id = p["assignee_id"] || null;
+    if ("workstation" in p) t.workstation = (p["workstation"] ?? "").trim().slice(0, 80);
+    if ("urgent" in p) t.urgent = p["urgent"] === "true";
+    if ("expected_return_date" in p) c.expected_return_date = p["expected_return_date"] || null;
+    title = t.planned_start
+      ? `Intervention planifiée le ${new Date(t.planned_start).toLocaleString("fr-FR", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" })} · ${t.title}`
+      : `Intervention retirée du planning · ${t.title}`;
+    if (t.assignee_id && (before.start !== t.planned_start || before.assignee !== t.assignee_id))
+      d.notifications.unshift({
+        id: `plan-${now}`,
+        case_id: c.id,
+        title,
+        created_at: now,
+        recipient_id: t.assignee_id,
+        read_at: null,
+      });
+  }
   if (!c) throw Error("Dossier introuvable");
   if (action === "link_vehicle") {
     if (c.vehicle_id && c.vehicle_id !== p["vehicle_id"])
@@ -232,6 +334,12 @@ export function demoAction(
       part: "",
       delivery_date: null,
       notes: "",
+      planned_start: null,
+      planned_minutes: 60,
+      workstation: "",
+      urgent: false,
+      timer_started_at: null,
+      worked_seconds: 0,
     });
     title = `Intervention ajoutée · ${p["title"]}`;
     d.notifications.unshift({
@@ -287,7 +395,45 @@ export function demoAction(
   d.events.unshift({ id: `event-${now}`, case_id: c.id, title, created_at: now, actor_id: null });
   return d;
 }
-export function makeDemo(): WorkshopData {
+// Créneaux fictifs de la démonstration : [jour de la semaine (0 = lundi), heure, durée en minutes, poste].
+const demoSlots: Record<string, [number, string, number, string]> = {
+  "t-0-1": [0, "08:00", 120, "Poste carrosserie"],
+  "t-0-2": [1, "08:00", 180, "Cabine de peinture"],
+  "t-1-1": [0, "09:00", 60, "Pont 1"],
+  "t-1-2": [2, "10:00", 90, "Pont 1"],
+  "t-2-1": [0, "14:00", 120, ""],
+  "t-2-2": [1, "14:00", 60, ""],
+  "t-4-1": [2, "08:00", 180, "Poste carrosserie"],
+  "t-5-1": [3, "09:00", 90, ""],
+  "t-5-2": [3, "11:00", 60, ""],
+  "t-6-1": [1, "09:00", 60, "Pont 2"],
+};
+function demoWeekStart(now: Date) {
+  const d = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+  const weekday = d.getDay();
+  // Le week-end, la démonstration présente la semaine qui commence.
+  d.setDate(d.getDate() + (weekday === 0 ? 1 : weekday === 6 ? 2 : 1 - weekday));
+  return d;
+}
+function demoPlan(id: string, status: TaskStatus, monday: Date) {
+  const slot = demoSlots[id];
+  if (!slot)
+    return { planned_start: null, planned_minutes: 90, workstation: "", urgent: id === "t-4-2", timer_started_at: null, worked_seconds: status === "En cours de réparation" ? 1800 : 0 };
+  const [h, m] = slot[1].split(":");
+  const start = new Date(monday.getFullYear(), monday.getMonth(), monday.getDate() + slot[0], Number(h), Number(m));
+  return {
+    planned_start: start.toISOString(),
+    planned_minutes: slot[2],
+    workstation: slot[3],
+    urgent: false,
+    timer_started_at: null,
+    worked_seconds: status === "Terminée" ? Math.round(slot[2] * 54) : status === "En cours de réparation" ? 1800 : 0,
+  };
+}
+export function makeDemo(now: Date = new Date()): WorkshopData {
+  const monday = demoWeekStart(now);
+  const friday = new Date(monday.getFullYear(), monday.getMonth(), monday.getDate() + 4);
+  const fridayKey = `${friday.getFullYear()}-${String(friday.getMonth() + 1).padStart(2, "0")}-${String(friday.getDate()).padStart(2, "0")}`;
   const names = [
     ["AB-123-CD", "Peugeot", "308", "Thomas Martin", "Carrosserie", "En cours de réparation"],
     ["GH-456-JK", "Renault", "Clio V", "Sophie Bernard", "Mécanique", "En attente de pièces"],
@@ -350,6 +496,7 @@ export function makeDemo(): WorkshopData {
           part: "",
           delivery_date: null,
           notes: "",
+          ...demoPlan(`t-${i}-1`, "Terminée", monday),
         },
         {
           id: `t-${i}-2`,
@@ -361,12 +508,13 @@ export function makeDemo(): WorkshopData {
                 ? "Recalibrage de la caméra"
                 : "Peinture et finition",
           description: "Contrôle final et nettoyage de la zone d’intervention.",
-          category,
+          category: category === "Carrosserie" ? "Peinture" : category,
           assignee_id: i % 2 ? "person-2" : "person-1",
           status: (n?.[5] ?? "À faire") as TaskStatus,
           part: category === "Mécanique" ? "Jeu de plaquettes avant" : "",
           delivery_date: category === "Mécanique" ? "2026-12-11" : null,
           notes: "",
+          ...demoPlan(`t-${i}-2`, (n?.[5] ?? "À faire") as TaskStatus, monday),
         },
       ];
     });
@@ -379,6 +527,16 @@ export function makeDemo(): WorkshopData {
       { id: "person-3", display_name: "Camille Durand" },
     ],
     events: [],
+    absences: [
+      { id: "absence-demo", person_id: "person-2", kind: "Congé", start_date: fridayKey, end_date: fridayKey, note: "Congé posé" },
+    ],
+    planning: {
+      opening_start: "08:00",
+      opening_end: "18:00",
+      break_start: "12:00",
+      break_end: "13:00",
+      workstations: ["Pont 1", "Pont 2", "Cabine de peinture", "Poste carrosserie"],
+    },
     sms: cases
       .filter((c) => caseStatus(c, tasks) === "Prêt à restituer")
       .map((c) => ({

@@ -1,9 +1,11 @@
-import { useState } from "react";
-import { Check, ChevronRight, ClipboardList, Play, Wrench } from "lucide-react";
+import { useEffect, useState } from "react";
+import { Check, ChevronRight, ClipboardList, Pause, Play, Timer, Wrench, Zap } from "lucide-react";
 import { WorkshopShell } from "@/components/workshop-shell";
 import { useWorkshop } from "@/components/workshop-provider";
 import { Category, Plate, StatusBadge } from "@/components/workshop-shared";
 import type { TaskStatus } from "@/lib/workshop";
+import { clock, durationLabel, elapsedSeconds, timerState } from "@/lib/planning";
+import { planSummary } from "@/components/plan-form";
 
 export function TechnicianWorkspace() {
   const w = useWorkshop();
@@ -14,6 +16,31 @@ export function TechnicianWorkspace() {
     return vehicleCase && !vehicleCase.returned_at && task.status !== "Terminée";
   });
   const done = myTasks.filter((task) => task.status === "Terminée");
+  active.sort(
+    (a, b) =>
+      Number(b.urgent) - Number(a.urgent) ||
+      (a.planned_start ?? "9999").localeCompare(b.planned_start ?? "9999"),
+  );
+  // Le chronomètre est tenu par le serveur : l’écran ne fait que l’afficher, même après fermeture de l’application.
+  const running = active.some((task) => task.timer_started_at);
+  const [now, setNow] = useState<number | null>(null);
+  useEffect(() => {
+    setNow(Date.now());
+    if (!running) return;
+    const id = window.setInterval(() => setNow(Date.now()), 1000);
+    return () => window.clearInterval(id);
+  }, [running]);
+
+  async function timer(taskId: string, action: "pause" | "resume") {
+    setPendingId(taskId);
+    try {
+      await w.action("task_timer", taskId, { action });
+    } catch {
+      // Le fournisseur affiche déjà l’erreur.
+    } finally {
+      setPendingId(null);
+    }
+  }
 
   async function update(taskId: string, status: TaskStatus) {
     const task = myTasks.find((item) => item.id === taskId);
@@ -60,6 +87,7 @@ export function TechnicianWorkspace() {
           const c = w.data.cases.find((item) => item.id === task.case_id);
           if (!c) return null;
           const pending = pendingId === task.id || w.busy;
+          const state = timerState(task);
           return (
             <article className="section-card" key={task.id}>
               <div className="flex flex-wrap items-start justify-between gap-3">
@@ -68,9 +96,20 @@ export function TechnicianWorkspace() {
                   <h2 className="mt-3 text-xl font-bold">{task.title}</h2>
                   <p className="mt-1">{c.brand} {c.model} · {c.client_name}</p>
                 </div>
-                <StatusBadge status={task.status} />
+                <StatusBadge status={state === "paused" ? "En pause" : task.status} />
               </div>
-              <div className="mt-4"><Category name={task.category} /></div>
+              <div className="mt-4 flex flex-wrap items-center gap-2">
+                <Category name={task.category} />
+                {task.urgent && <span className="badge warning"><Zap size={12} /> Urgent</span>}
+              </div>
+              <p className="detail-reason">{now === null ? "" : planSummary(task)}</p>
+              <div className={`tech-timer ${state}`} role="timer" aria-label={`Temps travaillé sur ${task.title}`}>
+                <Timer size={20} />
+                <b>{clock(now === null ? task.worked_seconds : elapsedSeconds(task, now))}</b>
+                <span>
+                  {state === "running" ? "Chronomètre en cours" : state === "paused" ? "En pause" : "Temps travaillé"} · prévu {durationLabel(task.planned_minutes)}
+                </span>
+              </div>
               {task.description && <p className="detail-reason">{task.description}</p>}
               {task.status === "En attente de pièces" && (
                 <div className="alert-box">
@@ -78,11 +117,22 @@ export function TechnicianWorkspace() {
                   <div><b>Pièce attendue</b><p>{task.part || "Référence non renseignée"}{task.delivery_date ? ` · arrivée prévue le ${new Date(task.delivery_date).toLocaleDateString("fr-FR")}` : ""}</p></div>
                 </div>
               )}
-              <div className="mt-5 grid gap-3 sm:grid-cols-[1fr_auto]">
+              <div className={`mt-5 grid gap-3 ${task.status === "En cours de réparation" ? "sm:grid-cols-[1fr_1fr_auto]" : "sm:grid-cols-[1fr_auto]"}`}>
                 {task.status === "En cours de réparation" ? (
-                  <button className="button primary min-h-12 text-base" disabled={pending} onClick={() => update(task.id, "Terminée")}>
-                    <Check size={20} /> {pending ? "Enregistrement…" : "Terminer l’intervention"}
-                  </button>
+                  <>
+                    {state === "running" ? (
+                      <button className="button secondary min-h-12 text-base" disabled={pending} onClick={() => timer(task.id, "pause")}>
+                        <Pause size={20} /> Pause
+                      </button>
+                    ) : (
+                      <button className="button secondary min-h-12 text-base" disabled={pending} onClick={() => timer(task.id, "resume")}>
+                        <Play size={20} /> Reprendre
+                      </button>
+                    )}
+                    <button className="button primary min-h-12 text-base" disabled={pending} onClick={() => update(task.id, "Terminée")}>
+                      <Check size={20} /> {pending ? "Enregistrement…" : "Terminer"}
+                    </button>
+                  </>
                 ) : (
                   <button className="button primary min-h-12 text-base" disabled={pending} onClick={() => update(task.id, "En cours de réparation")}>
                     <Play size={20} /> {pending ? "Enregistrement…" : task.status === "En attente de pièces" ? "Pièces reçues · commencer" : "Commencer"}
@@ -112,7 +162,7 @@ export function TechnicianWorkspace() {
             return (
               <button className="notice-row" key={task.id} onClick={() => w.openCase(task.case_id)}>
                 <StatusBadge status="Terminée" />
-                <div><b>{task.title}</b><p>{c ? `${c.plate} · ${c.brand} ${c.model}` : "Dossier véhicule"}</p></div>
+                <div><b>{task.title}</b><p>{c ? `${c.plate} · ${c.brand} ${c.model}` : "Dossier véhicule"} · {durationLabel(task.worked_seconds / 60)} travaillé / {durationLabel(task.planned_minutes)} prévu</p></div>
                 <ChevronRight size={17} />
               </button>
             );

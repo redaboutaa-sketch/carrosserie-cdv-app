@@ -16,6 +16,7 @@ import { Route as EquipeRouteImport } from './routes/equipe'
 import { Route as InterventionsRouteImport } from './routes/interventions'
 import { Route as NotificationsRouteImport } from './routes/notifications'
 import { Route as ParametresRouteImport } from './routes/parametres'
+import { Route as PlanningRouteImport } from './routes/planning'
 import { Route as ResetPasswordRouteImport } from './routes/reset-password'
 import { Route as VehiculesRouteImport } from './routes/vehicules'
 
@@ -54,6 +55,11 @@ const ParametresRoute = ParametresRouteImport.update({
   path: '/parametres',
   getParentRoute: () => rootRouteImport,
 } as any)
+const PlanningRoute = PlanningRouteImport.update({
+  id: '/planning',
+  path: '/planning',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const ResetPasswordRoute = ResetPasswordRouteImport.update({
   id: '/reset-password',
   path: '/reset-password',
@@ -73,6 +79,7 @@ export interface FileRoutesByFullPath {
   '/interventions': typeof InterventionsRoute
   '/notifications': typeof NotificationsRoute
   '/parametres': typeof ParametresRoute
+  '/planning': typeof PlanningRoute
   '/reset-password': typeof ResetPasswordRoute
   '/vehicules': typeof VehiculesRoute
 }
@@ -84,6 +91,7 @@ export interface FileRoutesByTo {
   '/interventions': typeof InterventionsRoute
   '/notifications': typeof NotificationsRoute
   '/parametres': typeof ParametresRoute
+  '/planning': typeof PlanningRoute
   '/reset-password': typeof ResetPasswordRoute
   '/vehicules': typeof VehiculesRoute
 }
@@ -96,6 +104,7 @@ export interface FileRoutesById {
   '/interventions': typeof InterventionsRoute
   '/notifications': typeof NotificationsRoute
   '/parametres': typeof ParametresRoute
+  '/planning': typeof PlanningRoute
   '/reset-password': typeof ResetPasswordRoute
   '/vehicules': typeof VehiculesRoute
 }
@@ -109,6 +118,7 @@ export interface FileRouteTypes {
     | '/interventions'
     | '/notifications'
     | '/parametres'
+    | '/planning'
     | '/reset-password'
     | '/vehicules'
   fileRoutesByTo: FileRoutesByTo
@@ -120,6 +130,7 @@ export interface FileRouteTypes {
     | '/interventions'
     | '/notifications'
     | '/parametres'
+    | '/planning'
     | '/reset-password'
     | '/vehicules'
   id:
@@ -131,6 +142,7 @@ export interface FileRouteTypes {
     | '/interventions'
     | '/notifications'
     | '/parametres'
+    | '/planning'
     | '/reset-password'
     | '/vehicules'
   fileRoutesById: FileRoutesById
@@ -143,6 +155,7 @@ export interface RootRouteChildren {
   InterventionsRoute: typeof InterventionsRoute
   NotificationsRoute: typeof NotificationsRoute
   ParametresRoute: typeof ParametresRoute
+  PlanningRoute: typeof PlanningRoute
   ResetPasswordRoute: typeof ResetPasswordRoute
   VehiculesRoute: typeof VehiculesRoute
 }
@@ -198,6 +211,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ParametresRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/planning': {
+      id: '/planning'
+      path: '/planning'
+      fullPath: '/planning'
+      preLoaderRoute: typeof PlanningRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/reset-password': {
       id: '/reset-password'
       path: '/reset-password'
@@ -223,6 +243,7 @@ const rootRouteChildren: RootRouteChildren = {
   InterventionsRoute: InterventionsRoute,
   NotificationsRoute: NotificationsRoute,
   ParametresRoute: ParametresRoute,
+  PlanningRoute: PlanningRoute,
   ResetPasswordRoute: ResetPasswordRoute,
   VehiculesRoute: VehiculesRoute,
 }

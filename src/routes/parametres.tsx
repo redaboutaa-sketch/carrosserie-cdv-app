@@ -7,6 +7,7 @@ import { useWorkshop } from "@/components/workshop-provider";
 import { useQuotes } from "@/components/quotes-provider";
 import type { CompanyInfo } from "@/lib/quotes";
 import { RatesSettings } from "@/components/rates-settings";
+import { PlanningSettingsForm } from "@/components/planning-settings";
 
 export const Route = createFileRoute("/parametres")({
   validateSearch: z.object({ tab: z.string().optional() }),
@@ -89,7 +90,7 @@ function Settings() {
   const w = useWorkshop();
   const search = Route.useSearch();
   const navigate = Route.useNavigate();
-  const tab = search.tab === "tarifs" ? "tarifs" : "general";
+  const tab = search.tab === "tarifs" ? "tarifs" : search.tab === "planning" ? "planning" : "general";
   return (
     <WorkshopShell>
       <div className="page-heading">
@@ -100,17 +101,17 @@ function Settings() {
         </div>
       </div>
       <div className="vehicle-tabs quote-tabs">
-        {(["general", "tarifs"] as const).map((t) => (
+        {(["general", "tarifs", "planning"] as const).map((t) => (
           <button
             key={t}
             className={tab === t ? "selected" : ""}
-            onClick={() => void navigate({ to: ".", search: t === "tarifs" ? { tab: "tarifs" } : {} })}
+            onClick={() => void navigate({ to: ".", search: t === "general" ? {} : { tab: t } })}
           >
-            {t === "general" ? "Général" : "Tarifs et prestations"}
+            {t === "general" ? "Général" : t === "tarifs" ? "Tarifs et prestations" : "Horaires et postes"}
           </button>
         ))}
       </div>
-      {tab === "tarifs" ? <RatesSettings /> : (
+      {tab === "tarifs" ? <RatesSettings /> : tab === "planning" ? <PlanningSettingsForm /> : (
       <div className="settings-grid">
         <div>
           <CompanySettings />

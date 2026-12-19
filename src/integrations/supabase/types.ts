@@ -14,12 +14,55 @@ export type Database = {
   }
   public: {
     Tables: {
+      absences: {
+        Row: {
+          created_at: string
+          created_by: string | null
+          end_date: string
+          id: string
+          kind: string
+          note: string
+          person_id: string
+          start_date: string
+        }
+        ComputedFields: never
+        Insert: {
+          created_at?: string
+          created_by?: string | null
+          end_date: string
+          id?: string
+          kind?: string
+          note?: string
+          person_id: string
+          start_date: string
+        }
+        Update: {
+          created_at?: string
+          created_by?: string | null
+          end_date?: string
+          id?: string
+          kind?: string
+          note?: string
+          person_id?: string
+          start_date?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "absences_person_id_fkey"
+            columns: ["person_id"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       cases: {
         Row: {
           brand: string
           client_name: string
           created_at: string
           entry_date: string
+          expected_return_date: string | null
           id: string
           mileage: number
           model: string
@@ -47,6 +90,7 @@ export type Database = {
           client_name: string
           created_at?: string
           entry_date?: string
+          expected_return_date?: string | null
           id?: string
           mileage?: number
           model: string
@@ -73,6 +117,7 @@ export type Database = {
           client_name?: string
           created_at?: string
           entry_date?: string
+          expected_return_date?: string | null
           id?: string
           mileage?: number
           model?: string
@@ -107,40 +152,55 @@ export type Database = {
       company_settings: {
         Row: {
           address: string
+          break_end: string | null
+          break_start: string | null
           capital: string
           company_name: string
           id: number
           insurance: string
           legal_form: string
+          opening_end: string
+          opening_start: string
           siret: string
           updated_at: string
           updated_by: string | null
           vat_number: string
+          workstations: string[]
         }
         ComputedFields: never
         Insert: {
           address?: string
+          break_end?: string | null
+          break_start?: string | null
           capital?: string
           company_name?: string
           id?: number
           insurance?: string
           legal_form?: string
+          opening_end?: string
+          opening_start?: string
           siret?: string
           updated_at?: string
           updated_by?: string | null
           vat_number?: string
+          workstations?: string[]
         }
         Update: {
           address?: string
+          break_end?: string | null
+          break_start?: string | null
           capital?: string
           company_name?: string
           id?: number
           insurance?: string
           legal_form?: string
+          opening_end?: string
+          opening_start?: string
           siret?: string
           updated_at?: string
           updated_by?: string | null
           vat_number?: string
+          workstations?: string[]
         }
         Relationships: []
       }
@@ -567,9 +627,16 @@ export type Database = {
           description: string
           id: string
           notes: string
+          overrun_notified: boolean
           part: string
+          planned_minutes: number
+          planned_start: string | null
           status: string
+          timer_started_at: string | null
           title: string
+          urgent: boolean
+          worked_seconds: number
+          workstation: string
         }
         ComputedFields: never
         Insert: {
@@ -581,9 +648,16 @@ export type Database = {
           description?: string
           id?: string
           notes?: string
+          overrun_notified?: boolean
           part?: string
+          planned_minutes?: number
+          planned_start?: string | null
           status?: string
+          timer_started_at?: string | null
           title: string
+          urgent?: boolean
+          worked_seconds?: number
+          workstation?: string
         }
         Update: {
           assignee_id?: string | null
@@ -594,9 +668,16 @@ export type Database = {
           description?: string
           id?: string
           notes?: string
+          overrun_notified?: boolean
           part?: string
+          planned_minutes?: number
+          planned_start?: string | null
           status?: string
+          timer_started_at?: string | null
           title?: string
+          urgent?: boolean
+          worked_seconds?: number
+          workstation?: string
         }
         Relationships: [
           {
@@ -713,6 +794,7 @@ export type Database = {
         Args: { p_data: Json; p_vehicle: string }
         Returns: string
       }
+      delete_absence: { Args: { p_id: string }; Returns: undefined }
       edit_case: { Args: { p_data: Json; p_id: string }; Returns: undefined }
       edit_task: { Args: { p_data: Json; p_id: string }; Returns: undefined }
       finish_quote_send: {
@@ -745,13 +827,16 @@ export type Database = {
         Args: { p_case: string; p_vehicle: string }
         Returns: undefined
       }
+      plan_task: { Args: { p_data: Json; p_id: string }; Returns: undefined }
       quote_action: {
         Args: { p_action: string; p_data: Json; p_id: string }
         Returns: string
       }
       ready_email_preview: { Args: { p_case: string }; Returns: Json }
+      save_absence: { Args: { p_data: Json }; Returns: string }
       save_company_settings: { Args: { p_data: Json }; Returns: undefined }
       save_customer: { Args: { p_data: Json; p_id?: string }; Returns: string }
+      save_planning_settings: { Args: { p_data: Json }; Returns: undefined }
       save_service_rate: { Args: { p_data: Json }; Returns: string }
       save_vehicle: { Args: { p_data: Json; p_id?: string }; Returns: string }
       search_cases: {
@@ -771,6 +856,10 @@ export type Database = {
           p_role: Database["public"]["Enums"]["app_role"]
           p_user: string
         }
+        Returns: undefined
+      }
+      task_timer: {
+        Args: { p_action: string; p_id: string }
         Returns: undefined
       }
     }

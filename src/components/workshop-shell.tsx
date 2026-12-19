@@ -15,6 +15,7 @@ import {
   LogOut,
   HelpCircle,
   ChevronRight,
+  CalendarDays,
 } from "lucide-react";
 import { useState, type ReactNode } from "react";
 import { useWorkshop } from "./workshop-provider";
@@ -23,9 +24,10 @@ import logo from "@/assets/logo-carrosserie-vendeville.png.asset.json";
 import { supabase } from "@/integrations/supabase/client";
 const nav = [
   { to: "/" as const, label: "Tableau de bord", icon: LayoutDashboard },
+  { to: "/planning" as const, label: "Planning", icon: CalendarDays },
   { to: "/clients" as const, label: "Clients", icon: Users },
   { to: "/vehicules" as const, label: "Véhicules", icon: Car },
-  { to: "/devis" as const, label: "Devis", icon: FileText },
+  { to: "/devis" as const, label: "Devis et factures", icon: FileText },
   { to: "/interventions" as const, label: "Interventions", icon: ClipboardList },
   { to: "/notifications" as const, label: "Notifications", icon: Bell },
   { to: "/equipe" as const, label: "Équipe", icon: Users },

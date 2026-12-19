@@ -8,12 +8,22 @@ import { toast } from "sonner";
 import {
   demoAction,
   makeDemo,
+  defaultPlanning,
   type WorkshopData,
   type Role,
   type TaskStatus,
 } from "@/lib/workshop";
 
-const empty: WorkshopData = { cases: [], tasks: [], notifications: [], events: [], sms: [], people: [] };
+const empty: WorkshopData = {
+  cases: [],
+  tasks: [],
+  notifications: [],
+  events: [],
+  sms: [],
+  people: [],
+  absences: [],
+  planning: defaultPlanning,
+};
 type Context = {
   data: WorkshopData;
   demo: boolean;
@@ -132,7 +142,16 @@ export function WorkshopProvider({ children }: { children: ReactNode }) {
         supabase.from("events").select("*").order("created_at", { ascending: false }).limit(600).abortSignal(signal),
         supabase.from("sms_logs").select("*").order("created_at", { ascending: false }).limit(300).abortSignal(signal),
         supabase.from("profiles").select("id,display_name").limit(100).abortSignal(signal),
+        supabase.from("absences").select("id,person_id,kind,start_date,end_date,note").order("start_date").limit(500).abortSignal(signal),
       ]);
+      // L’accueil et le responsable lisent les horaires ; un technicien garde les horaires par défaut.
+      const settings = await supabase
+        .from("company_settings")
+        .select("opening_start,opening_end,break_start,break_end,workstations")
+        .eq("id", 1)
+        .abortSignal(signal)
+        .maybeSingle();
+      if (settings.error) throw settings.error;
       const error = results.find((r) => r.error)?.error;
       if (error) throw error;
       return {
@@ -142,6 +161,16 @@ export function WorkshopProvider({ children }: { children: ReactNode }) {
         events: results[1].data ?? [],
         sms: results[2].data ?? [],
         people: results[3].data ?? [],
+        absences: results[4].data ?? [],
+        planning: settings.data
+          ? {
+              opening_start: settings.data.opening_start.slice(0, 5),
+              opening_end: settings.data.opening_end.slice(0, 5),
+              break_start: settings.data.break_start?.slice(0, 5) ?? null,
+              break_end: settings.data.break_end?.slice(0, 5) ?? null,
+              workstations: settings.data.workstations,
+            }
+          : defaultPlanning,
       } as WorkshopData;
     },
   });
@@ -231,6 +260,16 @@ export function WorkshopProvider({ children }: { children: ReactNode }) {
             ? await supabase.rpc("edit_case", { p_id: id!, p_data: p })
             : a === "task_edit"
               ? await supabase.rpc("edit_task", { p_id: id!, p_data: p })
+              : a === "task_plan"
+                ? await supabase.rpc("plan_task", { p_id: id!, p_data: p })
+                : a === "task_timer"
+                  ? await supabase.rpc("task_timer", { p_id: id!, p_action: p["action"] ?? "" })
+                  : a === "absence_save"
+                    ? await supabase.rpc("save_absence", { p_data: p })
+                    : a === "absence_delete"
+                      ? await supabase.rpc("delete_absence", { p_id: id! })
+                      : a === "planning_settings"
+                        ? await supabase.rpc("save_planning_settings", { p_data: p })
               : await supabase.rpc("case_action", {
                   p_action: a,
                   ...(id ? { p_id: id } : {}),
@@ -249,7 +288,15 @@ export function WorkshopProvider({ children }: { children: ReactNode }) {
               ? "Restitution enregistrée"
               : a === "sms_retry"
                 ? "SMS simulé enregistré"
-                : "Modification enregistrée",
+                : a === "task_plan"
+                  ? p["planned_start"] === ""
+                    ? "Intervention retirée du planning"
+                    : "Planning mis à jour"
+                  : a === "task_timer"
+                    ? p["action"] === "pause"
+                      ? "Chronomètre en pause"
+                      : "Chronomètre relancé"
+                    : "Modification enregistrée",
       );
     } catch (e) {
       toast.error(e instanceof Error ? e.message : "La modification a échoué");
