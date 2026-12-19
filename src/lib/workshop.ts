@@ -190,6 +190,18 @@ export function demoAction(
   }
   let c = d.cases.find((c) => c.id === id);
   let title = "";
+  if (action === "part_notice") {
+    if (!c) throw Error("Dossier introuvable");
+    title = p["title"] ?? "Mise à jour d’une demande de pièce";
+    d.notifications.unshift({
+      id: `part-notice-${now}`,
+      case_id: c.id,
+      title,
+      created_at: now,
+      recipient_id: p["recipient_id"] || null,
+      read_at: null,
+    });
+  }
   if (action === "create") {
     c = {
       id: `demo-${now}`,

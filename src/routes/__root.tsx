@@ -12,6 +12,7 @@ import { useEffect, type ReactNode } from "react";
 import { RegistryProvider } from "@/components/registry-provider";
 import { QuotesProvider } from "@/components/quotes-provider";
 import { WorkshopProvider } from "@/components/workshop-provider";
+import { PartsProvider } from "@/components/parts-provider";
 import { Toaster } from "@/components/ui/sonner";
 
 import appCss from "../styles.css?url";
@@ -141,8 +142,10 @@ function RootComponent() {
       <WorkshopProvider>
         <RegistryProvider>
           <QuotesProvider>
-            <Outlet />
-            <Toaster />
+            <PartsProvider>
+              <Outlet />
+              <Toaster />
+            </PartsProvider>
           </QuotesProvider>
         </RegistryProvider>
       </WorkshopProvider>

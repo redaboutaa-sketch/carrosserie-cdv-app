@@ -16,6 +16,7 @@ import {
   HelpCircle,
   ChevronRight,
   CalendarDays,
+  Package,
 } from "lucide-react";
 import { useState, type ReactNode } from "react";
 import { useWorkshop } from "./workshop-provider";
@@ -29,6 +30,7 @@ const nav = [
   { to: "/vehicules" as const, label: "Véhicules", icon: Car },
   { to: "/devis" as const, label: "Devis et factures", icon: FileText },
   { to: "/interventions" as const, label: "Interventions", icon: ClipboardList },
+  { to: "/pieces" as const, label: "Pièces et fournisseurs", icon: Package },
   { to: "/notifications" as const, label: "Notifications", icon: Bell },
   { to: "/equipe" as const, label: "Équipe", icon: Users },
   { to: "/parametres" as const, label: "Paramètres", icon: Settings },
@@ -38,7 +40,7 @@ export function WorkshopShell({ children }: { children: ReactNode }) {
   const pathname = useRouterState({ select: (s) => s.location.pathname });
   const [mobile, setMobile] = useState(false);
   const technician = !w.demo && w.role === "technicien";
-  const visibleNav = technician ? nav.filter((n) => n.to === "/interventions" || n.to === "/notifications") : nav;
+  const visibleNav = technician ? nav.filter((n) => n.to === "/interventions" || n.to === "/pieces" || n.to === "/notifications") : nav;
   const title = technician ? "Mes interventions" : (nav.find((n) => n.to === pathname)?.label ?? "Atelier");
   return (
     <div className="app-shell">

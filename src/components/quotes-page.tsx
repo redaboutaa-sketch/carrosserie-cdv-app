@@ -24,6 +24,8 @@ import { WorkshopShell } from "./workshop-shell";
 import { useWorkshop } from "./workshop-provider";
 import { useQuotes } from "./quotes-provider";
 import { useRegistry } from "./registry-provider";
+import { useParts } from "./parts-provider";
+import { partSalePrice } from "@/lib/parts";
 import {
   acceptMethods,
   freeLineKinds,
@@ -593,7 +595,8 @@ function QuoteDetail({ q, close, edit }: { q: Quote; close: () => void; edit: ()
 function QuoteForm({ row, close }: { row: Quote | null; close: () => void }) {
   const w = useWorkshop(),
     s = useQuotes(),
-    registry = useRegistry();
+    registry = useRegistry(),
+    parts = useParts();
   const cases = w.data.cases.filter((c) => !c.returned_at);
   const today = useMemo(() => isoDay(), []);
   const contact = (id: string) => quoteContact(w.data.cases.find((c) => c.id === id), registry.data);
@@ -745,15 +748,36 @@ function QuoteForm({ row, close }: { row: Quote | null; close: () => void }) {
               </button>
             </div>
           ))}
-          <button
-            type="button"
-            className="text-button"
-            onClick={() =>
-              setLines((ls) => [...ls, { kind: "Pièce", label: "Pièce", qty: 1, unit_price: 0 }])
-            }
-          >
-            + Ajouter une ligne
-          </button>
+          <div className="quote-actions">
+            <button
+              type="button"
+              className="text-button"
+              onClick={() =>
+                setLines((ls) => [...ls, { kind: "Pièce", label: "Pièce", qty: 1, unit_price: 0 }])
+              }
+            >
+              + Ajouter une ligne
+            </button>
+            {parts.parts.some((part) => part.active) && (
+              <select
+                aria-label="Ajouter une pièce du catalogue"
+                value=""
+                onChange={(e) => {
+                  const part = parts.parts.find((item) => item.id === e.target.value);
+                  if (!part) return;
+                  const price = partSalePrice(part, parts.rules, audience === "Tous" ? "" : audience, today);
+                  setLines((ls) => [...ls, { kind: "Pièce", label: `${part.sku} · ${part.name}`, qty: 1, unit_price: price }]);
+                  if (!vatTouched) setVat(part.vat_rate);
+                  e.target.value = "";
+                }}
+              >
+                <option value="">+ Pièce du catalogue au prix proposé</option>
+                {parts.parts.filter((part) => part.active).map((part) => (
+                  <option key={part.id} value={part.id}>{part.sku} · {part.name} · {eur(partSalePrice(part, parts.rules, audience === "Tous" ? "" : audience, today))}</option>
+                ))}
+              </select>
+            )}
+          </div>
           <div className="quote-totals">
             <label>
               TVA %{" "}

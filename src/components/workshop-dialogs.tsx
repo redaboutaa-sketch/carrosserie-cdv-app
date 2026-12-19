@@ -1,4 +1,5 @@
 import { useState, useEffect, type ReactNode, type FormEvent } from "react";
+import { Link } from "@tanstack/react-router";
 import logo from "@/assets/logo-carrosserie-vendeville.png.asset.json";
 import { Dialog, DialogContent, DialogTitle, DialogDescription } from "@/components/ui/dialog";
 import {
@@ -16,6 +17,7 @@ import {
   ShieldCheck,
   Paperclip,
   Mail,
+  PackagePlus,
 } from "lucide-react";
 import { toast } from "sonner";
 import { useServerFn } from "@tanstack/react-start";
@@ -198,6 +200,11 @@ function TaskCard({ task, canEdit }: { task: Task; canEdit: boolean }) {
           <button className="text-button" onClick={() => setPlanning(!planning)}>
             <Calendar size={13} /> {planning ? "Fermer le planning" : task.planned_start ? "Modifier le rendez-vous" : "Planifier"}
           </button>
+        )}
+        {canEdit && (
+          <Link className="text-button" to="/pieces" search={{ tab: "demandes", task: task.id, new: 1 }}>
+            <PackagePlus size={13} /> Demander une pièce
+          </Link>
         )}
       </div>
       <p className="task-notes">{planSummary(task)}</p>

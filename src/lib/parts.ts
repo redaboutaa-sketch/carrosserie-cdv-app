@@ -226,7 +226,7 @@ export function stockRows(parts: Part[], movements: StockMovement[], orders: Pur
       .reduce((sum, m) => sum + m.quantity, 0);
     const reserved = -own
       .filter((m) => ["reservation", "release"].includes(m.kind))
-      .reduce((sum, m) => sum + m.quantity, 0);
+      .reduce((sum, m) => sum + m.quantity, 0) || 0;
     const ordered = lines
       .filter((line) => {
         if (line.part_id !== part.id) return false;
@@ -318,7 +318,7 @@ export function makePartsDemo(now = new Date().toISOString()): PartsData {
   const suppliers = [supplier("supplier-1", "Auto Pièces Démonstration", now), supplier("supplier-2", "Équipementier Fictif du Nord", now)];
   const parts = [
     part("part-1", "DEMO-FREIN-01", "Plaquettes de frein fictives", "supplier-1", 42, now),
-    { ...part("part-2", "DEMO-FREIN-02", "Jeu de plaquettes équivalent fictif", "supplier-2", 38, now), category: "Freinage" },
+    { ...part("part-2", "DEMO-FREIN-02", "Jeu de plaquettes équivalent fictif", "supplier-2", 38, now), category: "Freinage", oem_reference: "OEM-DEMO-FREIN-01", aftermarket_reference: "EQ-DEMO-FREIN-01" },
     { ...part("part-3", "DEMO-GLACE-01", "Pare-brise fictif", "supplier-2", 180, now), category: "Vitrage", stock_min: 1 },
   ];
   const requests: PartRequest[] = [{
@@ -527,6 +527,8 @@ export function partsDemoAction(data: PartsData, action: string, id: string | nu
     return d;
   }
   if (action === "receipt_save") {
+    const op = text(p, "operation_key", `receipt-${now}`);
+    if (d.movements.some((m) => m.operation_key === op)) return d;
     const line = d.lines.find((l) => l.id === id);
     if (!line) throw Error("Ligne introuvable");
     const qty = num(p, "quantity");
@@ -535,7 +537,6 @@ export function partsDemoAction(data: PartsData, action: string, id: string | nu
     const request = d.requests.find((r) => r.id === line.request_id);
     const task = tasks.find((t) => t.id === request?.task_id);
     const actual = num(p, "actual_unit_price", line.unit_price);
-    const op = text(p, "operation_key", `receipt-${now}`);
     line.received_quantity += qty;
     line.actual_unit_price = actual;
     line.reference_checked = line.quantity_checked = line.conforming = true;
@@ -553,19 +554,29 @@ export function partsDemoAction(data: PartsData, action: string, id: string | nu
     return d;
   }
   if (action === "return_save") {
+    const op = text(p, "operation_key", `return-${now}`);
+    if (d.movements.some((m) => m.operation_key === op)) return d;
     const line = d.lines.find((l) => l.id === id);
     if (!line) throw Error("Ligne introuvable");
     const qty = num(p, "quantity");
     if (qty <= 0 || qty > line.received_quantity - line.returned_quantity || !text(p, "note").trim()) throw Error("Quantité ou motif de retour invalide");
+    const part = d.parts.find((part) => part.id === line.part_id)!;
+    if (stockRows([part], d.movements, d.orders, d.lines)[part.id]!.on_hand < qty) throw Error("Stock physique insuffisant");
     const request = d.requests.find((r) => r.id === line.request_id);
     const task = tasks.find((t) => t.id === request?.task_id);
+    if (request) {
+      d.movements.unshift({ id: `movement-${now}-release`, part_id: line.part_id, request_id: request.id, order_line_id: line.id, case_id: task?.case_id ?? null, kind: "release", quantity: qty, unit_price: 0, note: "Libération pour retour fournisseur", operation_key: `${op}:release`, actor_id: "demo", created_at: now });
+      request.status = line.received_quantity - line.returned_quantity === qty ? "Annulée" : "Partiellement reçue";
+    }
     line.returned_quantity += qty;
-    d.movements.unshift({ id: `movement-${now}`, part_id: line.part_id, request_id: line.request_id, order_line_id: line.id, case_id: task?.case_id ?? null, kind: "return", quantity: -qty, unit_price: line.actual_unit_price ?? line.unit_price, note: text(p, "note"), operation_key: text(p, "operation_key", `return-${now}`), actor_id: "demo", created_at: now });
+    d.movements.unshift({ id: `movement-${now}`, part_id: line.part_id, request_id: line.request_id, order_line_id: line.id, case_id: task?.case_id ?? null, kind: "return", quantity: -qty, unit_price: line.actual_unit_price ?? line.unit_price, note: text(p, "note"), operation_key: op, actor_id: "demo", created_at: now });
     const order = d.orders.find((o) => o.id === line.order_id)!;
     order.status = "Retournée";
     return d;
   }
   if (action === "stock_adjust") {
+    const op = text(p, "operation_key", `adjust-${now}`);
+    if (d.movements.some((m) => m.operation_key === op)) return d;
     const part = d.parts.find((part) => part.id === id);
     if (!part) throw Error("Pièce introuvable");
     const qty = num(p, "quantity");

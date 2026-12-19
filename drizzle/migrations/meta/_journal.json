@@ -99,6 +99,13 @@
       "when": 1797699794416,
       "tag": "0013_optimize_parts_access",
       "breakpoints": true
+    },
+    {
+      "idx": 14,
+      "version": "7",
+      "when": 1797700407096,
+      "tag": "0014_stock_alerts_and_reserved_returns",
+      "breakpoints": true
     }
   ]
 }

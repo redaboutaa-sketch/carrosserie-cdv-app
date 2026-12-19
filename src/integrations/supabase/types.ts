@@ -1307,6 +1307,8 @@ export type Database = {
       }
       part_stock: {
         Row: {
+          available: number | null
+          low_stock: boolean | null
           on_hand: number | null
           ordered: number | null
           part_id: string | null
