@@ -1,5 +1,6 @@
 import { z } from "zod";
 import type { Case } from "./workshop";
+import type { Registry } from "./registry";
 
 export const quoteStatuses = ["Brouillon", "Envoyé", "Accepté", "Refusé", "Facturé"] as const;
 export type QuoteStatus = (typeof quoteStatuses)[number];
@@ -86,16 +87,8 @@ export type QuoteInput = {
   vat_rate: number;
 };
 
-/** Tarifs horaires HT de l'atelier (modifiables ici). */
-export const lineKinds: { kind: string; label: string; unit: string; price: number }[] = [
-  { kind: "T1", label: "Main-d’œuvre T1", unit: "h", price: 95 },
-  { kind: "T2", label: "Main-d’œuvre T2", unit: "h", price: 105 },
-  { kind: "T3", label: "Main-d’œuvre T3", unit: "h", price: 105 },
-  { kind: "Peinture", label: "Main-d’œuvre peinture", unit: "h", price: 85 },
-  { kind: "Ingrédients", label: "Ingrédients peinture", unit: "unité", price: 75 },
-  { kind: "Pièce", label: "Pièce", unit: "u", price: 0 },
-  { kind: "Autre", label: "Autre", unit: "u", price: 0 },
-];
+/** Lignes libres toujours disponibles ; les prestations tarifées viennent de la grille (src/lib/rates.ts). */
+export const freeLineKinds = ["Pièce", "Autre"] as const;
 
 export const quoteMentions = [
   "Devis gratuit, valable 30 jours à compter de sa date d’émission.",
@@ -108,11 +101,29 @@ export const invoiceMentions = [
   "En cas de retard de paiement : pénalités au taux de trois fois le taux d’intérêt légal, et indemnité forfaitaire pour frais de recouvrement de 40 € (clients professionnels, art. L441-10 du Code de commerce).",
 ];
 
-const round = (n: number) => Math.round(n * 100) / 100;
+/** Montant en centimes, sans bruit de virgule flottante (1,005 → 101 centimes). */
+const cents = (n: number) => Math.round(Number((n * 100).toPrecision(12)));
+/** Total HT d’une ligne, arrondi au centime : c’est ce montant qui est affiché et additionné. */
+export const lineTotal = (l: Pick<QuoteLine, "qty" | "unit_price">) => cents(l.qty * l.unit_price) / 100;
 export function totals(lines: QuoteLine[], vatRate: number) {
-  const ht = round(lines.reduce((s, l) => s + l.qty * l.unit_price, 0));
-  const vat = round((ht * vatRate) / 100);
-  return { ht, vat, ttc: round(ht + vat) };
+  const ht = lines.reduce((s, l) => s + cents(l.qty * l.unit_price), 0);
+  const vat = cents((ht * vatRate) / 10000);
+  return { ht: ht / 100, vat: vat / 100, ttc: (ht + vat) / 100 };
+}
+/** Coordonnées proposées pour un devis : la fiche client liée au véhicule du dossier, sinon la réception. */
+export function quoteContact(c: Case | undefined, registry: Registry) {
+  const vehicle = registry.vehicles.find((v) => v.id === c?.vehicle_id);
+  const customer = registry.customers.find((x) => x.id === vehicle?.customer_id);
+  if (!customer) return { name: c?.client_name ?? "", email: "", address: "", kind: undefined };
+  return {
+    name: customer.name,
+    email: customer.email,
+    address: [customer.address, [customer.postal_code, customer.city].filter(Boolean).join(" ")]
+      .map((x) => x.trim())
+      .filter(Boolean)
+      .join(", "),
+    kind: customer.kind as string | undefined,
+  };
 }
 export function validateQuote(p: QuoteInput) {
   if (!p.case_id) throw Error("Choisissez le dossier du véhicule");

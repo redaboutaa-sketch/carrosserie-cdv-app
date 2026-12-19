@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { makeDemo } from "@/lib/workshop";
-import { company, companyMissingFields, quoteDemo, totals, type QuoteState } from "@/lib/quotes";
+import { company, companyMissingFields, lineTotal, quoteContact, quoteDemo, totals, type QuoteState } from "@/lib/quotes";
+import { createDocument } from "@/lib/quote-pdf";
 
 const cases = makeDemo().cases;
 const empty: QuoteState = { quotes: [], invoices: [], seq: { quote: 0, invoice: 0 } };
@@ -69,5 +70,40 @@ describe("devis", () => {
       "Forme juridique", "Capital", "SIRET", "TVA intracommunautaire", "Assurance professionnelle",
     ]);
     expect(companyMissingFields({ ...company, legal_form: "SARL", capital: "10 000 €", siret: "12345678901234", vat_number: "FR00123456789", insurance: "Assureur fictif · contrat test" })).toEqual([]);
+  });
+  it("arrondit chaque ligne au centime et additionne les montants affichés", () => {
+    const lines = [
+      { kind: "Pièce", label: "a", qty: 1.15, unit_price: 19.99 },
+      { kind: "Pièce", label: "b", qty: 1, unit_price: 1.005 },
+      { kind: "T1", label: "c", qty: 0.7, unit_price: 85 },
+    ];
+    expect(lines.map(lineTotal)).toEqual([22.99, 1.01, 59.5]);
+    expect(totals(lines, 20)).toEqual({ ht: 83.5, vat: 16.7, ttc: 100.2 });
+    expect(totals([{ kind: "x", label: "x", qty: 3, unit_price: 0.1 }], 5.5)).toEqual({ ht: 0.3, vat: 0.02, ttc: 0.32 });
+  });
+  it("reprend les coordonnées de la fiche client liée au véhicule choisi", () => {
+    const c = { ...cases[0]!, vehicle_id: "v1", client_name: "Nom saisi à la réception" };
+    const registry = {
+      vehicles: [{ id: "v1", customer_id: "c1" }],
+      customers: [{ id: "c1", kind: "Assurance", name: "Assureur Fictif", email: "sinistres@example.fr", address: "1 rue Test", postal_code: "59000", city: "Lille" }],
+    } as never;
+    expect(quoteContact(c, registry)).toEqual({
+      name: "Assureur Fictif", email: "sinistres@example.fr", address: "1 rue Test, 59000 Lille", kind: "Assurance",
+    });
+    expect(quoteContact({ ...c, vehicle_id: null }, registry)).toEqual({
+      name: "Nom saisi à la réception", email: "", address: "", kind: undefined,
+    });
+  });
+  it("répartit un long devis sur plusieurs pages sans écrire sous la marge basse", async () => {
+    const lines = Array.from({ length: 70 }, (_, i) => ({
+      kind: "Pièce", label: `Pièce fictive ${i + 1} avec une désignation très longue qui doit revenir à la ligne sans chevaucher la suivante ni les colonnes de prix`, qty: 1, unit_price: 10,
+    }));
+    const pdf = await createDocument({ type: "Devis", number: "D-TEST", date: now, customer_name: "Client fictif", customer_address: "Adresse fictive très longue ".repeat(6), customer_email: "client.fictif@example.fr", vehicle: "Renault Clio · TEST-123", lines, vat_rate: 20, draft: true });
+    const pages = pdf.getNumberOfPages();
+    expect(pages).toBeGreaterThan(2);
+    const out = pdf.output();
+    expect(out).toContain(`page ${pages} / ${pages}`);
+    expect(out).toContain("700,00");
+    expect(out).toContain("840,00");
   });
 });

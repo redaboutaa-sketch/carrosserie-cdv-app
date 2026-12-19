@@ -1,12 +1,15 @@
 import { createFileRoute } from "@tanstack/react-router";
+import { z } from "zod";
 import { useEffect, useState } from "react";
 import { FlaskConical, ShieldCheck, MessageSquare, MapPin, Database, Check, Mail, Building2 } from "lucide-react";
 import { WorkshopShell } from "@/components/workshop-shell";
 import { useWorkshop } from "@/components/workshop-provider";
 import { useQuotes } from "@/components/quotes-provider";
 import type { CompanyInfo } from "@/lib/quotes";
+import { RatesSettings } from "@/components/rates-settings";
 
 export const Route = createFileRoute("/parametres")({
+  validateSearch: z.object({ tab: z.string().optional() }),
   head: () => ({
     meta: [
       { title: "Paramètres · Carrosserie de Vendeville" },
@@ -78,6 +81,9 @@ function CompanySettings() {
 
 function Settings() {
   const w = useWorkshop();
+  const search = Route.useSearch();
+  const navigate = Route.useNavigate();
+  const tab = search.tab === "tarifs" ? "tarifs" : "general";
   return (
     <WorkshopShell>
       <div className="page-heading">
@@ -87,6 +93,18 @@ function Settings() {
           <p>Un atelier organisé. Des données protégées.</p>
         </div>
       </div>
+      <div className="vehicle-tabs quote-tabs">
+        {(["general", "tarifs"] as const).map((t) => (
+          <button
+            key={t}
+            className={tab === t ? "selected" : ""}
+            onClick={() => void navigate({ to: ".", search: t === "tarifs" ? { tab: "tarifs" } : {} })}
+          >
+            {t === "general" ? "Général" : "Tarifs et prestations"}
+          </button>
+        ))}
+      </div>
+      {tab === "tarifs" ? <RatesSettings /> : (
       <div className="settings-grid">
         <div>
           <CompanySettings />
@@ -142,6 +160,7 @@ function Settings() {
           </p>
         </section>
       </div>
+      )}
     </WorkshopShell>
   );
 }

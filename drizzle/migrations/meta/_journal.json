@@ -71,6 +71,13 @@
       "when": 1797179127040,
       "tag": "0009_server_side_case_search",
       "breakpoints": true
+    },
+    {
+      "idx": 10,
+      "version": "7",
+      "when": 1797695917251,
+      "tag": "0010_service_rates_invoice_protection",
+      "breakpoints": true
     }
   ]
 }

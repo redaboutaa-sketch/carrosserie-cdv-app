@@ -478,6 +478,49 @@ export type Database = {
           },
         ]
       }
+      service_rates: {
+        Row: {
+          active: boolean
+          audience: string
+          created_at: string
+          created_by: string | null
+          effective_from: string
+          id: string
+          label: string
+          price: number
+          pricing: string
+          service_key: string
+          vat_rate: number
+        }
+        ComputedFields: never
+        Insert: {
+          active?: boolean
+          audience?: string
+          created_at?: string
+          created_by?: string | null
+          effective_from?: string
+          id?: string
+          label: string
+          price: number
+          pricing?: string
+          service_key: string
+          vat_rate?: number
+        }
+        Update: {
+          active?: boolean
+          audience?: string
+          created_at?: string
+          created_by?: string | null
+          effective_from?: string
+          id?: string
+          label?: string
+          price?: number
+          pricing?: string
+          service_key?: string
+          vat_rate?: number
+        }
+        Relationships: []
+      }
       sms_logs: {
         Row: {
           automatic: boolean
@@ -709,6 +752,7 @@ export type Database = {
       ready_email_preview: { Args: { p_case: string }; Returns: Json }
       save_company_settings: { Args: { p_data: Json }; Returns: undefined }
       save_customer: { Args: { p_data: Json; p_id?: string }; Returns: string }
+      save_service_rate: { Args: { p_data: Json }; Returns: string }
       save_vehicle: { Args: { p_data: Json; p_id?: string }; Returns: string }
       search_cases: {
         Args: {

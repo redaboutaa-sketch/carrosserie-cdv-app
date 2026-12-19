@@ -1,4 +1,17 @@
 # Travail en cours
+## Optimisation de l’ERP (cahier du 19 décembre 2026)
+- [x] Étape 1 — corrections : coordonnées du client reprises de sa fiche au choix du véhicule ; PDF sur plusieurs pages sans chevauchement, pagination et totaux cohérents ; arrondi au centime par ligne ; devis et factures paginés côté serveur (plus de plafond à 500) ; résumé IA réservé à l’accueil/responsable et relu côté serveur ; factures émises non modifiables ni supprimables en base.
+- [x] Étape 2 — onglet « Tarifs et prestations » : grille en base (T1 95, T2 105, T3 105, peinture 85, ingrédients 75 €/h), horaire ou forfait, TVA, activation, date d’effet, tarifs par clientèle, historique avec auteur, modification réservée au responsable, proposition automatique dans les devis. Vérifié en démonstration et par 45 tests ; non vérifié avec le compte responsable réel.
+- [ ] Limite connue : un devis porte un seul taux de TVA (celui de la première prestation choisie, modifiable) ; TVA par ligne à décider.
+- [ ] Étape 3 — tableau de bord cliquable (retards, devis en attente, CA, impayés, règlements assurances, marge, heures) : dépend du suivi des règlements, des heures et des coûts ; à présenter avant de commencer.
+- [ ] Étape 4 — interventions : pause/reprise, pièce manquante, demande de matériel, commentaire, photos avant/après, chronomètre, notification du responsable.
+- [ ] Étape 5 — planning jour/semaine/mois.
+- [ ] Étape 6 — pièces et fournisseurs.
+- [ ] Étape 7 — onglet « Sinistres et assurances ».
+- [ ] Étape 8 — rentabilité par dossier (réservée à la direction).
+- [ ] Étape 9 — contrôle qualité validé par le responsable, signature à la restitution, suivi du règlement.
+- [ ] Étape 10 — revue des permissions par profil, procédure de sauvegarde/restauration, essais tablette et smartphone ; rapport final.
+
 ## Correctifs demandés le 13 décembre 2026
 - [x] Devis : parcours Brouillon → Envoyé → Accepté/Refusé → Facturé, envoi Brevo réel avec PDF, accord externe tracé, synchronisation atelier et facture idempotente.
 - [x] E-mail « véhicule prêt » : états explicites, reprise après échec ou coupure, relance sans changer les interventions, prévisualisation sur dossier restitué.

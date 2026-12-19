@@ -7,6 +7,7 @@ export const Route = createFileRoute("/devis")({
     status: z.string().optional(),
     q: z.string().optional(),
     id: z.string().optional(),
+    page: z.number().optional(),
   }),
   head: () => ({
     meta: [

@@ -39,3 +39,5 @@
 .quote-review-head{display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap}
 .quote-review-text{white-space:pre-wrap;font-size:.9rem;margin:0}
 .quote-review-check{display:flex;gap:8px;align-items:flex-start;font-size:.9rem}
+.rates-table{border-collapse:collapse;width:100%;text-align:left;margin-top:14px;font-size:11px}.rates-table th{padding:10px;font-size:9px;letter-spacing:.5px;font-weight:500;color:var(--muted-foreground);white-space:nowrap;background:oklch(.983 .003 250)}.rates-table td{padding:12px 10px;border-top:1px solid var(--border);white-space:nowrap;vertical-align:middle}.rates-table td:first-child{white-space:normal;min-width:150px;font-weight:500}.rates-subtitle{font-size:12px;font-weight:600;margin-top:18px}.section-card h2{display:flex;align-items:center;gap:8px}.section-card .section-row h2{margin-bottom:0}
+.quote-line-edit{grid-template-columns:170px minmax(0,1fr) 70px 90px 28px}@media (max-width:640px){.quote-line-edit{grid-template-columns:1fr 1fr}}

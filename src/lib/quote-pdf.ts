@@ -1,6 +1,7 @@
 import {
   company as defaultCompany,
   invoiceMentions,
+  lineTotal,
   quoteMentions,
   totals,
   type CompanyInfo,
@@ -26,67 +27,87 @@ export type DocumentData = {
   draft?: boolean | undefined;
 };
 
+const BOTTOM = 276; // dernière ligne utilisable avant le pied de page
+const ROW = 4.2; // hauteur d’une ligne de texte en corps 9
+
 export async function createDocument(doc: DocumentData, issuer: CompanyInfo = defaultCompany) {
   const { jsPDF } = await import("jspdf");
   const pdf = new jsPDF({ unit: "mm", format: "a4" });
-  let y = 20;
-  pdf.setFont("helvetica", "bold").setFontSize(16).text(issuer.company_name || "Société à compléter", 15, y);
+  const wrap = (text: string, width: number) => pdf.splitTextToSize(text || " ", width) as string[];
+  /** Écrit un bloc en revenant à la ligne et renvoie la position de la ligne suivante. */
+  const block = (text: string, x: number, y: number, width: number) => {
+    const rows = wrap(text, width);
+    pdf.text(rows, x, y);
+    return y + rows.length * ROW;
+  };
+
+  pdf.setFont("helvetica", "bold").setFontSize(16);
+  let left = block(issuer.company_name || "Société à compléter", 15, 20, 95) + 1.5;
   pdf.setFont("helvetica", "normal").setFontSize(9);
-  [
+  for (const line of [
     issuer.address || "Adresse à compléter",
     `${issuer.legal_form || "Forme juridique à compléter"} · Capital : ${issuer.capital || "à compléter"}`,
     `SIRET : ${issuer.siret || "à compléter"}`,
     `N° TVA intracommunautaire : ${issuer.vat_number || "à compléter"}`,
-  ].forEach((line) => {
-    y += 5;
-    pdf.text(pdf.splitTextToSize(line, 95), 15, y);
-  });
-  pdf
-    .setFont("helvetica", "bold")
-    .setFontSize(14)
-    .text(`${doc.type} ${doc.number}`, 195, 20, { align: "right" });
-  pdf
-    .setFont("helvetica", "normal")
-    .setFontSize(9)
-    .text(`Date : ${date(doc.date)}`, 195, 26, { align: "right" });
-  if (doc.quoteNumber)
-    pdf.text(`Devis d’origine : ${doc.quoteNumber}`, 195, 31, { align: "right" });
+  ])
+    left = block(line, 15, left, 95);
+
+  pdf.setFont("helvetica", "bold").setFontSize(14).text(`${doc.type} ${doc.number}`, 195, 20, { align: "right" });
+  pdf.setFont("helvetica", "normal").setFontSize(9);
+  let right = 26;
+  pdf.text(`Date : ${date(doc.date)}`, 195, right, { align: "right" });
+  if (doc.quoteNumber) pdf.text(`Devis d’origine : ${doc.quoteNumber}`, 195, (right += 5), { align: "right" });
   if (doc.draft) {
     pdf.setTextColor(180, 45, 45).setFont("helvetica", "bold").setFontSize(11);
-    pdf.text("BROUILLON", 195, 39, { align: "right" });
-    pdf.setTextColor(0);
+    pdf.text("BROUILLON", 195, (right += 7), { align: "right" });
+    pdf.setTextColor(0).setFont("helvetica", "normal").setFontSize(9);
   }
-  y = 52;
-  pdf.setFont("helvetica", "bold").text("Client", 120, y);
+
+  const top = Math.max(left, right + ROW, 44) + 8;
+  pdf.setFont("helvetica", "bold").text("Véhicule", 15, top);
+  pdf.text("Client", 120, top);
   pdf.setFont("helvetica", "normal");
-  [doc.customer_name, doc.customer_address, doc.customer_email].filter(Boolean).forEach((line) => {
-    y += 5;
-    pdf.text(pdf.splitTextToSize(line, 75), 120, y);
-  });
-  pdf.setFont("helvetica", "bold").text("Véhicule", 15, 52);
-  pdf.setFont("helvetica", "normal").text(pdf.splitTextToSize(doc.vehicle, 95), 15, 57);
-  y = Math.max(y, 62) + 12;
-  pdf.setFillColor(20, 20, 20).rect(15, y - 5, 180, 7, "F");
-  pdf.setTextColor(255).setFont("helvetica", "bold");
-  pdf.text("Désignation", 17, y);
-  pdf.text("Qté", 130, y, { align: "right" });
-  pdf.text("PU HT", 160, y, { align: "right" });
-  pdf.text("Total HT", 193, y, { align: "right" });
-  pdf.setTextColor(0).setFont("helvetica", "normal");
-  for (const line of doc.lines) {
+  const vehicleEnd = block(doc.vehicle, 15, top + 5, 95);
+  let clientEnd = top + 5;
+  for (const line of [doc.customer_name, doc.customer_address, doc.customer_email].filter(Boolean))
+    clientEnd = block(line, 120, clientEnd, 75);
+
+  let y = Math.max(vehicleEnd, clientEnd) + 8;
+  const tableHead = () => {
+    pdf.setFillColor(20, 20, 20).rect(15, y - 5, 180, 7, "F");
+    pdf.setTextColor(255).setFont("helvetica", "bold").setFontSize(9);
+    pdf.text("Désignation", 17, y);
+    pdf.text("Qté", 130, y, { align: "right" });
+    pdf.text("PU HT", 160, y, { align: "right" });
+    pdf.text("Total HT", 193, y, { align: "right" });
+    pdf.setTextColor(0).setFont("helvetica", "normal");
     y += 7;
-    if (y > 260) {
-      pdf.addPage();
-      y = 20;
+  };
+  const newPage = () => {
+    pdf.addPage();
+    y = 22;
+  };
+  tableHead();
+  for (const line of doc.lines) {
+    const rows = wrap(line.label, 100);
+    const height = rows.length * ROW + 2.6;
+    if (y + height > BOTTOM) {
+      newPage();
+      tableHead();
     }
-    pdf.text(pdf.splitTextToSize(line.label, 105), 17, y);
+    pdf.text(rows, 17, y);
     pdf.text(String(line.qty).replace(".", ","), 130, y, { align: "right" });
     pdf.text(eur(line.unit_price), 160, y, { align: "right" });
-    pdf.text(eur(line.qty * line.unit_price), 193, y, { align: "right" });
+    pdf.text(eur(lineTotal(line)), 193, y, { align: "right" });
+    y += height;
+    pdf.setDrawColor(225).line(15, y - 3.4, 195, y - 3.4);
   }
+
   const t = totals(doc.lines, doc.vat_rate);
-  y += 10;
-  pdf.line(120, y - 5, 195, y - 5);
+  const accepted = doc.type === "Devis" && doc.accepted;
+  if (y + 24 + (accepted ? 10 : 0) > BOTTOM) newPage();
+  y += 4;
+  pdf.setDrawColor(0).line(120, y - 5, 195, y - 5);
   [
     ["Total HT", eur(t.ht)],
     [`TVA ${String(doc.vat_rate).replace(".", ",")} %`, eur(t.vat)],
@@ -97,21 +118,29 @@ export async function createDocument(doc: DocumentData, issuer: CompanyInfo = de
     pdf.text(b!, 193, y, { align: "right" });
     y += 6;
   });
-  if (doc.type === "Devis" && doc.accepted) {
+  if (accepted) {
     y += 4;
-    pdf
-      .setFont("helvetica", "bold")
-      .text(`Bon pour accord — devis accepté le ${date(doc.accepted)}`, 15, y);
+    pdf.setFont("helvetica", "bold").text(`Bon pour accord — devis accepté le ${date(doc.accepted!)}`, 15, y);
+    y += 4;
   }
-  y = Math.max(y + 12, 235);
+
   pdf.setFont("helvetica", "normal").setFontSize(7.5).setTextColor(80);
-  for (const mention of [
+  const mentions = [
     ...(doc.type === "Devis" ? quoteMentions : invoiceMentions),
     `Assurance responsabilité civile professionnelle : ${issuer.insurance || "à compléter"}`,
-  ]) {
-    const lines = pdf.splitTextToSize(mention, 180);
-    pdf.text(lines, 15, y);
-    y += lines.length * 3.6;
+  ].map((m) => wrap(m, 180));
+  const mentionsHeight = mentions.reduce((s, rows) => s + rows.length * 3.6, 0);
+  if (y + 8 + mentionsHeight > BOTTOM + 4) newPage();
+  y = Math.max(y + 8, BOTTOM + 4 - mentionsHeight);
+  for (const rows of mentions) {
+    pdf.text(rows, 15, y);
+    y += rows.length * 3.6;
+  }
+
+  const pages = pdf.getNumberOfPages();
+  for (let i = 1; i <= pages; i++) {
+    pdf.setPage(i);
+    pdf.text(`${doc.type} ${doc.number} · page ${i} / ${pages}`, 195, 289, { align: "right" });
   }
   return pdf;
 }

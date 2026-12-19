@@ -18,6 +18,7 @@ import {
   type QuoteInput,
   type QuoteState,
 } from "@/lib/quotes";
+import { makeRateDemo, rateDemo, validateRate, type RateInput, type ServiceRate } from "@/lib/rates";
 
 const fictitiousDemoCompany: CompanyInfo = {
   ...demoLegalCompany,
@@ -30,8 +31,12 @@ const fictitiousDemoCompany: CompanyInfo = {
 type Action = "save" | "accept" | "refuse" | "send" | "invoice";
 type QuotePayload = Partial<QuoteInput> & { method?: string; proof_path?: string };
 const Ctx = createContext<null | {
-  quotes: Quote[];
-  invoices: Invoice[];
+  /** Démonstration uniquement : les listes réelles sont paginées côté serveur par la page Devis. */
+  demoQuotes: Quote[];
+  demoInvoices: Invoice[];
+  rates: ServiceRate[];
+  saveRate: (input: RateInput) => Promise<void>;
+  savingRate: boolean;
   loading: boolean;
   error: boolean;
   allowed: boolean;
@@ -48,24 +53,19 @@ export function QuotesProvider({ children }: { children: ReactNode }) {
   const qc = useQueryClient();
   const runSendQuote = useServerFn(sendQuoteEmail);
   const [demo, setDemo] = useState<QuoteState>(() => makeQuoteDemo(w.data.cases));
+  const [demoRates, setDemoRates] = useState<ServiceRate[]>(makeRateDemo);
   const allowed = w.demo || w.role === "accueil" || w.role === "responsable";
   const q = useQuery({
-    queryKey: ["quotes", w.user?.id],
+    queryKey: ["quotes", "settings", w.user?.id],
     enabled: !w.demo && !!w.user && allowed,
     queryFn: async ({ signal }) => {
-      const [a, b, c] = await Promise.all([
-        supabase.from("quotes").select("*").order("created_at", { ascending: false }).limit(500).abortSignal(signal),
-        supabase.from("invoices").select("*").order("issued_at", { ascending: false }).limit(500).abortSignal(signal),
+      const [r, c] = await Promise.all([
+        supabase.from("service_rates").select("*").order("created_at", { ascending: false }).limit(1000).abortSignal(signal),
         supabase.from("company_settings").select("*").eq("id", 1).abortSignal(signal).single(),
       ]);
-      if (a.error) throw a.error;
-      if (b.error) throw b.error;
+      if (r.error) throw r.error;
       if (c.error) throw c.error;
-      return {
-        quotes: a.data as unknown as Quote[],
-        invoices: b.data as unknown as Invoice[],
-        company: companySchema.parse(c.data),
-      };
+      return { rates: r.data as unknown as ServiceRate[], company: companySchema.parse(c.data) };
     },
   });
   const m = useMutation({
@@ -133,12 +133,30 @@ export function QuotesProvider({ children }: { children: ReactNode }) {
     onSuccess: () => toast.success("Informations de l’entreprise enregistrées"),
     onError: (e) => toast.error(e instanceof Error ? e.message : "L’enregistrement a échoué"),
   });
+  const rateMutation = useMutation({
+    mutationFn: async (input: RateInput) => {
+      const parsed = validateRate(input);
+      if (w.demo) {
+        setDemoRates((rows) => rateDemo(rows, parsed, new Date().toISOString(), "demo"));
+        return;
+      }
+      const { error } = await supabase.rpc("save_service_rate", { p_data: parsed });
+      if (error) throw Error(error.message);
+      await qc.invalidateQueries({ queryKey: ["quotes", "settings"] });
+    },
+    onSuccess: () =>
+      toast.success(w.demo ? "Tarif enregistré dans la démonstration" : "Tarif enregistré · les devis et factures existants restent inchangés"),
+    onError: (e) => toast.error(e instanceof Error ? e.message : "L’enregistrement a échoué"),
+  });
   const currentCompany = w.demo ? fictitiousDemoCompany : (q.data?.company ?? demoLegalCompany);
   return (
     <Ctx.Provider
       value={{
-        quotes: w.demo ? demo.quotes : (q.data?.quotes ?? []),
-        invoices: w.demo ? demo.invoices : (q.data?.invoices ?? []),
+        demoQuotes: demo.quotes,
+        demoInvoices: demo.invoices,
+        rates: w.demo ? demoRates : (q.data?.rates ?? []),
+        saveRate: (input) => rateMutation.mutateAsync(input),
+        savingRate: rateMutation.isPending,
         loading: !w.demo && q.isLoading,
         error: !w.demo && q.isError,
         allowed,

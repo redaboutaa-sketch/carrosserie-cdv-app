@@ -1,8 +1,8 @@
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { Link } from "@tanstack/react-router";
 import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
-import { useMutation } from "@tanstack/react-query";
+import { keepPreviousData, useMutation, useQuery } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
 import { reviewQuote } from "@/lib/quote-review.functions";
 import {
@@ -16,20 +16,35 @@ import {
   Download,
   ShieldCheck,
   Trash2,
+  ChevronLeft,
+  ChevronRight,
 } from "lucide-react";
 import { Dialog, DialogContent, DialogTitle, DialogDescription } from "@/components/ui/dialog";
 import { WorkshopShell } from "./workshop-shell";
 import { useWorkshop } from "./workshop-provider";
 import { useQuotes } from "./quotes-provider";
+import { useRegistry } from "./registry-provider";
 import {
   acceptMethods,
-  lineKinds,
+  freeLineKinds,
+  lineTotal,
+  quoteContact,
   quoteStatuses,
   quoteSendLabel,
   totals,
+  type Invoice,
   type Quote,
   type QuoteLine,
 } from "@/lib/quotes";
+import {
+  applicableRates,
+  audienceForCustomerKind,
+  audienceLabels,
+  isoDay,
+  rateAudiences,
+  repriceLines,
+  type RateAudience,
+} from "@/lib/rates";
 import { downloadDocument } from "@/lib/quote-pdf";
 
 const eur = (n: number) => n.toLocaleString("fr-FR", { style: "currency", currency: "EUR" });
@@ -39,7 +54,127 @@ export type QuotesSearch = {
   status?: string | undefined;
   q?: string | undefined;
   id?: string | undefined;
+  page?: number | undefined;
 };
+const PAGE_SIZE = 25;
+type InvoiceRow = Invoice & { quote_number?: string | undefined };
+const matches = (text: string, term: string) => text.toLowerCase().includes(term.toLowerCase());
+
+/** Liste paginée : filtrée et découpée par Lovable Cloud en réel, en mémoire pour la démonstration. */
+function useQuoteList(search: QuotesSearch, tab: "devis" | "factures") {
+  const w = useWorkshop(),
+    s = useQuotes();
+  const page = Math.max(1, Math.floor(search.page ?? 1));
+  const term = (search.q ?? "").trim();
+  const status = search.status ?? "";
+  const from = (page - 1) * PAGE_SIZE;
+  const enabled = !w.demo && !!w.user && s.allowed;
+  const list = useQuery({
+    queryKey: ["quotes", "list", w.user?.id, tab, term, status, page],
+    enabled,
+    placeholderData: keepPreviousData,
+    queryFn: async ({ signal }) => {
+      const safe = term.replace(/["\\%]/g, " ").trim();
+      const or = ["number", "customer_name", "vehicle"].map((c) => `${c}.ilike."%${safe}%"`).join(",");
+      if (tab === "devis") {
+        let query = supabase.from("quotes").select("*", { count: "exact" });
+        if (status) query = query.eq("status", status);
+        if (safe) query = query.or(or);
+        const r = await query
+          .order("created_at", { ascending: false })
+          .order("id")
+          .range(from, from + PAGE_SIZE - 1)
+          .abortSignal(signal);
+        if (r.error && r.error.code !== "PGRST103") throw r.error;
+        return { quotes: (r.data ?? []) as unknown as Quote[], invoices: [] as InvoiceRow[], total: r.count ?? 0 };
+      }
+      let query = supabase.from("invoices").select("*, quotes(number)", { count: "exact" });
+      if (safe) query = query.or(or);
+      const r = await query
+        .order("issued_at", { ascending: false })
+        .order("id")
+        .range(from, from + PAGE_SIZE - 1)
+        .abortSignal(signal);
+      if (r.error && r.error.code !== "PGRST103") throw r.error;
+      return {
+        quotes: [] as Quote[],
+        invoices: (r.data ?? []).map((row) => ({
+          ...(row as unknown as Invoice),
+          quote_number: row.quotes?.number,
+        })),
+        total: r.count ?? 0,
+      };
+    },
+  });
+  const counts = useQuery({
+    queryKey: ["quotes", "counts", w.user?.id],
+    enabled,
+    queryFn: async ({ signal }) => {
+      const [a, b] = await Promise.all([
+        supabase.from("quotes").select("id", { count: "exact", head: true }).abortSignal(signal),
+        supabase.from("invoices").select("id", { count: "exact", head: true }).abortSignal(signal),
+      ]);
+      if (a.error) throw a.error;
+      if (b.error) throw b.error;
+      return { quotes: a.count ?? 0, invoices: b.count ?? 0 };
+    },
+  });
+  if (w.demo) {
+    const quotes = s.demoQuotes.filter(
+      (q) => (!status || q.status === status) && matches(`${q.number} ${q.customer_name} ${q.vehicle}`, term),
+    );
+    const invoices: InvoiceRow[] = s.demoInvoices
+      .filter((i) => matches(`${i.number} ${i.customer_name} ${i.vehicle}`, term))
+      .map((i) => ({ ...i, quote_number: s.demoQuotes.find((q) => q.id === i.quote_id)?.number }));
+    return {
+      page,
+      quotes: quotes.slice(from, from + PAGE_SIZE),
+      invoices: invoices.slice(from, from + PAGE_SIZE),
+      total: tab === "devis" ? quotes.length : invoices.length,
+      counts: { quotes: s.demoQuotes.length, invoices: s.demoInvoices.length } as { quotes: number; invoices: number } | undefined,
+      loading: false,
+      error: false,
+    };
+  }
+  return {
+    page,
+    quotes: list.data?.quotes ?? [],
+    invoices: list.data?.invoices ?? [],
+    total: list.data?.total ?? 0,
+    counts: counts.data,
+    loading: list.isLoading || s.loading,
+    error: list.isError || s.error,
+  };
+}
+/** Devis ouvert depuis l’adresse de la page : relu seul, même s’il n’est pas sur la page affichée. */
+function useQuote(id: string | undefined) {
+  const w = useWorkshop(),
+    s = useQuotes();
+  const q = useQuery({
+    queryKey: ["quotes", "one", w.user?.id, id],
+    enabled: !w.demo && !!w.user && s.allowed && !!id,
+    queryFn: async ({ signal }) => {
+      const r = await supabase.from("quotes").select("*").eq("id", id!).abortSignal(signal).maybeSingle();
+      if (r.error) throw r.error;
+      return r.data as unknown as Quote | null;
+    },
+  });
+  return w.demo ? (s.demoQuotes.find((x) => x.id === id) ?? null) : (q.data ?? null);
+}
+function useInvoiceOf(quoteId: string) {
+  const w = useWorkshop(),
+    s = useQuotes();
+  const q = useQuery({
+    queryKey: ["quotes", "invoice", w.user?.id, quoteId],
+    enabled: !w.demo && !!w.user && s.allowed,
+    queryFn: async ({ signal }) => {
+      const r = await supabase.from("invoices").select("*").eq("quote_id", quoteId).abortSignal(signal).maybeSingle();
+      if (r.error) throw r.error;
+      return r.data as unknown as Invoice | null;
+    },
+  });
+  return w.demo ? (s.demoInvoices.find((i) => i.quote_id === quoteId) ?? null) : (q.data ?? null);
+}
 
 export function QuotesPage({
   search,
@@ -52,16 +187,9 @@ export function QuotesPage({
     s = useQuotes();
   const [form, setForm] = useState<Quote | "new" | null>(null);
   const tab = search.tab === "factures" ? "factures" : "devis";
-  const term = (search.q ?? "").toLowerCase();
-  const quotes = s.quotes.filter(
-    (q) =>
-      (!search.status || q.status === search.status) &&
-      `${q.number} ${q.customer_name} ${q.vehicle}`.toLowerCase().includes(term),
-  );
-  const invoices = s.invoices.filter((i) =>
-    `${i.number} ${i.customer_name} ${i.vehicle}`.toLowerCase().includes(term),
-  );
-  const open = s.quotes.find((q) => q.id === search.id) ?? null;
+  const list = useQuoteList(search, tab);
+  const { quotes, invoices, total, page } = list;
+  const open = useQuote(search.id);
   return (
     <WorkshopShell>
       {!s.allowed ? (
@@ -95,9 +223,10 @@ export function QuotesPage({
               <button
                 key={t}
                 className={tab === t ? "selected" : ""}
-                onClick={() => change({ tab: t, id: undefined })}
+                onClick={() => change({ tab: t, id: undefined, page: undefined })}
               >
-                {t === "devis" ? `Devis (${s.quotes.length})` : `Factures (${s.invoices.length})`}
+                {t === "devis" ? "Devis" : "Factures"}
+                {list.counts ? ` (${t === "devis" ? list.counts.quotes : list.counts.invoices})` : ""}
               </button>
             ))}
           </div>
@@ -108,14 +237,14 @@ export function QuotesPage({
                 aria-label="Rechercher un devis"
                 placeholder="Numéro, client ou véhicule…"
                 value={search.q ?? ""}
-                onChange={(e) => change({ q: e.target.value || undefined })}
+                onChange={(e) => change({ q: e.target.value || undefined, page: undefined })}
               />
               {tab === "devis" && (
                 <select
                   className="registry-filter"
                   aria-label="Statut du devis"
                   value={search.status ?? ""}
-                  onChange={(e) => change({ status: e.target.value || undefined })}
+                  onChange={(e) => change({ status: e.target.value || undefined, page: undefined })}
                 >
                   <option value="">Tous les statuts</option>
                   {quoteStatuses.map((k) => (
@@ -124,9 +253,9 @@ export function QuotesPage({
                 </select>
               )}
             </div>
-            {s.error ? (
+            {list.error ? (
               <div className="empty-state">Les devis n’ont pas pu être chargés.</div>
-            ) : s.loading ? (
+            ) : list.loading ? (
               <div className="empty-state">Chargement…</div>
             ) : (
               <div className="table-scroll">
@@ -169,8 +298,8 @@ export function QuotesPage({
                                     {
                                       type: "Facture",
                                       date: i.issued_at,
-                                      quoteNumber: s.quotes.find((q) => q.id === i.quote_id)?.number,
                                       ...i,
+                                      quoteNumber: i.quote_number,
                                     },
                                     i.issuer ?? s.company,
                                   )
@@ -183,7 +312,7 @@ export function QuotesPage({
                             <td>{i.vehicle}</td>
                             <td>{day(i.issued_at)}</td>
                             <td>{eur(totals(i.lines, i.vat_rate).ttc)}</td>
-                            <td>{s.quotes.find((q) => q.id === i.quote_id)?.number}</td>
+                            <td>{i.quote_number}</td>
                           </tr>
                         ))}
                   </tbody>
@@ -193,6 +322,32 @@ export function QuotesPage({
                     {tab === "devis" ? "Aucun devis" : "Aucune facture"}
                   </div>
                 )}
+                <div className="table-footer">
+                  <span>
+                    {total > 0
+                      ? `${(page - 1) * PAGE_SIZE + 1}–${Math.min(page * PAGE_SIZE, total)} sur ${total}`
+                      : "0 résultat"}
+                  </span>
+                  <div>
+                    <button
+                      className="pagination-button"
+                      aria-label="Page précédente"
+                      disabled={page === 1}
+                      onClick={() => change({ page: page - 1 > 1 ? page - 1 : undefined })}
+                    >
+                      <ChevronLeft size={15} />
+                    </button>
+                    <span className="current-page">{page}</span>
+                    <button
+                      className="pagination-button"
+                      aria-label="Page suivante"
+                      disabled={page * PAGE_SIZE >= total}
+                      onClick={() => change({ page: page + 1 })}
+                    >
+                      <ChevronRight size={15} />
+                    </button>
+                  </div>
+                </div>
               </div>
             )}
           </div>
@@ -217,26 +372,10 @@ function QuoteDetail({ q, close, edit }: { q: Quote; close: () => void; edit: ()
   const [proof, setProof] = useState<File | null>(null);
   const [proofBusy, setProofBusy] = useState(false);
   const t = totals(q.lines, q.vat_rate);
-  const invoice = s.invoices.find((i) => i.quote_id === q.id);
+  const invoice = useInvoiceOf(q.id);
   const [checked, setChecked] = useState(false);
   const review = useServerFn(reviewQuote);
-  const ai = useMutation({
-    mutationFn: () =>
-      review({
-        data: {
-          number: q.number,
-          customer_name: q.customer_name,
-          customer_email: q.customer_email,
-          customer_address: q.customer_address,
-          vehicle: q.vehicle,
-          status: q.status,
-          vat_rate: q.vat_rate,
-          accepted_method: q.accepted_method,
-          sent: !!q.sent_at,
-          lines: q.lines,
-        },
-      }),
-  });
+  const ai = useMutation({ mutationFn: () => review({ data: { quoteId: q.id } }) });
   const pdf = () =>
     downloadDocument(
       {
@@ -281,7 +420,7 @@ function QuoteDetail({ q, close, edit }: { q: Quote; close: () => void; edit: ()
                 <td>{l.label}</td>
                 <td>{String(l.qty).replace(".", ",")}</td>
                 <td>{eur(l.unit_price)}</td>
-                <td>{eur(l.qty * l.unit_price)}</td>
+                <td>{eur(lineTotal(l))}</td>
               </tr>
             ))}
           </tbody>
@@ -343,7 +482,8 @@ function QuoteDetail({ q, close, edit }: { q: Quote; close: () => void; edit: ()
               <b>Avant facturation</b>
               <button
                 className="button secondary small"
-                disabled={ai.isPending}
+                disabled={ai.isPending || w.demo}
+                title={w.demo ? "Résumé IA disponible uniquement sur les dossiers réels" : undefined}
                 onClick={() => ai.mutate()}
               >
                 <Sparkles size={14} />{" "}
@@ -452,26 +592,44 @@ function QuoteDetail({ q, close, edit }: { q: Quote; close: () => void; edit: ()
 
 function QuoteForm({ row, close }: { row: Quote | null; close: () => void }) {
   const w = useWorkshop(),
-    s = useQuotes();
+    s = useQuotes(),
+    registry = useRegistry();
   const cases = w.data.cases.filter((c) => !c.returned_at);
+  const today = useMemo(() => isoDay(), []);
+  const contact = (id: string) => quoteContact(w.data.cases.find((c) => c.id === id), registry.data);
   const [caseId, setCaseId] = useState(row?.case_id ?? cases[0]?.id ?? "");
-  const c = w.data.cases.find((c) => c.id === caseId);
-  const [name, setName] = useState(row?.customer_name ?? c?.client_name ?? "");
-  const [email, setEmail] = useState(row?.customer_email ?? "");
-  const [address, setAddress] = useState(row?.customer_address ?? "");
-  const [vat, setVat] = useState(row?.vat_rate ?? 20);
+  const first = contact(caseId);
+  const [audience, setAudience] = useState<RateAudience>(() => audienceForCustomerKind(first.kind));
+  const offered = applicableRates(s.rates, today, audience);
+  const [name, setName] = useState(row?.customer_name ?? first.name);
+  const [email, setEmail] = useState(row?.customer_email ?? first.email);
+  const [address, setAddress] = useState(row?.customer_address ?? first.address);
+  // Première ligne proposée : la main-d’œuvre si la grille en contient, sinon la première prestation.
+  const starter = offered.find((r) => /main-d.œuvre/i.test(r.label)) ?? offered[0];
+  const [vat, setVat] = useState(row?.vat_rate ?? starter?.vat_rate ?? 20);
+  const [vatTouched, setVatTouched] = useState(!!row);
   const [lines, setLines] = useState<QuoteLine[]>(
-    row?.lines ?? [{ kind: "T1", label: "Main-d’œuvre T1", qty: 1, unit_price: 95 }],
+    () =>
+      row?.lines ?? [
+        starter
+          ? { kind: starter.service_key, label: starter.label, qty: 1, unit_price: starter.price }
+          : { kind: "Autre", label: "", qty: 1, unit_price: 0 },
+      ],
   );
   const set = (i: number, p: Partial<QuoteLine>) =>
     setLines((ls) => ls.map((l, j) => (j === i ? { ...l, ...p } : l)));
+  const switchAudience = (next: RateAudience) => {
+    setLines((ls) => repriceLines(ls, offered, applicableRates(s.rates, today, next)));
+    setAudience(next);
+  };
   const t = totals(lines, vat);
   return (
     <Dialog open onOpenChange={(o) => !o && close()}>
       <DialogContent className="quote-dialog">
         <DialogTitle>{row ? `Modifier ${row.number}` : "Nouveau devis"}</DialogTitle>
         <DialogDescription>
-          Tarifs horaires HT de l’atelier préremplis, modifiables ligne par ligne.
+          Coordonnées reprises de la fiche client du véhicule et tarifs proposés depuis la grille en vigueur ;
+          tout reste modifiable ligne par ligne.
         </DialogDescription>
         <form
           onSubmit={async (e) => {
@@ -495,8 +653,11 @@ function QuoteForm({ row, close }: { row: Quote | null; close: () => void }) {
                 disabled={!!row}
                 onChange={(e) => {
                   setCaseId(e.target.value);
-                  const n = w.data.cases.find((x) => x.id === e.target.value);
-                  if (n) setName(n.client_name);
+                  const n = contact(e.target.value);
+                  setName(n.name);
+                  setEmail(n.email);
+                  setAddress(n.address);
+                  switchAudience(audienceForCustomerKind(n.kind));
                 }}
               >
                 {cases.map((c) => (
@@ -518,6 +679,16 @@ function QuoteForm({ row, close }: { row: Quote | null; close: () => void }) {
               <span>Adresse du client</span>
               <input value={address} onChange={(e) => setAddress(e.target.value)} />
             </label>
+            <label className="form-field">
+              <span>Grille tarifaire appliquée</span>
+              <select value={audience} onChange={(e) => switchAudience(e.target.value as RateAudience)}>
+                {rateAudiences.filter((a) => a !== "Tous").map((a) => (
+                  <option key={a} value={a}>
+                    {audienceLabels[a]}
+                  </option>
+                ))}
+              </select>
+            </label>
           </div>
           <div className="form-section-title">Lignes</div>
           {lines.map((l, i) => (
@@ -526,15 +697,22 @@ function QuoteForm({ row, close }: { row: Quote | null; close: () => void }) {
                 aria-label="Type de ligne"
                 value={l.kind}
                 onChange={(e) => {
-                  const k = lineKinds.find((k) => k.kind === e.target.value)!;
-                  set(i, { kind: k.kind, label: k.label, unit_price: k.price });
+                  const k = offered.find((r) => r.service_key === e.target.value);
+                  if (!k) return set(i, { kind: e.target.value, label: e.target.value, unit_price: 0 });
+                  set(i, { kind: k.service_key, label: k.label, unit_price: k.price });
+                  if (!vatTouched) setVat(k.vat_rate);
                 }}
               >
-                {lineKinds.map((k) => (
-                  <option key={k.kind} value={k.kind}>
-                    {k.kind}
+                {offered.map((k) => (
+                  <option key={k.service_key} value={k.service_key}>
+                    {k.label} · {k.pricing === "Horaire" ? "heure" : "forfait"}
                   </option>
                 ))}
+                {freeLineKinds.map((k) => (
+                  <option key={k}>{k}</option>
+                ))}
+                {!offered.some((k) => k.service_key === l.kind) &&
+                  !freeLineKinds.some((k) => k === l.kind) && <option value={l.kind}>Tarif d’origine</option>}
               </select>
               <input
                 aria-label="Désignation"
@@ -584,7 +762,10 @@ function QuoteForm({ row, close }: { row: Quote | null; close: () => void }) {
                 step="0.1"
                 min="0"
                 value={vat}
-                onChange={(e) => setVat(Number(e.target.value))}
+                onChange={(e) => {
+                  setVatTouched(true);
+                  setVat(Number(e.target.value));
+                }}
               />
             </label>
             <span>HT {eur(t.ht)}</span>

@@ -44,3 +44,6 @@ use the editor.
 - AI quote review (`src/lib/quote-review.functions.ts`) is advisory only; invoicing requires an explicit human confirmation checkbox in the quote detail.
 - Server functions receive the user session through `src/lib/supabase-auth-attacher.ts`, which must pass the bearer token as request `headers` (not `sendContext`); otherwise every `requireSupabaseAuth` call fails as unauthorized.
 - The technician role renders `src/components/technician-workspace.tsx` on `/` and `/interventions` with a reduced menu; keep it limited to assigned tasks and to the existing `task_status` path.
+- Service prices live in the `service_rates` table as append-only dated versions (written only through the `save_service_rate` RPC); resolution rules stay in `src/lib/rates.ts` and quote lines copy the price, so rate changes never touch saved quotes or invoices.
+- Quote and invoice lists are paged and filtered by Lovable Cloud inside `src/components/quotes-page.tsx`; `QuotesProvider` only holds demo lists, company settings and rates, so no screen loads every quote.
+
