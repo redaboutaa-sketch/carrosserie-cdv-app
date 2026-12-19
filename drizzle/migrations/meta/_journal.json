@@ -85,6 +85,20 @@
       "when": 1797698583186,
       "tag": "0011_planning_and_timers",
       "breakpoints": true
+    },
+    {
+      "idx": 12,
+      "version": "7",
+      "when": 1797699782786,
+      "tag": "0012_parts_suppliers_stock",
+      "breakpoints": true
+    },
+    {
+      "idx": 13,
+      "version": "7",
+      "when": 1797699794416,
+      "tag": "0013_optimize_parts_access",
+      "breakpoints": true
     }
   ]
 }

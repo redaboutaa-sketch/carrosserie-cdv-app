@@ -386,6 +386,225 @@ export type Database = {
           },
         ]
       }
+      part_price_rules: {
+        Row: {
+          active: boolean
+          audience: string
+          category: string
+          created_at: string
+          created_by: string | null
+          effective_from: string
+          id: string
+          label: string
+          method: string
+          supplier_id: string | null
+          value: number
+        }
+        ComputedFields: never
+        Insert: {
+          active?: boolean
+          audience?: string
+          category?: string
+          created_at?: string
+          created_by?: string | null
+          effective_from?: string
+          id?: string
+          label: string
+          method: string
+          supplier_id?: string | null
+          value: number
+        }
+        Update: {
+          active?: boolean
+          audience?: string
+          category?: string
+          created_at?: string
+          created_by?: string | null
+          effective_from?: string
+          id?: string
+          label?: string
+          method?: string
+          supplier_id?: string | null
+          value?: number
+        }
+        Relationships: [
+          {
+            foreignKeyName: "part_price_rules_supplier_id_fkey"
+            columns: ["supplier_id"]
+            isOneToOne: false
+            referencedRelation: "suppliers"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      part_requests: {
+        Row: {
+          aftermarket_reference: string
+          blocking: boolean
+          comment: string
+          created_at: string
+          designation: string
+          id: string
+          oem_reference: string
+          part_id: string | null
+          photo_path: string
+          quantity: number
+          requested_by: string
+          status: string
+          task_id: string
+          updated_at: string
+          urgent: boolean
+          validated_by: string | null
+        }
+        ComputedFields: never
+        Insert: {
+          aftermarket_reference?: string
+          blocking?: boolean
+          comment?: string
+          created_at?: string
+          designation: string
+          id?: string
+          oem_reference?: string
+          part_id?: string | null
+          photo_path?: string
+          quantity: number
+          requested_by: string
+          status?: string
+          task_id: string
+          updated_at?: string
+          urgent?: boolean
+          validated_by?: string | null
+        }
+        Update: {
+          aftermarket_reference?: string
+          blocking?: boolean
+          comment?: string
+          created_at?: string
+          designation?: string
+          id?: string
+          oem_reference?: string
+          part_id?: string | null
+          photo_path?: string
+          quantity?: number
+          requested_by?: string
+          status?: string
+          task_id?: string
+          updated_at?: string
+          urgent?: boolean
+          validated_by?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "part_requests_part_id_fkey"
+            columns: ["part_id"]
+            isOneToOne: false
+            referencedRelation: "part_catalog"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "part_requests_part_id_fkey"
+            columns: ["part_id"]
+            isOneToOne: false
+            referencedRelation: "part_stock"
+            referencedColumns: ["part_id"]
+          },
+          {
+            foreignKeyName: "part_requests_part_id_fkey"
+            columns: ["part_id"]
+            isOneToOne: false
+            referencedRelation: "parts"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "part_requests_task_id_fkey"
+            columns: ["task_id"]
+            isOneToOne: false
+            referencedRelation: "tasks"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      parts: {
+        Row: {
+          active: boolean
+          aftermarket_reference: string
+          category: string
+          coefficient: number
+          created_at: string
+          created_by: string | null
+          delivery_days: number
+          id: string
+          location: string
+          margin_rate: number
+          name: string
+          oem_reference: string
+          purchase_price: number
+          sale_method: string
+          sale_price: number
+          sku: string
+          stock_max: number
+          stock_min: number
+          supplier_id: string | null
+          updated_at: string
+          vat_rate: number
+        }
+        ComputedFields: never
+        Insert: {
+          active?: boolean
+          aftermarket_reference?: string
+          category?: string
+          coefficient?: number
+          created_at?: string
+          created_by?: string | null
+          delivery_days?: number
+          id?: string
+          location?: string
+          margin_rate?: number
+          name: string
+          oem_reference?: string
+          purchase_price?: number
+          sale_method?: string
+          sale_price?: number
+          sku: string
+          stock_max?: number
+          stock_min?: number
+          supplier_id?: string | null
+          updated_at?: string
+          vat_rate?: number
+        }
+        Update: {
+          active?: boolean
+          aftermarket_reference?: string
+          category?: string
+          coefficient?: number
+          created_at?: string
+          created_by?: string | null
+          delivery_days?: number
+          id?: string
+          location?: string
+          margin_rate?: number
+          name?: string
+          oem_reference?: string
+          purchase_price?: number
+          sale_method?: string
+          sale_price?: number
+          sku?: string
+          stock_max?: number
+          stock_min?: number
+          supplier_id?: string | null
+          updated_at?: string
+          vat_rate?: number
+        }
+        Relationships: [
+          {
+            foreignKeyName: "parts_supplier_id_fkey"
+            columns: ["supplier_id"]
+            isOneToOne: false
+            referencedRelation: "suppliers"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       profiles: {
         Row: {
           created_at: string
@@ -404,6 +623,160 @@ export type Database = {
           id?: string
         }
         Relationships: []
+      }
+      purchase_order_lines: {
+        Row: {
+          actual_unit_price: number | null
+          conforming: boolean
+          created_at: string
+          delivery_note_path: string
+          description: string
+          discount_rate: number
+          id: string
+          invoice_path: string
+          order_id: string
+          part_id: string
+          quantity: number
+          quantity_checked: boolean
+          received_quantity: number
+          reference: string
+          reference_checked: boolean
+          request_id: string | null
+          returned_quantity: number
+          sale_price: number
+          unit_price: number
+        }
+        ComputedFields: never
+        Insert: {
+          actual_unit_price?: number | null
+          conforming?: boolean
+          created_at?: string
+          delivery_note_path?: string
+          description: string
+          discount_rate?: number
+          id?: string
+          invoice_path?: string
+          order_id: string
+          part_id: string
+          quantity: number
+          quantity_checked?: boolean
+          received_quantity?: number
+          reference?: string
+          reference_checked?: boolean
+          request_id?: string | null
+          returned_quantity?: number
+          sale_price: number
+          unit_price: number
+        }
+        Update: {
+          actual_unit_price?: number | null
+          conforming?: boolean
+          created_at?: string
+          delivery_note_path?: string
+          description?: string
+          discount_rate?: number
+          id?: string
+          invoice_path?: string
+          order_id?: string
+          part_id?: string
+          quantity?: number
+          quantity_checked?: boolean
+          received_quantity?: number
+          reference?: string
+          reference_checked?: boolean
+          request_id?: string | null
+          returned_quantity?: number
+          sale_price?: number
+          unit_price?: number
+        }
+        Relationships: [
+          {
+            foreignKeyName: "purchase_order_lines_order_id_fkey"
+            columns: ["order_id"]
+            isOneToOne: false
+            referencedRelation: "purchase_orders"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "purchase_order_lines_part_id_fkey"
+            columns: ["part_id"]
+            isOneToOne: false
+            referencedRelation: "part_catalog"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "purchase_order_lines_part_id_fkey"
+            columns: ["part_id"]
+            isOneToOne: false
+            referencedRelation: "part_stock"
+            referencedColumns: ["part_id"]
+          },
+          {
+            foreignKeyName: "purchase_order_lines_part_id_fkey"
+            columns: ["part_id"]
+            isOneToOne: false
+            referencedRelation: "parts"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "purchase_order_lines_request_id_fkey"
+            columns: ["request_id"]
+            isOneToOne: false
+            referencedRelation: "part_requests"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      purchase_orders: {
+        Row: {
+          created_at: string
+          created_by: string | null
+          delivery_fee: number
+          expected_date: string | null
+          id: string
+          notes: string
+          number: string
+          ordered_at: string | null
+          status: string
+          supplier_id: string
+          updated_at: string
+        }
+        ComputedFields: never
+        Insert: {
+          created_at?: string
+          created_by?: string | null
+          delivery_fee?: number
+          expected_date?: string | null
+          id?: string
+          notes?: string
+          number: string
+          ordered_at?: string | null
+          status?: string
+          supplier_id: string
+          updated_at?: string
+        }
+        Update: {
+          created_at?: string
+          created_by?: string | null
+          delivery_fee?: number
+          expected_date?: string | null
+          id?: string
+          notes?: string
+          number?: string
+          ordered_at?: string | null
+          status?: string
+          supplier_id?: string
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "purchase_orders_supplier_id_fkey"
+            columns: ["supplier_id"]
+            isOneToOne: false
+            referencedRelation: "suppliers"
+            referencedColumns: ["id"]
+          },
+        ]
       }
       quotes: {
         Row: {
@@ -617,6 +990,147 @@ export type Database = {
           },
         ]
       }
+      stock_movements: {
+        Row: {
+          actor_id: string | null
+          case_id: string | null
+          created_at: string
+          id: string
+          kind: string
+          note: string
+          operation_key: string | null
+          order_line_id: string | null
+          part_id: string
+          quantity: number
+          request_id: string | null
+          unit_price: number
+        }
+        ComputedFields: never
+        Insert: {
+          actor_id?: string | null
+          case_id?: string | null
+          created_at?: string
+          id?: string
+          kind: string
+          note?: string
+          operation_key?: string | null
+          order_line_id?: string | null
+          part_id: string
+          quantity: number
+          request_id?: string | null
+          unit_price?: number
+        }
+        Update: {
+          actor_id?: string | null
+          case_id?: string | null
+          created_at?: string
+          id?: string
+          kind?: string
+          note?: string
+          operation_key?: string | null
+          order_line_id?: string | null
+          part_id?: string
+          quantity?: number
+          request_id?: string | null
+          unit_price?: number
+        }
+        Relationships: [
+          {
+            foreignKeyName: "stock_movements_case_id_fkey"
+            columns: ["case_id"]
+            isOneToOne: false
+            referencedRelation: "cases"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "stock_movements_order_line_id_fkey"
+            columns: ["order_line_id"]
+            isOneToOne: false
+            referencedRelation: "purchase_order_lines"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "stock_movements_part_id_fkey"
+            columns: ["part_id"]
+            isOneToOne: false
+            referencedRelation: "part_catalog"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "stock_movements_part_id_fkey"
+            columns: ["part_id"]
+            isOneToOne: false
+            referencedRelation: "part_stock"
+            referencedColumns: ["part_id"]
+          },
+          {
+            foreignKeyName: "stock_movements_part_id_fkey"
+            columns: ["part_id"]
+            isOneToOne: false
+            referencedRelation: "parts"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "stock_movements_request_id_fkey"
+            columns: ["request_id"]
+            isOneToOne: false
+            referencedRelation: "part_requests"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      suppliers: {
+        Row: {
+          active: boolean
+          address: string
+          contact_name: string
+          created_at: string
+          created_by: string | null
+          delivery_terms: string
+          email: string
+          id: string
+          name: string
+          notes: string
+          payment_terms: string
+          phone: string
+          pricing_terms: string
+          updated_at: string
+        }
+        ComputedFields: never
+        Insert: {
+          active?: boolean
+          address?: string
+          contact_name?: string
+          created_at?: string
+          created_by?: string | null
+          delivery_terms?: string
+          email?: string
+          id?: string
+          name: string
+          notes?: string
+          payment_terms?: string
+          phone?: string
+          pricing_terms?: string
+          updated_at?: string
+        }
+        Update: {
+          active?: boolean
+          address?: string
+          contact_name?: string
+          created_at?: string
+          created_by?: string | null
+          delivery_terms?: string
+          email?: string
+          id?: string
+          name?: string
+          notes?: string
+          payment_terms?: string
+          phone?: string
+          pricing_terms?: string
+          updated_at?: string
+        }
+        Relationships: []
+      }
       tasks: {
         Row: {
           assignee_id: string | null
@@ -774,9 +1288,36 @@ export type Database = {
       }
     }
     Views: {
-      [_ in never]: never
+      part_catalog: {
+        Row: {
+          active: boolean | null
+          aftermarket_reference: string | null
+          available: number | null
+          category: string | null
+          id: string | null
+          location: string | null
+          name: string | null
+          oem_reference: string | null
+          on_hand: number | null
+          reserved: number | null
+          sku: string | null
+        }
+        ComputedFields: never
+        Relationships: []
+      }
+      part_stock: {
+        Row: {
+          on_hand: number | null
+          ordered: number | null
+          part_id: string | null
+          reserved: number | null
+        }
+        ComputedFields: never
+        Relationships: []
+      }
     }
     Functions: {
+      adjust_stock: { Args: { p_data: Json; p_id: string }; Returns: string }
       can_read_case: { Args: { c: string }; Returns: boolean }
       case_action: {
         Args: { p_action: string; p_data?: Json; p_id?: string }
@@ -790,6 +1331,7 @@ export type Database = {
         Args: Record<PropertyKey, never>
         Returns: string[]
       }
+      create_purchase_order: { Args: { p_data: Json }; Returns: string }
       create_vehicle_case: {
         Args: { p_data: Json; p_vehicle: string }
         Returns: string
@@ -827,17 +1369,33 @@ export type Database = {
         Args: { p_case: string; p_vehicle: string }
         Returns: undefined
       }
+      part_request_action: {
+        Args: { p_action: string; p_data: Json; p_id: string }
+        Returns: string
+      }
       plan_task: { Args: { p_data: Json; p_id: string }; Returns: undefined }
       quote_action: {
         Args: { p_action: string; p_data: Json; p_id: string }
         Returns: string
       }
       ready_email_preview: { Args: { p_case: string }; Returns: Json }
+      receive_order_line: {
+        Args: { p_data: Json; p_id: string }
+        Returns: string
+      }
+      return_order_line: {
+        Args: { p_data: Json; p_id: string }
+        Returns: string
+      }
       save_absence: { Args: { p_data: Json }; Returns: string }
       save_company_settings: { Args: { p_data: Json }; Returns: undefined }
       save_customer: { Args: { p_data: Json; p_id?: string }; Returns: string }
+      save_part: { Args: { p_data: Json; p_id: string }; Returns: string }
+      save_part_price_rule: { Args: { p_data: Json }; Returns: string }
+      save_part_request: { Args: { p_data: Json }; Returns: string }
       save_planning_settings: { Args: { p_data: Json }; Returns: undefined }
       save_service_rate: { Args: { p_data: Json }; Returns: string }
+      save_supplier: { Args: { p_data: Json; p_id: string }; Returns: string }
       save_vehicle: { Args: { p_data: Json; p_id?: string }; Returns: string }
       search_cases: {
         Args: {
@@ -861,6 +1419,10 @@ export type Database = {
       task_timer: {
         Args: { p_action: string; p_id: string }
         Returns: undefined
+      }
+      update_purchase_order: {
+        Args: { p_data: Json; p_id: string }
+        Returns: string
       }
     }
     Enums: {
