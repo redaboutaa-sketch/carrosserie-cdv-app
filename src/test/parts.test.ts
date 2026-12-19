@@ -131,6 +131,15 @@ describe("Stock et parcours de demande", () => {
     expect(() => partsDemoAction(data, "receipt_save", line.id, { ...receipt, operation_key: "other", quantity: 2 }, now, tasks)).toThrow("Quantité reçue invalide");
   });
 
+  it("ne soustrait pas deux fois les retours des quantités encore attendues", () => {
+    const data = makePartsDemo(now);
+    data.lines[0]!.quantity = 3;
+    data.lines[0]!.received_quantity = 2;
+    data.lines[0]!.returned_quantity = 1;
+    data.orders[0]!.status = "Commandée";
+    expect(stockRows(data.parts, data.movements, data.orders, data.lines)["part-3"]?.ordered).toBe(1);
+  });
+
   it("enregistre un retour de stock général sans double sortie pour la même opération", () => {
     let data = makePartsDemo(now);
     const line = data.lines[0]!;

@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { ClientOnly, getRouteApi } from "@tanstack/react-router";
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import {
@@ -205,6 +205,9 @@ export function PartsPage() {
   const page = Math.max(1, Math.floor(search.page ?? 1));
   const list = usePartsList(tab, term, status, page);
   const [requestOpen, setRequestOpen] = useState(search.new === 1);
+  useEffect(() => {
+    if (search.new === 1) setRequestOpen(true);
+  }, [search.new, search.task]);
   const [supplierEditor, setSupplierEditor] = useState<Supplier | "new" | null>(null);
   const [partEditor, setPartEditor] = useState<Part | "new" | null>(null);
   const [ruleOpen, setRuleOpen] = useState(false);
@@ -271,7 +274,10 @@ export function PartsPage() {
     </section>
     {tab === "stock" && !technician && <section className="section-card"><div className="section-row"><h2><SlidersHorizontal size={17} /> Règles de prix par catégorie, fournisseur et client</h2>{(w.demo || w.role === "responsable") && <button className="button secondary small" onClick={() => setRuleOpen(true)}><Plus size={14} /> Nouvelle règle</button>}</div><p>La règle la plus précise et la plus récente est proposée. Les documents déjà enregistrés ne changent pas.</p>{p.rules.length ? <div className="table-scroll"><table className="rates-table"><thead><tr><th>Règle</th><th>Cible</th><th>Méthode</th><th>Effet</th></tr></thead><tbody>{p.rules.map((rule) => <tr key={rule.id}><td>{rule.label}</td><td>{[rule.category, supplierFor(rule.supplier_id ?? "")?.name, rule.audience].filter(Boolean).join(" · ") || "Toutes les pièces"}</td><td>{rule.method === "margin" ? `Taux de marque ${rule.value} %` : `Coefficient ${rule.value}`}</td><td>{day(rule.effective_from)}</td></tr>)}</tbody></table></div> : <div className="empty-small">Aucune règle additionnelle : le prix de chaque fiche pièce est utilisé.</div>}</section>}
 
-    {requestOpen && <PartRequestForm taskId={search.task} close={() => { setRequestOpen(false); if (search.new) go({}); }} />}
+    {requestOpen && <PartRequestForm taskId={search.task} close={() => {
+      setRequestOpen(false);
+      if (search.new) void navigate({ to: ".", search: (prev) => ({ ...prev, new: undefined, task: undefined }) });
+    }} />}
     {supplierEditor && <SupplierForm row={supplierEditor === "new" ? null : supplierEditor} close={() => setSupplierEditor(null)} />}
     {partEditor && <PartForm row={partEditor === "new" ? null : partEditor} close={() => setPartEditor(null)} />}
     {ruleOpen && <PriceRuleForm close={() => setRuleOpen(false)} />}
@@ -327,7 +333,7 @@ function Orders({ orders, returns, supplierFor, updateOrder, pdf, returnLine }: 
 function Receipts({ rows, supplierFor, receive, returnLine }: { rows: ReceiptRow[]; supplierFor: (id: string) => Supplier | undefined; receive: (line: PurchaseOrderLine) => void; returnLine: (line: PurchaseOrderLine) => void }) {
   if (!rows.length) return <div className="empty-small">Aucune ligne de commande à réceptionner.</div>;
   return <div className="table-scroll"><table className="parts-table"><thead><tr><th>Commande</th><th>Pièce et référence</th><th>Quantités</th><th>Prix réel HT</th><th>Contrôles et documents</th><th>Action</th></tr></thead><tbody>{rows.map((line) => {
-    const remaining = line.quantity - line.received_quantity - line.returned_quantity;
+    const remaining = line.quantity - line.received_quantity;
     const canReceive = remaining > 0 && line.order && ["Commandée", "Expédiée", "Partiellement réceptionnée", "En retard"].includes(line.order.status);
     return <tr key={line.id}><td><b>{line.order?.number}</b><span className="table-subtext">{supplierFor(line.order?.supplier_id ?? "")?.name}</span></td><td><b>{line.description}</b><span className="table-subtext">{line.reference || "Référence à contrôler"}</span></td><td>{quantity(line.received_quantity)} / {quantity(line.quantity)}<span className="table-subtext">Reste {quantity(remaining)}</span></td><td>{line.actual_unit_price === null ? "—" : eur(line.actual_unit_price)}</td><td><span className="table-subtext">{line.reference_checked ? "Référence ✓" : "Référence à contrôler"} · {line.quantity_checked ? "quantité ✓" : "quantité à contrôler"} · {line.conforming ? "conforme ✓" : "conformité à contrôler"}</span><PrivateFile path={line.delivery_note_path} label="Bon de livraison" /><PrivateFile path={line.invoice_path} label="Facture fournisseur" /></td><td><div className="quote-actions">{canReceive && <button className="button primary small" onClick={() => receive(line)}><PackageCheck size={14} /> Réceptionner</button>}{line.received_quantity > line.returned_quantity && <button className="button secondary small" onClick={() => returnLine(line)}><RotateCcw size={14} /> Retour</button>}</div></td></tr>;
   })}</tbody></table></div>;

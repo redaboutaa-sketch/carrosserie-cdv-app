@@ -261,7 +261,7 @@ function PurchaseDocument({ label, path, setPath }: { label: string; path: strin
 export function ReceiptForm({ line, close }: { line: PurchaseOrderLine; close: () => void }) {
   const parts = useParts();
   const operationKey = useRef(crypto.randomUUID()).current;
-  const remaining = line.quantity - line.received_quantity - line.returned_quantity;
+  const remaining = line.quantity - line.received_quantity;
   const [form, setForm] = useState({ quantity: remaining, actual_unit_price: line.unit_price, reference_checked: false, quantity_checked: false, conforming: false, note: "" });
   const [deliveryNote, setDeliveryNote] = useState("");
   const [invoice, setInvoice] = useState("");

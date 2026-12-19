@@ -3,7 +3,8 @@
 - [x] Phase 1 — planning : onglet « Planning » (jour / semaine / mois, par salarié ou par poste, glisser-déposer, rendez-vous depuis le dossier, liste « À planifier », conflits, créneaux libres, urgences, restitution prévue, taux d’occupation, congés et absences, couleurs par activité) ; horaires et postes dans Paramètres. Vérifié en démonstration, puis en réel avec un compte et un dossier fictifs supprimés ensuite ; 56 tests.
 - [x] Phase 1 — chronomètre salarié : Commencer / Pause / Reprendre / Terminer tenu côté serveur, un seul chronomètre par salarié, notification « Temps prévu dépassé ». Vérifié avec un compte d’essai fictif.
 - [ ] Phase 1 — restes : postes de travail réels à saisir par le responsable (liste vide) ; notification automatique de retard (aujourd’hui affiché dans les alertes du planning seulement) ; glisser-déposer au doigt sur tablette (toucher l’intervention ouvre le formulaire) ; comparaison avec le temps facturé (phase 3) ; durée prévue par défaut 1 h ; salariés affichés « Collaborateur » tant que leur nom n’est pas renseigné.
-- [ ] Phase 2 — pièces, fournisseurs et stock (demandes, commandes, réceptions, stock, retours/avoirs, marges sur pièces, bon de commande PDF).
+- [x] Phase 2 — onglet « Pièces et fournisseurs » : demandes salarié avec références, urgence, blocage et photo privée ; validation/refus ; réservation et consommation sur le dossier ; commandes et bon PDF ; réceptions contrôlées avec documents privés ; stock physique/réservé/disponible/commandé, alertes et ajustements ; retours/avoirs ; prix et marges ; comparaison fournisseurs. Vérifié en démonstration puis en réel avec comptes et dossiers fictifs supprimés ensuite, y compris demande technicien sans prix d’achat, cycle complet et retour avec avoir ; 70 tests.
+- [ ] Phase 2 — restes : fournisseurs, pièces, seuils et stock initial réels à saisir ; aucune commande n’est transmise automatiquement au fournisseur (PDF à télécharger) ; ajout de documents réels et comparaison de prix réels non testés ; profils mécanicien/carrossier réels non utilisés pour les essais.
 - [ ] Phase 3 — rentabilité (coûts salariés, par véhicule, par salarié, charges fixes, tableau de bord financier, exports) et onglet « Objectifs ».
 - [ ] Phase 4 — synchronisation entre modules, accès par profil, TVA par prestation, archivage des PDF, sauvegardes, tests ; rapport détaillé.
 
@@ -14,7 +15,7 @@
 - [ ] Étape 3 — tableau de bord cliquable (retards, devis en attente, CA, impayés, règlements assurances, marge, heures) : dépend du suivi des règlements, des heures et des coûts ; à présenter avant de commencer.
 - [ ] Étape 4 — interventions : pause/reprise, pièce manquante, demande de matériel, commentaire, photos avant/après, chronomètre, notification du responsable.
 - [ ] Étape 5 — planning jour/semaine/mois.
-- [ ] Étape 6 — pièces et fournisseurs.
+- [x] Étape 6 — pièces et fournisseurs : voir la phase 2 du cahier complet ci-dessus.
 - [ ] Étape 7 — onglet « Sinistres et assurances ».
 - [ ] Étape 8 — rentabilité par dossier (réservée à la direction).
 - [ ] Étape 9 — contrôle qualité validé par le responsable, signature à la restitution, suivi du règlement.

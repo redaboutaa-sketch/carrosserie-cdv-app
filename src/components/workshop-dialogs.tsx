@@ -202,7 +202,7 @@ function TaskCard({ task, canEdit }: { task: Task; canEdit: boolean }) {
           </button>
         )}
         {canEdit && (
-          <Link className="text-button" to="/pieces" search={{ tab: "demandes", task: task.id, new: 1 }}>
+          <Link className="text-button" to="/pieces" search={{ tab: "demandes", task: task.id, new: 1 }} onClick={() => w.openCase(null)}>
             <PackagePlus size={13} /> Demander une pièce
           </Link>
         )}

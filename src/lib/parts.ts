@@ -233,7 +233,7 @@ export function stockRows(parts: Part[], movements: StockMovement[], orders: Pur
         const order = orders.find((o) => o.id === line.order_id);
         return order && ["Commandée", "Expédiée", "Partiellement réceptionnée", "En retard"].includes(order.status);
       })
-      .reduce((sum, line) => sum + Math.max(line.quantity - line.received_quantity - line.returned_quantity, 0), 0);
+      .reduce((sum, line) => sum + Math.max(line.quantity - line.received_quantity, 0), 0);
     result[part.id] = {
       part_id: part.id,
       on_hand: onHand,
@@ -532,7 +532,7 @@ export function partsDemoAction(data: PartsData, action: string, id: string | nu
     const line = d.lines.find((l) => l.id === id);
     if (!line) throw Error("Ligne introuvable");
     const qty = num(p, "quantity");
-    if (qty <= 0 || qty > line.quantity - line.received_quantity - line.returned_quantity) throw Error("Quantité reçue invalide");
+    if (qty <= 0 || qty > line.quantity - line.received_quantity) throw Error("Quantité reçue invalide");
     if (!bool(p, "reference_checked") || !bool(p, "quantity_checked") || !bool(p, "conforming")) throw Error("Confirmez les trois contrôles");
     const request = d.requests.find((r) => r.id === line.request_id);
     const task = tasks.find((t) => t.id === request?.task_id);
@@ -550,7 +550,7 @@ export function partsDemoAction(data: PartsData, action: string, id: string | nu
     const part = d.parts.find((part) => part.id === line.part_id);
     if (part) { part.purchase_price = actual; part.sale_price = partSalePrice(part, []); }
     const order = d.orders.find((o) => o.id === line.order_id)!;
-    order.status = d.lines.filter((l) => l.order_id === order.id).every((l) => l.received_quantity + l.returned_quantity >= l.quantity) ? "Réceptionnée" : "Partiellement réceptionnée";
+    order.status = d.lines.filter((l) => l.order_id === order.id).every((l) => l.received_quantity >= l.quantity) ? "Réceptionnée" : "Partiellement réceptionnée";
     return d;
   }
   if (action === "return_save") {

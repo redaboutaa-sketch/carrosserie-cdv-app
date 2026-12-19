@@ -106,6 +106,13 @@
       "when": 1797700407096,
       "tag": "0014_stock_alerts_and_reserved_returns",
       "breakpoints": true
+    },
+    {
+      "idx": 15,
+      "version": "7",
+      "when": 1797701331630,
+      "tag": "0015_correct_receipt_quantities_after_returns",
+      "breakpoints": true
     }
   ]
 }
