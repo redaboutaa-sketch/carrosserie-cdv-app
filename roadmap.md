@@ -5,7 +5,8 @@
 - [ ] Phase 1 — restes : postes de travail réels à saisir par le responsable (liste vide) ; notification automatique de retard (aujourd’hui affiché dans les alertes du planning seulement) ; glisser-déposer au doigt sur tablette (toucher l’intervention ouvre le formulaire) ; comparaison avec le temps facturé (phase 3) ; durée prévue par défaut 1 h ; salariés affichés « Collaborateur » tant que leur nom n’est pas renseigné.
 - [x] Phase 2 — onglet « Pièces et fournisseurs » : demandes salarié avec références, urgence, blocage et photo privée ; validation/refus ; réservation et consommation sur le dossier ; commandes et bon PDF ; réceptions contrôlées avec documents privés ; stock physique/réservé/disponible/commandé, alertes et ajustements ; retours/avoirs ; prix et marges ; comparaison fournisseurs. Vérifié en démonstration puis en réel avec comptes et dossiers fictifs supprimés ensuite, y compris demande technicien sans prix d’achat, cycle complet et retour avec avoir ; 70 tests.
 - [ ] Phase 2 — restes : fournisseurs, pièces, seuils et stock initial réels à saisir ; aucune commande n’est transmise automatiquement au fournisseur (PDF à télécharger) ; ajout de documents réels et comparaison de prix réels non testés ; profils mécanicien/carrossier réels non utilisés pour les essais.
-- [ ] Phase 3 — rentabilité (coûts salariés, par véhicule, par salarié, charges fixes, tableau de bord financier, exports) et onglet « Objectifs ».
+- [x] Phase 3 — onglets « Rentabilité » et « Objectifs », réservés au responsable : coût horaire employeur daté et historisé par salarié, marge directe par véhicule (facturé HT − main-d’œuvre réelle − pièces consommées), prévisionnel distinct du réalisé, données manquantes signalées, rentabilité par salarié, charges fixes mensuelles, règlements des factures (encaissé / reste dû), tableau de bord avec graphiques, exports PDF et Excel ; objectifs mensuels et annuels (CA, marge, heures facturées, occupation, véhicules traités) avec progression. Vérifié en démonstration, puis en réel avec un compte et un dossier fictifs supprimés ensuite (devis accepté, coût horaire, charge fixe, objectifs ; accès refusés à l’accueil et au technicien) ; 81 tests.
+- [ ] Phase 3 — restes : coûts horaires, charges fixes et objectifs réels à saisir par le responsable ; calcul sur facture réelle et saisie d’un règlement non essayés en réel (aucune facture émise, et une facture d’essai serait définitive) ; pas de rôle « direction » distinct du responsable ; le coût d’une intervention est daté par son créneau planifié (sinon par l’entrée du véhicule) ; la main-d’œuvre facturée est répartie entre salariés au prorata du temps chronométré ; charges fixes comptées par mois entier.
 - [ ] Phase 4 — synchronisation entre modules, accès par profil, TVA par prestation, archivage des PDF, sauvegardes, tests ; rapport détaillé.
 
 ## Optimisation de l’ERP (cahier du 19 décembre 2026)
@@ -17,7 +18,7 @@
 - [ ] Étape 5 — planning jour/semaine/mois.
 - [x] Étape 6 — pièces et fournisseurs : voir la phase 2 du cahier complet ci-dessus.
 - [ ] Étape 7 — onglet « Sinistres et assurances ».
-- [ ] Étape 8 — rentabilité par dossier (réservée à la direction).
+- [x] Étape 8 — rentabilité par dossier (réservée à la direction) : voir la phase 3 du cahier complet ci-dessus.
 - [ ] Étape 9 — contrôle qualité validé par le responsable, signature à la restitution, suivi du règlement.
 - [ ] Étape 10 — revue des permissions par profil, procédure de sauvegarde/restauration, essais tablette et smartphone ; rapport final.
 

@@ -1,7 +1,9 @@
 import type { ReportSheet, SheetCell } from "./profitability";
 
+/** La police du PDF ne connaît ni le signe moins typographique ni les espaces insécables fines. */
+const plain = (value: string) => value.replace(/\u202f|\u00a0/g, " ").replace(/\u2212/g, "-");
 const text = (cell: SheetCell) =>
-  cell === null ? "—" : typeof cell === "number" ? cell.toLocaleString("fr-FR", { maximumFractionDigits: 2 }).replace(/\u202f|\u00a0/g, " ") : cell;
+  plain(cell === null ? "-" : typeof cell === "number" ? cell.toLocaleString("fr-FR", { maximumFractionDigits: 2 }) : cell);
 
 /** Rapport PDF paysage : une section par tableau, en-têtes répétés à chaque page. */
 export async function createProfitPdf(title: string, period: string, sheets: ReportSheet[], note: string) {
@@ -9,10 +11,10 @@ export async function createProfitPdf(title: string, period: string, sheets: Rep
   const pdf = new jsPDF({ unit: "mm", format: "a4", orientation: "landscape" });
   const left = 12, width = 273, bottom = 192;
   let y = 16;
-  pdf.setFont("helvetica", "bold").setFontSize(15).text(title, left, y);
-  pdf.setFont("helvetica", "normal").setFontSize(9).text(period, left + width, y, { align: "right" });
+  pdf.setFont("helvetica", "bold").setFontSize(15).text(plain(title), left, y);
+  pdf.setFont("helvetica", "normal").setFontSize(9).text(plain(period), left + width, y, { align: "right" });
   y += 6;
-  pdf.setFontSize(8).setTextColor(90).text(pdf.splitTextToSize(note, width) as string[], left, y);
+  pdf.setFontSize(8).setTextColor(90).text(pdf.splitTextToSize(plain(note), width) as string[], left, y);
   pdf.setTextColor(0);
   y += 10;
   for (const sheet of sheets) {
