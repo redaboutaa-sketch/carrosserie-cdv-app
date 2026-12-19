@@ -270,6 +270,7 @@ export function QuotesPage({
                       <th>Date</th>
                       <th>Total TTC</th>
                       <th>{tab === "devis" ? "Statut" : "Devis"}</th>
+                      {tab === "devis" && <th>Facturation</th>}
                     </tr>
                   </thead>
                   <tbody>
@@ -286,6 +287,18 @@ export function QuotesPage({
                             <td>
                               <span className={`quote-status s-${q.status}`}>{q.status}</span>
                               {quoteSendLabel(q) && <span className="table-subtext"> · {quoteSendLabel(q)}</span>}
+                            </td>
+                            <td>
+                              <button
+                                className={`button ${q.status === "Accepté" ? "primary" : "secondary"} small`}
+                                aria-label={`${q.status === "Facturé" ? "Voir la facture du devis" : "Convertir en facture le devis"} ${q.number}`}
+                                onClick={(event) => {
+                                  event.stopPropagation();
+                                  change({ id: q.id });
+                                }}
+                              >
+                                <Receipt size={14} /> {q.status === "Facturé" ? "Voir la facture" : "Convertir en facture"}
+                              </button>
                             </td>
                           </tr>
                         ))
@@ -481,7 +494,7 @@ function QuoteDetail({ q, close, edit }: { q: Quote; close: () => void; edit: ()
         {q.status === "Accepté" && (
           <div className="quote-review">
             <div className="quote-review-head">
-              <b>Avant facturation</b>
+              <b>Conversion du devis en facture</b>
               <button
                 className="button secondary small"
                 disabled={ai.isPending || w.demo}
@@ -506,6 +519,34 @@ function QuoteDetail({ q, close, edit }: { q: Quote; close: () => void; edit: ()
               />{" "}
               J’ai vérifié les montants, le client et les lignes du devis
             </label>
+            <p className="form-hint">
+              La facture reprend les lignes et les montants du devis. Elle reçoit un numéro définitif et ne peut plus être modifiée librement.
+            </p>
+            <div className="quote-actions">
+              <button
+                className="button primary"
+                disabled={s.busy || !checked || s.missingCompanyFields.length > 0}
+                title={!checked ? "Confirmez d’abord la vérification" : s.missingCompanyFields.length ? "Complétez les informations de l’entreprise" : undefined}
+                onClick={() => s.act("invoice", q.id)}
+              >
+                <Receipt size={14} /> {s.busy ? "Conversion en cours…" : "Convertir en facture"}
+              </button>
+            </div>
+          </div>
+        )}
+        {q.status !== "Accepté" && q.status !== "Facturé" && (
+          <div className="quote-review">
+            <b>Conversion du devis en facture</b>
+            <p className="form-hint">
+              {q.status === "Refusé"
+                ? "Ce devis a été refusé et ne peut pas être converti en facture."
+                : "Enregistrez d’abord l’accord du client ci-dessous. Vous pourrez ensuite vérifier le devis et le convertir en facture."}
+            </p>
+            <div className="quote-actions">
+              <button className="button primary" disabled>
+                <Receipt size={14} /> Convertir en facture
+              </button>
+            </div>
           </div>
         )}
         {(q.status === "Brouillon" || q.status === "Envoyé") && (
@@ -556,16 +597,6 @@ function QuoteDetail({ q, close, edit }: { q: Quote; close: () => void; edit: ()
               }}
             >
               <Send size={14} /> {q.sent_at ? "Renvoyer avec PDF" : "Envoyer avec PDF"}
-            </button>
-          )}
-          {q.status === "Accepté" && (
-            <button
-              className="button primary small"
-              disabled={s.busy || !checked || s.missingCompanyFields.length > 0}
-              title={!checked ? "Confirmez d’abord la vérification" : s.missingCompanyFields.length ? "Complétez les informations de l’entreprise" : undefined}
-              onClick={() => s.act("invoice", q.id)}
-            >
-              <Receipt size={14} /> Transformer en facture
             </button>
           )}
           {invoice && (
