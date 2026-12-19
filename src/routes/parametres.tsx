@@ -29,14 +29,14 @@ function CompanySettings() {
   const [form, setForm] = useState<CompanyInfo>(s.company);
   useEffect(() => setForm(s.company), [s.company]);
   const canEdit = !w.demo && w.role === "responsable";
-  const fields: { key: keyof CompanyInfo; label: string; required?: boolean }[] = [
+  const fields: { key: keyof CompanyInfo; label: string; help?: string }[] = [
     { key: "company_name", label: "Société" },
     { key: "address", label: "Adresse de l’émetteur" },
-    { key: "legal_form", label: "Forme juridique" },
-    { key: "capital", label: "Capital social" },
-    { key: "siret", label: "SIRET de la société émettrice · 14 chiffres" },
-    { key: "vat_number", label: "N° de TVA intracommunautaire" },
-    { key: "insurance", label: "Assureur et référence du contrat professionnel" },
+    { key: "legal_form", label: "Forme juridique", help: "Reprenez la forme juridique indiquée sur votre justificatif d’immatriculation." },
+    { key: "capital", label: "Capital social", help: "Indiquez le montant et la devise tels qu’ils figurent sur vos documents officiels." },
+    { key: "siret", label: "SIRET de la société émettrice · 14 chiffres", help: "Utilisez le SIRET de l’établissement émetteur, et non le SIREN à 9 chiffres." },
+    { key: "vat_number", label: "N° de TVA intracommunautaire", help: "Renseignez votre numéro officiel de TVA, pas le taux appliqué aux devis." },
+    { key: "insurance", label: "Assureur et référence du contrat professionnel", help: "Reprenez le nom de l’assureur et la référence du contrat sur votre attestation professionnelle." },
   ];
   return (
     <section className="section-card">
@@ -45,6 +45,7 @@ function CompanySettings() {
         {!canEdit && <span className="badge">Modification réservée au responsable</span>}
       </div>
       <p>Ces informations sont reprises sur les nouveaux devis et figées dans chaque nouvelle facture.</p>
+      <p>Aucune valeur légale n’est renseignée automatiquement. Saisissez uniquement les informations confirmées par vos documents officiels ; laissez les autres champs vides.</p>
       {s.missingCompanyFields.length > 0 && (
         <div className="alert-box">
           <ShieldCheck size={18} />
@@ -58,14 +59,19 @@ function CompanySettings() {
         <div className="form-grid">
           {fields.map((field) => (
             <label className="form-field" key={field.key}>
-              <span>{field.label}</span>
+              <span id={`company-${field.key}-label`}>{field.label}</span>
               <input
+                id={`company-${field.key}`}
+                aria-labelledby={`company-${field.key}-label`}
+                aria-describedby={field.help ? `company-${field.key}-help` : undefined}
                 value={form[field.key]}
                 disabled={!canEdit}
+                placeholder="À renseigner avec une information confirmée"
                 inputMode={field.key === "siret" ? "numeric" : undefined}
                 maxLength={field.key === "siret" ? 14 : 500}
                 onChange={(e) => setForm((current) => ({ ...current, [field.key]: e.target.value }))}
               />
+              {field.help && <small id={`company-${field.key}-help`}>{field.help}</small>}
             </label>
           ))}
         </div>
