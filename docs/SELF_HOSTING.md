@@ -21,6 +21,8 @@ Serveur Node ─► api.brevo.com (e-mails)   ─► api.deepseek.com (revue IA,
   `/opt/carrosserie-cdv-app/supabase/volumes` (aucun partage avec d'autres applications).
 - Distribution **officielle** Supabase (`supabase/supabase@0ceff90`, `docker/`) non modifiée + surcharge
   `docker-compose.cdv.yml`. Passerelle **Kong** (override officiel) : Envoy exige des instances inotify, épuisées sur ce VPS.
+- CORS : limité à `https://app.carrosserie-cdv.fr` dans Kong (`volumes/api/kong.cdv.yml`, généré depuis le
+  `kong.yml` officiel par `make-kong-cdv.sh`, à relancer après une mise à jour de Supabase) et dans Traefik.
 - Non installés car inutilisés par l'application : Realtime, Edge Functions, imgproxy, Supavisor, Logflare.
 - Images épinglées : postgres 17.6.1.136, gotrue v2.199.0, postgrest v14.18, storage-api v1.98.7,
   postgres-meta v0.100.1, studio 2026.11.30-sha-2135b29, kong 3.9.5.
@@ -45,6 +47,7 @@ défaut de l'hébergé, que la distribution self-hosted révoque (`volumes/db/pr
 ## 3. Migration des données
 
 > **Situation au 2026-12-20 : la base Lovable Cloud ne contient aucune donnée** (confirmé par le propriétaire).
+> API publiée le 2026-12-20 sur https://supabase.carrosserie-cdv.fr (certificat Let's Encrypt, Studio et `/auth/v1/admin` bloqués).
 > Aucune migration de données n'est nécessaire : bascule avec `scripts/cutover.sh <ref> --confirm BASCULER --source-vide`,
 > puis création du premier responsable : `db/grant-role.sh <email> responsable` (mot de passe saisi au clavier).
 > Les responsables attribuent ensuite les rôles depuis l'application ; un nouvel inscrit n'a aucun rôle.

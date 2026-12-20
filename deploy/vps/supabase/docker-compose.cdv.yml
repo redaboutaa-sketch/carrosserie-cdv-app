@@ -61,6 +61,10 @@ services:
       KONG_NGINX_WORKER_PROCESSES: "2"
     ports: !override
       - "127.0.0.1:3110:8000/tcp"
+    # kong.cdv.yml = kong.yml officiel avec CORS limité à l'application (généré par make-kong-cdv.sh)
+    volumes: !override
+      - ./volumes/api/kong.cdv.yml:/home/kong/temp.yml:ro,z
+      - ./volumes/api/kong-entrypoint.sh:/home/kong/kong-entrypoint.sh:ro,z
     networks:
       default:
         aliases: [envoy, kong]
