@@ -29,10 +29,14 @@ import { partSalePrice } from "@/lib/parts";
 import {
   acceptMethods,
   freeLineKinds,
+  invoiceArchivePath,
   lineTotal,
+  lineVatRate,
+  quoteArchiveFolder,
   quoteContact,
   quoteStatuses,
   quoteSendLabel,
+  rateLabel,
   totals,
   type Invoice,
   type Quote,
@@ -47,7 +51,7 @@ import {
   repriceLines,
   type RateAudience,
 } from "@/lib/rates";
-import { downloadDocument } from "@/lib/quote-pdf";
+import { createDocument, downloadDocument } from "@/lib/quote-pdf";
 
 const eur = (n: number) => n.toLocaleString("fr-FR", { style: "currency", currency: "EUR" });
 const day = (s: string) => new Date(s).toLocaleDateString("fr-FR");
@@ -380,6 +384,44 @@ export function QuotesPage({
   );
 }
 
+/**
+ * Originaux PDF archivés (accueil et responsable) : devis tels qu’envoyés et facture émise.
+ * La facture étant figée, son original est déposé à la première ouverture s’il manque encore.
+ */
+function useArchives(q: Quote, invoice: Invoice | null, issuer: Parameters<typeof createDocument>[1]) {
+  const w = useWorkshop();
+  return useQuery({
+    queryKey: ["quotes", "archives", w.user?.id, q.id, invoice?.id ?? "", q.send_attempt_id ?? ""],
+    enabled: !w.demo && !!w.user,
+    queryFn: async () => {
+      const store = supabase.storage.from("archives");
+      const files: { label: string; path: string }[] = [];
+      const sent = await store.list(quoteArchiveFolder(q.number), { sortBy: { column: "created_at", order: "asc" } });
+      if (sent.error) throw sent.error;
+      for (const f of sent.data)
+        files.push({
+          label: `Devis envoyé le ${f.created_at ? new Date(f.created_at).toLocaleString("fr-FR") : "—"}`,
+          path: `${quoteArchiveFolder(q.number)}/${f.name}`,
+        });
+      if (invoice) {
+        const path = invoiceArchivePath(invoice.number);
+        const found = await store.list("factures", { search: `${invoice.number}.pdf` });
+        if (found.error) throw found.error;
+        if (!found.data.some((f) => f.name === `${invoice.number}.pdf`)) {
+          const pdf = await createDocument(
+            { type: "Facture", date: invoice.issued_at, quoteNumber: q.number, ...invoice },
+            invoice.issuer ?? issuer,
+          );
+          const saved = await store.upload(path, pdf.output("blob"), { contentType: "application/pdf" });
+          if (saved.error && !/exist/i.test(saved.error.message)) throw saved.error;
+        }
+        files.push({ label: `Facture ${invoice.number}`, path });
+      }
+      return files;
+    },
+  });
+}
+
 function QuoteDetail({ q, close, edit }: { q: Quote; close: () => void; edit: () => void }) {
   const s = useQuotes();
   const w = useWorkshop();
@@ -388,6 +430,7 @@ function QuoteDetail({ q, close, edit }: { q: Quote; close: () => void; edit: ()
   const [proofBusy, setProofBusy] = useState(false);
   const t = totals(q.lines, q.vat_rate);
   const invoice = useInvoiceOf(q.id);
+  const archives = useArchives(q, invoice, s.company);
   const [checked, setChecked] = useState(false);
   const review = useServerFn(reviewQuote);
   const ai = useMutation({ mutationFn: () => review({ data: { quoteId: q.id } }) });
@@ -435,6 +478,7 @@ function QuoteDetail({ q, close, edit }: { q: Quote; close: () => void; edit: ()
                 <td>{l.label}</td>
                 <td>{String(l.qty).replace(".", ",")}</td>
                 <td>{eur(l.unit_price)}</td>
+                <td>TVA {rateLabel(lineVatRate(l, q.vat_rate))}</td>
                 <td>{eur(lineTotal(l))}</td>
               </tr>
             ))}
@@ -442,9 +486,12 @@ function QuoteDetail({ q, close, edit }: { q: Quote; close: () => void; edit: ()
         </table>
         <div className="quote-totals">
           <span>Total HT {eur(t.ht)}</span>
-          <span>
-            TVA {q.vat_rate} % {eur(t.vat)}
-          </span>
+          {t.rates.map((r) => (
+            <span key={r.rate}>
+              TVA {rateLabel(r.rate)}
+              {t.rates.length > 1 ? ` sur ${eur(r.ht)}` : ""} {eur(r.vat)}
+            </span>
+          ))}
           <b>Total TTC {eur(t.ttc)}</b>
         </div>
         {q.accepted_at && (
@@ -463,7 +510,7 @@ function QuoteDetail({ q, close, edit }: { q: Quote; close: () => void; edit: ()
                   onClick={async () => {
                     const { data, error } = await supabase.storage
                       .from("dossiers")
-                      .createSignedUrl(q.accepted_proof_path, 300);
+                      .createSignedUrl(q.accepted_proof_path, 60);
                     if (error || !data?.signedUrl) toast.error("Le justificatif est inaccessible");
                     else window.open(data.signedUrl, "_blank", "noopener,noreferrer");
                   }}
@@ -613,6 +660,36 @@ function QuoteDetail({ q, close, edit }: { q: Quote; close: () => void; edit: ()
             </button>
           )}
         </div>
+        {!w.demo && (
+          <div className="quote-review">
+            <b>Originaux archivés</b>
+            {archives.isLoading ? (
+              <p className="form-hint">Recherche des originaux…</p>
+            ) : archives.isError ? (
+              <p className="warning-text">Les originaux archivés sont momentanément inaccessibles.</p>
+            ) : archives.data?.length ? (
+              <div className="quote-actions">
+                {archives.data.map((f) => (
+                  <button
+                    key={f.path}
+                    className="text-button"
+                    onClick={async () => {
+                      const { data, error } = await supabase.storage.from("archives").createSignedUrl(f.path, 60);
+                      if (error || !data?.signedUrl) toast.error("L’original est inaccessible");
+                      else window.open(data.signedUrl, "_blank", "noopener,noreferrer");
+                    }}
+                  >
+                    <FileText size={13} /> {f.label}
+                  </button>
+                ))}
+              </div>
+            ) : (
+              <p className="form-hint">
+                Aucun original pour l’instant : le PDF est conservé à chaque envoi au client et à l’émission de la facture.
+              </p>
+            )}
+          </div>
+        )}
         <p className="form-hint">
           {w.demo
             ? "Démonstration : l’envoi est marqué « Mode test » et aucun e-mail réel n’est envoyé."
@@ -640,16 +717,16 @@ function QuoteForm({ row, close }: { row: Quote | null; close: () => void }) {
   const [address, setAddress] = useState(row?.customer_address ?? first.address);
   // Première ligne proposée : la main-d’œuvre si la grille en contient, sinon la première prestation.
   const starter = offered.find((r) => /main-d.œuvre/i.test(r.label)) ?? offered[0];
-  const [vat, setVat] = useState(row?.vat_rate ?? starter?.vat_rate ?? 20);
-  const [vatTouched, setVatTouched] = useState(!!row);
+  // Chaque ligne porte son taux ; les anciennes lignes sans taux reprennent celui du devis.
   const [lines, setLines] = useState<QuoteLine[]>(
     () =>
-      row?.lines ?? [
+      row?.lines.map((l) => ({ ...l, vat_rate: lineVatRate(l, row.vat_rate) })) ?? [
         starter
-          ? { kind: starter.service_key, label: starter.label, qty: 1, unit_price: starter.price }
-          : { kind: "Autre", label: "", qty: 1, unit_price: 0 },
+          ? { kind: starter.service_key, label: starter.label, qty: 1, unit_price: starter.price, vat_rate: starter.vat_rate }
+          : { kind: "Autre", label: "", qty: 1, unit_price: 0, vat_rate: 20 },
       ],
   );
+  const vat = lines[0]?.vat_rate ?? row?.vat_rate ?? 20;
   const set = (i: number, p: Partial<QuoteLine>) =>
     setLines((ls) => ls.map((l, j) => (j === i ? { ...l, ...p } : l)));
   const switchAudience = (next: RateAudience) => {
@@ -725,6 +802,14 @@ function QuoteForm({ row, close }: { row: Quote | null; close: () => void }) {
             </label>
           </div>
           <div className="form-section-title">Lignes</div>
+          <div className="quote-line-edit quote-line-head" aria-hidden="true">
+            <span>Prestation</span>
+            <span>Désignation</span>
+            <span>Quantité</span>
+            <span>Prix unitaire HT</span>
+            <span>TVA %</span>
+            <span />
+          </div>
           {lines.map((l, i) => (
             <div className="quote-line-edit" key={i}>
               <select
@@ -733,8 +818,7 @@ function QuoteForm({ row, close }: { row: Quote | null; close: () => void }) {
                 onChange={(e) => {
                   const k = offered.find((r) => r.service_key === e.target.value);
                   if (!k) return set(i, { kind: e.target.value, label: e.target.value, unit_price: 0 });
-                  set(i, { kind: k.service_key, label: k.label, unit_price: k.price });
-                  if (!vatTouched) setVat(k.vat_rate);
+                  set(i, { kind: k.service_key, label: k.label, unit_price: k.price, vat_rate: k.vat_rate });
                 }}
               >
                 {offered.map((k) => (
@@ -769,6 +853,16 @@ function QuoteForm({ row, close }: { row: Quote | null; close: () => void }) {
                 value={l.unit_price}
                 onChange={(e) => set(i, { unit_price: Number(e.target.value) })}
               />
+              <input
+                aria-label="TVA % de la ligne"
+                title="Taux de TVA de la ligne (%)"
+                type="number"
+                step="0.1"
+                min="0"
+                max="100"
+                value={lineVatRate(l, vat)}
+                onChange={(e) => set(i, { vat_rate: Number(e.target.value) })}
+              />
               <button
                 type="button"
                 className="icon-button"
@@ -784,7 +878,7 @@ function QuoteForm({ row, close }: { row: Quote | null; close: () => void }) {
               type="button"
               className="text-button"
               onClick={() =>
-                setLines((ls) => [...ls, { kind: "Pièce", label: "Pièce", qty: 1, unit_price: 0 }])
+                setLines((ls) => [...ls, { kind: "Pièce", label: "Pièce", qty: 1, unit_price: 0, vat_rate: 20 }])
               }
             >
               + Ajouter une ligne
@@ -797,8 +891,7 @@ function QuoteForm({ row, close }: { row: Quote | null; close: () => void }) {
                   const part = parts.parts.find((item) => item.id === e.target.value);
                   if (!part) return;
                   const price = partSalePrice(part, parts.rules, audience === "Tous" ? "" : audience, today);
-                  setLines((ls) => [...ls, { kind: "Pièce", label: `${part.sku} · ${part.name}`, qty: 1, unit_price: price }]);
-                  if (!vatTouched) setVat(part.vat_rate);
+                  setLines((ls) => [...ls, { kind: "Pièce", label: `${part.sku} · ${part.name}`, qty: 1, unit_price: price, vat_rate: part.vat_rate }]);
                   e.target.value = "";
                 }}
               >
@@ -810,21 +903,12 @@ function QuoteForm({ row, close }: { row: Quote | null; close: () => void }) {
             )}
           </div>
           <div className="quote-totals">
-            <label>
-              TVA %{" "}
-              <input
-                type="number"
-                step="0.1"
-                min="0"
-                value={vat}
-                onChange={(e) => {
-                  setVatTouched(true);
-                  setVat(Number(e.target.value));
-                }}
-              />
-            </label>
             <span>HT {eur(t.ht)}</span>
-            <span>TVA {eur(t.vat)}</span>
+            {t.rates.map((r) => (
+              <span key={r.rate}>
+                TVA {rateLabel(r.rate)} {eur(r.vat)}
+              </span>
+            ))}
             <b>TTC {eur(t.ttc)}</b>
           </div>
           <button className="button primary full" disabled={s.busy}>

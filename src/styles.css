@@ -86,3 +86,8 @@
 @media(max-width:1200px){.profit-kpis{grid-template-columns:repeat(2,minmax(0,1fr))}.profit-charts{grid-template-columns:1fr}.objective-grid{grid-template-columns:repeat(3,minmax(0,1fr))}}
 @media(max-width:760px){.profit-actions{flex-wrap:wrap;width:100%}.profit-actions .button{flex:1}.profit-period .form-field{flex:1;width:auto}.objective-grid{grid-template-columns:1fr 1fr}.objective-month{width:100%}}
 @media(max-width:480px){.profit-kpis,.objective-grid{grid-template-columns:1fr}}
+
+.quote-line-edit{grid-template-columns:170px minmax(0,1fr) 70px 90px 62px 28px}@media (max-width:640px){.quote-line-edit{grid-template-columns:1fr 1fr}}
+.quality-box textarea{display:block;width:100%;min-height:54px;margin-top:8px;border:1px solid var(--border);border-radius:6px;padding:7px;font-size:11px;background:var(--card);color:var(--foreground)}.quality-box>div{flex:1;min-width:200px}.quality-box.pending{background:var(--warning-bg);border-color:oklch(.90 .05 82);color:var(--warning)}
+.list-pager{display:flex;align-items:center;justify-content:space-between;gap:12px;padding-top:12px;font-size:11px;color:var(--muted-foreground)}.list-pager>div{display:flex;align-items:center;gap:8px}
+.quote-line-head{margin-bottom:3px;font-size:9px;color:var(--muted-foreground)}.quote-line-head span{padding-left:2px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}@media (max-width:640px){.quote-line-head{display:none}}

@@ -21,7 +21,19 @@ describe("devis", () => {
     expect(totals([
       { kind: "T1", label: "x", qty: 2, unit_price: 95 },
       { kind: "Peinture", label: "y", qty: 1.5, unit_price: 85 },
-    ], 20)).toEqual({ ht: 317.5, vat: 63.5, ttc: 381 });
+    ], 20)).toMatchObject({ ht: 317.5, vat: 63.5, ttc: 381 });
+  });
+  it("applique le taux de TVA de chaque ligne et garde le taux du document pour les anciennes lignes", () => {
+    const t = totals([
+      { kind: "T1", label: "Main-d’œuvre", qty: 2, unit_price: 95, vat_rate: 20 },
+      { kind: "Autre", label: "Prestation à taux réduit", qty: 1, unit_price: 100, vat_rate: 10 },
+      { kind: "Pièce", label: "Ancienne ligne sans taux", qty: 1, unit_price: 10 },
+    ], 20);
+    expect(t).toEqual({
+      ht: 300, vat: 50, ttc: 350,
+      rates: [{ rate: 10, ht: 100, vat: 10 }, { rate: 20, ht: 200, vat: 40 }],
+    });
+    expect(() => quoteDemo(empty, "save", null, { ...base, lines: [{ kind: "T1", label: "x", qty: 1, unit_price: 1, vat_rate: 120 }] }, now, cases)).toThrow("TVA");
   });
   it("numérote les devis chronologiquement", () => {
     const s = quoteDemo(created(), "save", null, base, now, cases);
@@ -78,8 +90,8 @@ describe("devis", () => {
       { kind: "T1", label: "c", qty: 0.7, unit_price: 85 },
     ];
     expect(lines.map(lineTotal)).toEqual([22.99, 1.01, 59.5]);
-    expect(totals(lines, 20)).toEqual({ ht: 83.5, vat: 16.7, ttc: 100.2 });
-    expect(totals([{ kind: "x", label: "x", qty: 3, unit_price: 0.1 }], 5.5)).toEqual({ ht: 0.3, vat: 0.02, ttc: 0.32 });
+    expect(totals(lines, 20)).toMatchObject({ ht: 83.5, vat: 16.7, ttc: 100.2 });
+    expect(totals([{ kind: "x", label: "x", qty: 3, unit_price: 0.1 }], 5.5)).toMatchObject({ ht: 0.3, vat: 0.02, ttc: 0.32 });
   });
   it("reprend les coordonnées de la fiche client liée au véhicule choisi", () => {
     const c = { ...cases[0]!, vehicle_id: "v1", client_name: "Nom saisi à la réception" };

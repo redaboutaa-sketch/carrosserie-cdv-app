@@ -71,6 +71,10 @@ export type Case = {
   quote_method: string | null;
   quote_validated_by: string | null;
   returned_at: string | null;
+  /** Contrôle qualité validé par le responsable : obligatoire avant la restitution. */
+  quality_checked_at?: string | null;
+  quality_checked_by?: string | null;
+  quality_notes?: string;
   expected_return_date?: string | null;
   created_at: string;
   ready_email_status: string;
@@ -115,6 +119,11 @@ export type WorkshopData = {
   absences: Absence[];
   planning: PlanningSettings;
 };
+/** Découpe une liste déjà triée en pages ; utilisé pour les historiques de la démonstration. */
+export function pageOf<T>(rows: T[], page: number, size: number) {
+  const from = (Math.max(1, Math.floor(page)) - 1) * size;
+  return { rows: rows.slice(from, from + size), total: rows.length };
+}
 export function caseStatus(c: Case, tasks: Task[]): string {
   if (c.returned_at) return "Restitué";
   if (!c.quote_validated_at) return "Devis à valider";
@@ -244,6 +253,8 @@ export function demoAction(
     t.delivery_date = p["delivery_date"] || null;
     t.notes = p["notes"] ?? t.notes;
     title = `${t.title} · ${t.status}`;
+    // Une intervention rouverte annule le contrôle qualité : il devra être refait.
+    if (t.status !== "Terminée") c.quality_checked_at = null;
     if (["Terminée", "En attente de pièces"].includes(t.status))
       d.notifications.unshift({
         id: `notice-${now}`,
@@ -354,6 +365,7 @@ export function demoAction(
       worked_seconds: 0,
     });
     title = `Intervention ajoutée · ${p["title"]}`;
+    c.quality_checked_at = null;
     d.notifications.unshift({
       id: `assign-${now}`,
       case_id: c.id,
@@ -363,9 +375,28 @@ export function demoAction(
       read_at: null,
     });
   }
+  if (action === "quality") {
+    if (caseStatus(c, d.tasks) !== "Prêt à restituer")
+      throw Error("Toutes les interventions doivent être terminées");
+    if (c.quality_checked_at) throw Error("Le contrôle qualité est déjà validé");
+    c.quality_checked_at = now;
+    c.quality_checked_by = "demo";
+    c.quality_notes = (p["notes"] ?? "").slice(0, 2000);
+    title = "Contrôle qualité validé par le responsable";
+    d.notifications.unshift({
+      id: `quality-${now}`,
+      case_id: c.id,
+      title: `Contrôle qualité validé · restitution possible · ${c.plate}`,
+      created_at: now,
+      recipient_id: null,
+      read_at: null,
+    });
+  }
   if (action === "return") {
     if (caseStatus(c, d.tasks) !== "Prêt à restituer")
       throw Error("Toutes les interventions doivent être terminées");
+    if (!c.quality_checked_at)
+      throw Error("Le contrôle qualité doit être validé par le responsable avant la restitution");
     c.returned_at = now;
     title = "Véhicule restitué au client";
   }

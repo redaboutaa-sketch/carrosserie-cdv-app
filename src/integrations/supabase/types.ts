@@ -69,6 +69,9 @@ export type Database = {
           notes: string
           phone: string
           plate: string
+          quality_checked_at: string | null
+          quality_checked_by: string | null
+          quality_notes: string
           quote_method: string | null
           quote_reference: string
           quote_validated_at: string | null
@@ -97,6 +100,9 @@ export type Database = {
           notes?: string
           phone?: string
           plate: string
+          quality_checked_at?: string | null
+          quality_checked_by?: string | null
+          quality_notes?: string
           quote_method?: string | null
           quote_reference?: string
           quote_validated_at?: string | null
@@ -124,6 +130,9 @@ export type Database = {
           notes?: string
           phone?: string
           plate?: string
+          quality_checked_at?: string | null
+          quality_checked_by?: string | null
+          quality_notes?: string
           quote_method?: string | null
           quote_reference?: string
           quote_validated_at?: string | null
@@ -1479,6 +1488,7 @@ export type Database = {
         Returns: string
       }
       delete_absence: { Args: { p_id: string }; Returns: undefined }
+      document_ttc: { Args: { p_lines: Json; p_vat: number }; Returns: number }
       edit_case: { Args: { p_data: Json; p_id: string }; Returns: undefined }
       edit_task: { Args: { p_data: Json; p_id: string }; Returns: undefined }
       finish_quote_send: {

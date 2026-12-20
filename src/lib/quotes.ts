@@ -5,7 +5,8 @@ import type { Registry } from "./registry";
 export const quoteStatuses = ["Brouillon", "Envoyé", "Accepté", "Refusé", "Facturé"] as const;
 export type QuoteStatus = (typeof quoteStatuses)[number];
 export const acceptMethods = ["Signature", "E-mail", "Courrier"] as const;
-export type QuoteLine = { kind: string; label: string; qty: number; unit_price: number };
+/** `vat_rate` : taux de TVA propre à la ligne ; absent sur les anciens documents, qui gardent le taux du document. */
+export type QuoteLine = { kind: string; label: string; qty: number; unit_price: number; vat_rate?: number };
 
 export const companySchema = z.object({
   company_name: z.string(),
@@ -105,11 +106,28 @@ export const invoiceMentions = [
 const cents = (n: number) => Math.round(Number((n * 100).toPrecision(12)));
 /** Total HT d’une ligne, arrondi au centime : c’est ce montant qui est affiché et additionné. */
 export const lineTotal = (l: Pick<QuoteLine, "qty" | "unit_price">) => cents(l.qty * l.unit_price) / 100;
+export const lineVatRate = (l: Pick<QuoteLine, "vat_rate">, fallback: number) => l.vat_rate ?? fallback;
+/** Totaux par taux de TVA : la TVA est arrondie au centime sur la base HT de chaque taux, puis additionnée. */
 export function totals(lines: QuoteLine[], vatRate: number) {
-  const ht = lines.reduce((s, l) => s + cents(l.qty * l.unit_price), 0);
-  const vat = cents((ht * vatRate) / 10000);
-  return { ht: ht / 100, vat: vat / 100, ttc: (ht + vat) / 100 };
+  const bases = new Map<number, number>();
+  for (const l of lines) {
+    const rate = lineVatRate(l, vatRate);
+    bases.set(rate, (bases.get(rate) ?? 0) + cents(l.qty * l.unit_price));
+  }
+  const groups = [...bases].sort((a, b) => a[0] - b[0]).map(([rate, ht]) => ({ rate, ht, vat: cents((ht * rate) / 10000) }));
+  const ht = groups.reduce((s, g) => s + g.ht, 0);
+  const vat = groups.reduce((s, g) => s + g.vat, 0);
+  return {
+    ht: ht / 100,
+    vat: vat / 100,
+    ttc: (ht + vat) / 100,
+    rates: groups.map((g) => ({ rate: g.rate, ht: g.ht / 100, vat: g.vat / 100 })),
+  };
 }
+export const rateLabel = (rate: number) => `${String(rate).replace(".", ",")} %`;
+/** Emplacements des originaux PDF dans l’espace privé « archives » (accueil et responsable uniquement). */
+export const invoiceArchivePath = (number: string) => `factures/${number}.pdf`;
+export const quoteArchiveFolder = (number: string) => `devis/${number}`;
 /** Coordonnées proposées pour un devis : la fiche client liée au véhicule du dossier, sinon la réception. */
 export function quoteContact(c: Case | undefined, registry: Registry) {
   const vehicle = registry.vehicles.find((v) => v.id === c?.vehicle_id);
@@ -133,6 +151,8 @@ export function validateQuote(p: QuoteInput) {
     if (!l.label.trim() || !(l.qty > 0) || !(l.unit_price >= 0))
       throw Error("Ligne de devis invalide");
   if (!(p.vat_rate >= 0)) throw Error("Taux de TVA invalide");
+  for (const l of p.lines)
+    if (l.vat_rate !== undefined && !(l.vat_rate >= 0 && l.vat_rate <= 100)) throw Error("Taux de TVA invalide");
 }
 export function quoteSendLabel(q: Pick<Quote, "send_status" | "sent_at">) {
   if (q.send_status) return q.send_status;

@@ -49,3 +49,6 @@ use the editor.
 - Planning rules (slots, conflicts, occupancy, timer display) live in `src/lib/planning.ts`; scheduling writes go through the `plan_task` RPC, and work timers are kept by the database (`tasks_timer` trigger + `task_timer` RPC) so time keeps running when the app is closed and one person never has two running timers.
 - Purchasing and stock rules live in `src/lib/parts.ts`; writes use role-checked RPCs, stock is derived from idempotent movements, technicians never read purchase prices, and purchase documents stay in the private `achats` bucket.
 - Profitability/objectives rules live in `src/lib/profitability.ts`; real figures come from the responsable-only `profitability_report` RPC mirroring `buildReport`; costs, payments and objectives are append-only RPC writes and never alter invoices.
+- Quote/invoice lines carry their own `vat_rate` (fallback: the document rate); per-rate totals come from `totals()` in `src/lib/quotes.ts` and SQL `document_ttc`, which must stay identical.
+- Sent quotes and issued invoices are archived as original PDFs in the private office-only `archives` bucket (insert/read only, never replaced or deleted).
+- Vehicle return requires a quality check validated by a responsable, enforced in `case_action` (`quality` before `return`, reset when a task reopens) and mirrored in the demo reducer.

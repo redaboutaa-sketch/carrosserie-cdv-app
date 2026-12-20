@@ -120,6 +120,20 @@
       "when": 1797702001593,
       "tag": "0016_profitability_objectives",
       "breakpoints": true
+    },
+    {
+      "idx": 17,
+      "version": "7",
+      "when": 1797764082406,
+      "tag": "0017_phase4_line_vat_archives_access",
+      "breakpoints": true
+    },
+    {
+      "idx": 18,
+      "version": "7",
+      "when": 1797764268788,
+      "tag": "0018_phase4_quality_control_access_hardening",
+      "breakpoints": true
     }
   ]
 }

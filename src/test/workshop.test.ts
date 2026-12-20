@@ -3,6 +3,7 @@ import {
   makeDemo,
   demoAction,
   caseStatus,
+  pageOf,
   readyEmailSubject,
   readyEmailText,
   smsStatusLabel,
@@ -40,13 +41,32 @@ describe("Atelier : règles métier", () => {
     d = demoAction(d, "task_status", "t-1-2", { status: "Terminée" }, "2026-12-10T10:01:00Z");
     expect(d.sms.filter((s) => s.case_id === "demo-1" && s.automatic)).toHaveLength(1);
   });
+  it("pagine les historiques sans perdre ni répéter de ligne", () => {
+    const rows = Array.from({ length: 45 }, (_, i) => i);
+    expect(pageOf(rows, 1, 20)).toEqual({ rows: rows.slice(0, 20), total: 45 });
+    expect(pageOf(rows, 3, 20).rows).toEqual([40, 41, 42, 43, 44]);
+    expect(pageOf(rows, 4, 20).rows).toEqual([]);
+  });
   it("un dossier sans interventions ne devient jamais prêt", () => {
     const d = makeDemo();
     d.tasks = [];
     expect(caseStatus(d.cases[0]!, d.tasks)).toBe("À planifier");
   });
-  it("la restitution est enregistrée après les réparations", () => {
-    const d = demoAction(makeDemo(), "return", "demo-2", {}, "2026-12-10T10:00:00Z");
+  it("bloque la restitution tant que le contrôle qualité n’est pas validé", () => {
+    expect(() => demoAction(makeDemo(), "return", "demo-2", {}, "2026-12-10T10:00:00Z")).toThrow("contrôle qualité");
+  });
+  it("annule le contrôle qualité quand une intervention est rouverte", () => {
+    let d = demoAction(makeDemo(), "quality", "demo-2", {}, "2026-12-10T09:00:00Z");
+    const task = d.tasks.find((t) => t.case_id === "demo-2")!;
+    d = demoAction(d, "task_status", task.id, { status: "En cours de réparation" }, "2026-12-10T09:10:00Z");
+    expect(d.cases.find((c) => c.id === "demo-2")!.quality_checked_at).toBeNull();
+    d = demoAction(d, "task_status", task.id, { status: "Terminée" }, "2026-12-10T09:20:00Z");
+    expect(() => demoAction(d, "return", "demo-2", {}, "2026-12-10T10:00:00Z")).toThrow("contrôle qualité");
+  });
+  it("la restitution est enregistrée après les réparations et le contrôle qualité", () => {
+    const checked = demoAction(makeDemo(), "quality", "demo-2", { notes: "Finitions conformes" }, "2026-12-10T09:30:00Z");
+    expect(checked.cases.find((c) => c.id === "demo-2")!.quality_notes).toBe("Finitions conformes");
+    const d = demoAction(checked, "return", "demo-2", {}, "2026-12-10T10:00:00Z");
     expect(
       caseStatus(
         d.cases.find((c) => c.id === "demo-2")!,

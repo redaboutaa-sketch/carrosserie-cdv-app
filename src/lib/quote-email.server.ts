@@ -2,7 +2,7 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import { z } from "zod";
 import type { Database } from "@/integrations/supabase/types";
 import { createDocument } from "@/lib/quote-pdf";
-import { companySchema, type CompanyInfo, type Quote } from "@/lib/quotes";
+import { companySchema, quoteArchiveFolder, type CompanyInfo, type Quote } from "@/lib/quotes";
 
 const claimSchema = z.object({
   status: z.enum(["send", "in_progress", "unavailable", "uncertain", "error"]),
@@ -117,6 +117,17 @@ export async function sendQuoteEmailForId(
     }
     const result = (await response.json()) as { messageId?: string };
     await finish("Envoyé", result.messageId ?? "");
+    // Original conservé tel qu’il a été envoyé ; un échec d’archivage ne remet pas en cause l’envoi.
+    try {
+      const { error: archiveError } = await supabase.storage
+        .from("archives")
+        .upload(`${quoteArchiveFolder(quote.number)}/${attemptId}.pdf`, pdf.output("arraybuffer"), {
+          contentType: "application/pdf",
+        });
+      if (archiveError) console.error("Archivage du devis envoyé impossible", archiveError.message);
+    } catch (archiveError) {
+      console.error("Archivage du devis envoyé impossible", archiveError);
+    }
     return { status: "sent", message: `Brevo a accepté l’envoi du devis ${quote.number} à ${quote.customer_email}.` };
   } catch (error) {
     console.error("Résultat Brevo du devis incertain", error);

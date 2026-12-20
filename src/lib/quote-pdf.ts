@@ -2,7 +2,9 @@ import {
   company as defaultCompany,
   invoiceMentions,
   lineTotal,
+  lineVatRate,
   quoteMentions,
+  rateLabel,
   totals,
   type CompanyInfo,
   type QuoteLine,
@@ -77,8 +79,9 @@ export async function createDocument(doc: DocumentData, issuer: CompanyInfo = de
     pdf.setFillColor(20, 20, 20).rect(15, y - 5, 180, 7, "F");
     pdf.setTextColor(255).setFont("helvetica", "bold").setFontSize(9);
     pdf.text("Désignation", 17, y);
-    pdf.text("Qté", 130, y, { align: "right" });
-    pdf.text("PU HT", 160, y, { align: "right" });
+    pdf.text("Qté", 122, y, { align: "right" });
+    pdf.text("PU HT", 148, y, { align: "right" });
+    pdf.text("TVA", 166, y, { align: "right" });
     pdf.text("Total HT", 193, y, { align: "right" });
     pdf.setTextColor(0).setFont("helvetica", "normal");
     y += 7;
@@ -89,15 +92,16 @@ export async function createDocument(doc: DocumentData, issuer: CompanyInfo = de
   };
   tableHead();
   for (const line of doc.lines) {
-    const rows = wrap(line.label, 100);
+    const rows = wrap(line.label, 92);
     const height = rows.length * ROW + 2.6;
     if (y + height > BOTTOM) {
       newPage();
       tableHead();
     }
     pdf.text(rows, 17, y);
-    pdf.text(String(line.qty).replace(".", ","), 130, y, { align: "right" });
-    pdf.text(eur(line.unit_price), 160, y, { align: "right" });
+    pdf.text(String(line.qty).replace(".", ","), 122, y, { align: "right" });
+    pdf.text(eur(line.unit_price), 148, y, { align: "right" });
+    pdf.text(rateLabel(lineVatRate(line, doc.vat_rate)), 166, y, { align: "right" });
     pdf.text(eur(lineTotal(line)), 193, y, { align: "right" });
     y += height;
     pdf.setDrawColor(225).line(15, y - 3.4, 195, y - 3.4);
@@ -105,15 +109,19 @@ export async function createDocument(doc: DocumentData, issuer: CompanyInfo = de
 
   const t = totals(doc.lines, doc.vat_rate);
   const accepted = doc.type === "Devis" && doc.accepted;
-  if (y + 24 + (accepted ? 10 : 0) > BOTTOM) newPage();
+  const vatRows = (t.rates.length ? t.rates : [{ rate: doc.vat_rate, ht: 0, vat: 0 }]).map((r) => [
+    t.rates.length > 1 ? `TVA ${rateLabel(r.rate)} sur ${eur(r.ht)}` : `TVA ${rateLabel(r.rate)}`,
+    eur(r.vat),
+  ]);
+  if (y + 18 + vatRows.length * 6 + (accepted ? 10 : 0) > BOTTOM) newPage();
   y += 4;
   pdf.setDrawColor(0).line(120, y - 5, 195, y - 5);
   [
     ["Total HT", eur(t.ht)],
-    [`TVA ${String(doc.vat_rate).replace(".", ",")} %`, eur(t.vat)],
+    ...vatRows,
     ["Total TTC", eur(t.ttc)],
-  ].forEach(([a, b], i) => {
-    pdf.setFont("helvetica", i === 2 ? "bold" : "normal");
+  ].forEach(([a, b], i, all) => {
+    pdf.setFont("helvetica", i === all.length - 1 ? "bold" : "normal");
     pdf.text(a!, 125, y);
     pdf.text(b!, 193, y, { align: "right" });
     y += 6;

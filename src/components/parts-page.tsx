@@ -179,7 +179,7 @@ function PrivateFile({ path, label }: { path: string; label: string }) {
   if (w.demo || path.startsWith("Démonstration")) return <span className="table-subtext">{path}</span>;
   const bucket = path.startsWith("receptions/") ? "achats" : "dossiers";
   return <button type="button" className="text-button" onClick={async () => {
-    const r = await supabase.storage.from(bucket).createSignedUrl(path, 300);
+    const r = await supabase.storage.from(bucket).createSignedUrl(path, 60);
     if (r.error || !r.data?.signedUrl) toast.error("Le document privé est inaccessible");
     else window.open(r.data.signedUrl, "_blank", "noopener,noreferrer");
   }}><FileClock size={13} /> {label}</button>;

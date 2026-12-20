@@ -171,6 +171,7 @@ export function PartsProvider({ children }: { children: ReactNode }) {
         qc.invalidateQueries({ queryKey: ["parts"] }),
         qc.invalidateQueries({ queryKey: ["atelier"] }),
         qc.invalidateQueries({ queryKey: ["case-search"] }),
+        qc.invalidateQueries({ queryKey: ["profit"] }),
       ]);
       const labels: Record<string, string> = {
         supplier_save: "Fournisseur enregistré", part_save: "Pièce enregistrée",

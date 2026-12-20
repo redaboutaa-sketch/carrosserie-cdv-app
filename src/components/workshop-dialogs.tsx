@@ -579,15 +579,24 @@ export function VehicleDetail({ id }: { id: string }) {
             {!w.demo && office && ts.length > 0 && (status === "Prêt à restituer" || status === "Restitué") && (
               <ReadyEmailControl caseId={id} returned={status === "Restitué"} />
             )}
+            {(status === "Prêt à restituer" || status === "Restitué") && (
+              <QualityControl caseId={id} />
+            )}
             {status === "Prêt à restituer" && office && (
               <div className="ready-box">
                 <Check size={20} />
                 <div>
                   <b>Le véhicule est prêt à être récupéré</b>
-                  <p>Toutes les interventions sont terminées. La relance de l’e-mail ne modifie aucun statut.</p>
+                  <p>
+                    {c.quality_checked_at
+                      ? "Toutes les interventions sont terminées et le contrôle qualité est validé."
+                      : "Toutes les interventions sont terminées. La restitution sera possible après le contrôle qualité du responsable."}
+                  </p>
                 </div>
                 <button
                   className="button primary small"
+                  disabled={!c.quality_checked_at || w.busy}
+                  title={c.quality_checked_at ? undefined : "Le contrôle qualité doit d’abord être validé par le responsable"}
                   onClick={() => {
                     if (window.confirm("Confirmer la restitution du véhicule au client ?"))
                       w.action("return", id, {}).catch(() => {});
@@ -762,7 +771,7 @@ function Documents({
             .map(async (f) => {
               const { data } = await supabase.storage
                 .from("dossiers")
-                .createSignedUrl(`${caseId}/${f.name}`, 300);
+                .createSignedUrl(`${caseId}/${f.name}`, 60);
               return { name: f.name, url: data?.signedUrl ?? "" };
             }),
         );
@@ -795,7 +804,7 @@ function Documents({
         if (error) throw error;
         const { data } = await supabase.storage
           .from("dossiers")
-          .createSignedUrl(`${caseId}/${name}`, 300);
+          .createSignedUrl(`${caseId}/${name}`, 60);
         setFiles((f) => [...f, { name, url: data?.signedUrl ?? "" }]);
         toast.success("Document ajouté au dossier");
       }
@@ -994,5 +1003,60 @@ export function LoginModal() {
         autorisation.
       </p>
     </Modal>
+  );
+}
+
+/** Contrôle qualité : validé par le responsable uniquement, obligatoire avant la restitution. */
+function QualityControl({ caseId }: { caseId: string }) {
+  const w = useWorkshop();
+  const [notes, setNotes] = useState("");
+  const c = w.data.cases.find((x) => x.id === caseId);
+  if (!c) return null;
+  const canValidate = w.demo || w.role === "responsable";
+  if (c.quality_checked_at)
+    return (
+      <div className="ready-box quality-box">
+        <ShieldCheck size={20} />
+        <div>
+          <b>Contrôle qualité validé</b>
+          <p>
+            {new Date(c.quality_checked_at).toLocaleString("fr-FR")} ·{" "}
+            {w.data.people.find((p) => p.id === c.quality_checked_by)?.display_name ?? "Responsable"}
+            {c.quality_notes ? ` · ${c.quality_notes}` : ""}
+          </p>
+        </div>
+      </div>
+    );
+  if (c.returned_at) return null;
+  return (
+    <div className="ready-box quality-box pending">
+      <ShieldCheck size={20} />
+      <div>
+        <b>Contrôle qualité à valider</b>
+        <p>
+          {canValidate
+            ? "Vérifiez le véhicule avant sa remise au client. La restitution reste bloquée jusqu’à votre validation."
+            : "La restitution reste bloquée tant que le responsable n’a pas validé le contrôle qualité."}
+        </p>
+        {canValidate && (
+          <textarea
+            aria-label="Remarques du contrôle qualité"
+            placeholder="Remarques (facultatif)"
+            maxLength={2000}
+            value={notes}
+            onChange={(e) => setNotes(e.target.value)}
+          />
+        )}
+      </div>
+      {canValidate && (
+        <button
+          className="button primary small"
+          disabled={w.busy}
+          onClick={() => w.action("quality", caseId, { notes }).catch(() => {})}
+        >
+          Valider le contrôle qualité
+        </button>
+      )}
+    </div>
   );
 }

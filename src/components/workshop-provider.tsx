@@ -248,6 +248,7 @@ export function WorkshopProvider({ children }: { children: ReactNode }) {
           });
           await qc.invalidateQueries({ queryKey: ["atelier"] });
           await qc.invalidateQueries({ queryKey: ["case-search"] });
+          void qc.invalidateQueries({ queryKey: ["profit"] });
           if (result.emailStatus === "not_ready" || result.emailStatus === "ignored")
             toast.success("Intervention enregistrée");
           else if (result.emailStatus === "sent") toast.success(`Intervention enregistrée. ${result.message}`);
@@ -278,6 +279,7 @@ export function WorkshopProvider({ children }: { children: ReactNode }) {
         if (error) throw Error(error.message);
         await qc.invalidateQueries({ queryKey: ["atelier"] });
         await qc.invalidateQueries({ queryKey: ["case-search"] });
+        void qc.invalidateQueries({ queryKey: ["profit"] });
       }
       toast.success(
         a === "create"
@@ -286,6 +288,8 @@ export function WorkshopProvider({ children }: { children: ReactNode }) {
             ? "Devis externe enregistré"
             : a === "return"
               ? "Restitution enregistrée"
+              : a === "quality"
+                ? "Contrôle qualité validé · restitution possible"
               : a === "sms_retry"
                 ? "SMS simulé enregistré"
                 : a === "task_plan"

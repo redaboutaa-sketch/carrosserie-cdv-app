@@ -96,6 +96,8 @@ export function QuotesProvider({ children }: { children: ReactNode }) {
       await qc.invalidateQueries({ queryKey: ["quotes"] });
       if (a !== "save") await qc.invalidateQueries({ queryKey: ["atelier"] });
       await qc.invalidateQueries({ queryKey: ["case-search"] });
+      // Une facture ou un accord change immédiatement le facturé et le prévisionnel de la rentabilité.
+      if (a !== "save") await qc.invalidateQueries({ queryKey: ["profit"] });
       return {};
     },
     onSuccess: (result, { a }) => {
