@@ -1,6 +1,7 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { z } from "zod";
 import type { Database } from "@/integrations/supabase/types";
+import { brevoConfig, brevoHeaders, brevoRecipients, brevoSender, brevoUrl, type BrevoConfig } from "@/lib/brevo.server";
 import { readyEmailSubject, readyEmailText } from "@/lib/workshop";
 
 const vehicleSchema = z.object({
@@ -39,18 +40,12 @@ function escapeHtml(value: string) {
   );
 }
 
-function credentials() {
-  const lovableKey = process.env["LOVABLE_API_KEY"];
-  const brevoKey = process.env["BREVO_API_KEY"];
-  return lovableKey && brevoKey ? { lovableKey, brevoKey } : null;
+function credentials(): BrevoConfig | null {
+  return brevoConfig();
 }
 
-function headers(key: { lovableKey: string; brevoKey: string }, json = false) {
-  return {
-    ...(json ? { "Content-Type": "application/json" } : {}),
-    Authorization: `Bearer ${key.lovableKey}`,
-    "X-Connection-Api-Key": key.brevoKey,
-  };
+function headers(key: BrevoConfig, json = false) {
+  return brevoHeaders(key, json);
 }
 
 export async function sendReadyEmailForCase(
@@ -103,13 +98,13 @@ export async function sendReadyEmailForCase(
       let foundId = "";
       if (claim.provider_id) {
         const response = await fetch(
-          `https://connector-gateway.lovable.dev/brevo/smtp/emails/${encodeURIComponent(claim.provider_id)}`,
+          brevoUrl(key, `smtp/emails/${encodeURIComponent(claim.provider_id)}`),
           { headers: headers(key), redirect: "manual" },
         );
         if (response.ok) foundId = claim.provider_id;
       } else if (claim.recipient) {
         const response = await fetch(
-          `https://connector-gateway.lovable.dev/brevo/smtp/emails?email=${encodeURIComponent(claim.recipient)}&limit=10&sort=desc`,
+          brevoUrl(key, `smtp/emails?email=${encodeURIComponent(claim.recipient)}&limit=10&sort=desc`),
           { headers: headers(key), redirect: "manual" },
         );
         if (response.ok) {
@@ -142,14 +137,14 @@ export async function sendReadyEmailForCase(
   }
   const attemptId = claim.attempt_id!;
   try {
-    const response = await fetch("https://connector-gateway.lovable.dev/brevo/smtp/email", {
+    const response = await fetch(brevoUrl(key, "smtp/email"), {
       method: "POST",
       redirect: "manual",
       headers: headers(key, true),
       body: JSON.stringify({
-        sender: { name: "Carrosserie de Vendeville", email: "contact@carrosserie-cdv.fr" },
-        replyTo: { email: "contact@carrosserie-cdv.fr", name: "Carrosserie de Vendeville" },
-        to: [{ email: claim.recipient!, name: claim.client_name! }],
+        sender: brevoSender(key, "Carrosserie de Vendeville"),
+        replyTo: { email: key.senderEmail, name: "Carrosserie de Vendeville" },
+        to: brevoRecipients(key, [{ email: claim.recipient!, name: claim.client_name! }]),
         subject: readyEmailSubject(vehicle, returned),
         textContent: readyEmailText(vehicle, returned),
         htmlContent: `<div style="font-family:Arial,sans-serif;max-width:600px;margin:auto;padding:28px;color:#17202a"><h1 style="font-size:22px;color:#1264a3">${returned ? "Véhicule restitué" : "Votre véhicule est prêt"}</h1><p>Bonjour ${escapeHtml(claim.client_name!)},</p><p>Votre <strong>${escapeHtml(claim.brand!)} ${escapeHtml(claim.model!)}</strong> (${escapeHtml(claim.plate!)}) ${returned ? "vous a bien été restitué" : "est prêt à être récupéré"}.</p><p>Carrosserie de Vendeville,<br>21 rue de Faches, 59175 Vendeville.</p><p>À bientôt !</p></div>`,

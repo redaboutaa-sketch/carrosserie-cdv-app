@@ -2,6 +2,7 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import { z } from "zod";
 import type { Database } from "@/integrations/supabase/types";
 import { createDocument } from "@/lib/quote-pdf";
+import { brevoConfig, brevoHeaders, brevoRecipients, brevoSender, brevoUrl } from "@/lib/brevo.server";
 import { companySchema, quoteArchiveFolder, type CompanyInfo, type Quote } from "@/lib/quotes";
 
 const claimSchema = z.object({
@@ -30,9 +31,8 @@ export async function sendQuoteEmailForId(
   supabase: SupabaseClient<Database>,
   quoteId: string,
 ): Promise<QuoteEmailResult> {
-  const lovableKey = process.env["LOVABLE_API_KEY"];
-  const brevoKey = process.env["BREVO_API_KEY"];
-  if (!lovableKey || !brevoKey) {
+  const brevo = brevoConfig();
+  if (!brevo) {
     return { status: "unavailable", message: "Envoi indisponible : la connexion Brevo est incomplète. Le PDF reste téléchargeable." };
   }
 
@@ -89,18 +89,14 @@ export async function sendQuoteEmailForId(
     );
     const attachment = pdf.output("datauristring").split(",")[1];
     if (!attachment) throw new Error("Le PDF n’a pas pu être préparé");
-    const response = await fetch("https://connector-gateway.lovable.dev/brevo/smtp/email", {
+    const response = await fetch(brevoUrl(brevo, "smtp/email"), {
       method: "POST",
       redirect: "manual",
-      headers: {
-        "Content-Type": "application/json",
-        Authorization: `Bearer ${lovableKey}`,
-        "X-Connection-Api-Key": brevoKey,
-      },
+      headers: brevoHeaders(brevo, true),
       body: JSON.stringify({
-        sender: { name: issuer.company_name, email: "contact@carrosserie-cdv.fr" },
-        replyTo: { email: "contact@carrosserie-cdv.fr", name: issuer.company_name },
-        to: [{ email: quote.customer_email, name: quote.customer_name }],
+        sender: brevoSender(brevo, issuer.company_name),
+        replyTo: { email: brevo.senderEmail, name: issuer.company_name },
+        to: brevoRecipients(brevo, [{ email: quote.customer_email, name: quote.customer_name }]),
         subject: `Devis ${quote.number} · ${issuer.company_name}`,
         textContent: `Bonjour ${quote.customer_name},\n\nVous trouverez votre devis ${quote.number} en pièce jointe pour votre véhicule ${quote.vehicle}.\n\nVotre accord peut être signé ou transmis par écrit. À bientôt !`,
         htmlContent: `<div style="font-family:Arial,sans-serif;max-width:600px;margin:auto;padding:28px;color:#17202a"><h1 style="font-size:22px;color:#1264a3">Votre devis ${escapeHtml(quote.number)}</h1><p>Bonjour ${escapeHtml(quote.customer_name)},</p><p>Vous trouverez votre devis en pièce jointe pour <strong>${escapeHtml(quote.vehicle)}</strong>.</p><p>Votre accord peut être signé ou transmis par écrit.</p><p>À bientôt !</p></div>`,

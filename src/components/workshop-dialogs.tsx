@@ -23,7 +23,7 @@ import { toast } from "sonner";
 import { useServerFn } from "@tanstack/react-start";
 import { previewReadyEmail, sendReadyEmail } from "@/lib/ready-email.functions";
 import { supabase } from "@/integrations/supabase/client";
-import { lovable } from "@/integrations/lovable";
+import { availableSocialProviders, signInWithSocial } from "@/lib/auth-providers";
 import { LovableMark } from "@lovable.dev/cloud-auth-js/react";
 import { useWorkshop } from "./workshop-provider";
 import { Plate, StatusBadge, Category, Progress, dateLabel } from "./workshop-shared";
@@ -860,9 +860,7 @@ export function LoginModal() {
     [forgot, setForgot] = useState(false);
   async function social(provider: "google" | "lovable") {
     setError("");
-    const r = await lovable.auth.signInWithOAuth(provider, {
-      redirect_uri: window.location.origin,
-    });
+    const r = await signInWithSocial(provider, window.location.origin);
     if (r.error) setError("La connexion a échoué. Réessayez.");
     else if (!r.redirected) {
       w.setLoginOpen(false);
@@ -953,9 +951,10 @@ export function LoginModal() {
                 : "Se connecter"}
         </button>
       </form>
-      {!forgot && (
+      {!forgot && availableSocialProviders().length > 0 && (
         <>
           <div className="login-divider">ou continuer avec</div>
+          {availableSocialProviders().includes("google") && (
           <button className="button google-button full" onClick={() => social("google")}>
             <svg width="18" height="18" aria-hidden="true" viewBox="0 0 24 24">
               <path
@@ -977,9 +976,12 @@ export function LoginModal() {
             </svg>
             Continuer avec Google
           </button>
+          )}
+          {availableSocialProviders().includes("lovable") && (
           <button className="button secondary full" onClick={() => social("lovable")}>
             <LovableMark className="size-4" /> Continuer avec Lovable
           </button>
+          )}
         </>
       )}
       <div className="login-links">
