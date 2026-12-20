@@ -28,6 +28,22 @@ services:
       GOTRUE_EXTERNAL_GOOGLE_REDIRECT_URI: ${API_EXTERNAL_URL}/callback
       GOTRUE_SECURITY_REFRESH_TOKEN_ROTATION_ENABLED: "true"
       GOTRUE_RATE_LIMIT_EMAIL_SENT: "30"
+      # E-mails d'authentification en français (modèles servis par mail-templates, réseau interne uniquement)
+      GOTRUE_MAILER_SUBJECTS_CONFIRMATION: "Confirmez votre adresse e-mail – Carrosserie de Vendeville"
+      GOTRUE_MAILER_SUBJECTS_MAGIC_LINK: "Votre lien de connexion – Carrosserie de Vendeville"
+      GOTRUE_MAILER_SUBJECTS_RECOVERY: "Réinitialisation de votre mot de passe – Carrosserie de Vendeville"
+      GOTRUE_MAILER_SUBJECTS_INVITE: "Invitation – Carrosserie de Vendeville"
+      GOTRUE_MAILER_SUBJECTS_EMAIL_CHANGE: "Confirmez votre nouvelle adresse e-mail – Carrosserie de Vendeville"
+      GOTRUE_MAILER_SUBJECTS_REAUTHENTICATION: "Votre code de vérification – Carrosserie de Vendeville"
+      GOTRUE_MAILER_TEMPLATES_CONFIRMATION: http://mail-templates:8080/confirmation.html
+      GOTRUE_MAILER_TEMPLATES_MAGIC_LINK: http://mail-templates:8080/magic_link.html
+      GOTRUE_MAILER_TEMPLATES_RECOVERY: http://mail-templates:8080/recovery.html
+      GOTRUE_MAILER_TEMPLATES_INVITE: http://mail-templates:8080/invite.html
+      GOTRUE_MAILER_TEMPLATES_EMAIL_CHANGE: http://mail-templates:8080/email_change.html
+      GOTRUE_MAILER_TEMPLATES_REAUTHENTICATION: http://mail-templates:8080/reauthentication.html
+    depends_on:
+      mail-templates:
+        condition: service_healthy
 
   rest:
     container_name: cdvapp-sb-rest
@@ -92,6 +108,23 @@ services:
       traefik.http.middlewares.cdvapp-supabase-headers.headers.accessControlMaxAge: "3600"
       traefik.http.middlewares.cdvapp-supabase-headers.headers.addVaryHeader: "true"
       traefik.http.middlewares.cdvapp-supabase-body.buffering.maxRequestBodyBytes: "52428800"
+
+  # Modèles d'e-mails d'authentification (fichiers statiques, aucun port publié)
+  mail-templates:
+    container_name: cdvapp-sb-mail-templates
+    image: busybox:1.37.0
+    restart: unless-stopped
+    mem_limit: 32m
+    read_only: true
+    user: "65534:65534"
+    command: ["httpd", "-f", "-p", "8080", "-h", "/www"]
+    volumes:
+      - ./volumes/mail-templates:/www:ro,z
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:8080/confirmation.html"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
 
   # Non utilisés par l'application (pas de Realtime, pas d'Edge Functions, pas de transformation d'images, pas de pooler)
   realtime:

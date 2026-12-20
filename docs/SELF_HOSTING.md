@@ -109,6 +109,9 @@ Les envois passaient par `connector-gateway.lovable.dev` (clé Lovable + clé Br
 (Envoyé / Échec / Résultat à vérifier, anti-doublon). Recette sans client réel : `BREVO_SANDBOX=true`
 (Brevo valide sans délivrer) et/ou `BREVO_TEST_RECIPIENT`. E-mails d'authentification (GoTrue) : SMTP Brevo
 `smtp-relay.brevo.com:587` à renseigner (`SMTP_*` dans `supabase/.env`). Vérifier SPF/DKIM/DMARC du domaine.
+E-mails d'authentification en français : modèles `deploy/vps/supabase/mail-templates/*.html` (copiés dans
+`supabase/volumes/mail-templates`, servis au seul conteneur auth par `cdvapp-sb-mail-templates`, sans port publié),
+objets dans `docker-compose.cdv.yml` (`GOTRUE_MAILER_SUBJECTS_*`). Après modification : `docker compose up -d auth`.
 
 ## 7. Sauvegardes et restauration
 

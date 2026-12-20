@@ -39,7 +39,7 @@ grep -q 'create_staff_profile' "$OUT/app-ddl.sql" || fail "trigger create_staff_
 tar -C "$STORAGE_VOLUMES" -cf - storage | zstd -q -T2 -o "$OUT/storage-files.tar.zst"
 
 [[ -f $PASSFILE ]] || { install -d -m 700 "$(dirname $PASSFILE)"; openssl rand -base64 48 > $PASSFILE; chmod 600 $PASSFILE; log "Passphrase de chiffrement créée : $PASSFILE (à conserver HORS VPS)"; }
-tar -C / -czf - opt/carrosserie-cdv-app/supabase/.env opt/carrosserie-cdv-app/supabase/docker-compose.cdv.yml opt/carrosserie-cdv-app/supabase/make-kong-cdv.sh opt/carrosserie-cdv-app/supabase/volumes/api/kong.cdv.yml \
+tar -C / -czf - opt/carrosserie-cdv-app/supabase/.env opt/carrosserie-cdv-app/supabase/docker-compose.cdv.yml opt/carrosserie-cdv-app/supabase/make-kong-cdv.sh opt/carrosserie-cdv-app/supabase/volumes/api/kong.cdv.yml opt/carrosserie-cdv-app/supabase/volumes/mail-templates \
   opt/carrosserie-cdv-app/supabase/UPSTREAM_COMMIT opt/carrosserie-cdv-app/shared opt/carrosserie-cdv-app/db \
   opt/carrosserie-cdv-app/proxy etc/systemd/system/carrosserie-cdv-app.service 2>/dev/null \
   | gpg --batch --yes --quiet --symmetric --cipher-algo AES256 --passphrase-file $PASSFILE -o "$OUT/config.tar.gz.gpg"
