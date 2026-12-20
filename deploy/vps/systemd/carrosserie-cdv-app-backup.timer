@@ -1,0 +1,8 @@
+[Unit]
+Description=Carrosserie CDV App - sauvegarde Supabase self-hosted (planification)
+[Timer]
+OnCalendar=*-*-* 03:55:00
+Persistent=true
+RandomizedDelaySec=300
+[Install]
+WantedBy=timers.target

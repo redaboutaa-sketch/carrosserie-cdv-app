@@ -1,0 +1,137 @@
+# Carrosserie CDV App — hébergement autonome (Supabase self-hosted, DeepSeek, Brevo)
+
+Objectif : faire fonctionner `https://app.carrosserie-cdv.fr` sans dépendance d'exécution à Lovable Cloud
+ni à Lovable AI Gateway. Les fichiers d'exploitation sont versionnés dans `deploy/vps/` et installés sur le VPS
+sous `/opt/carrosserie-cdv-app/{db,scripts,supabase,proxy}` et `/etc/systemd/system/`.
+
+## 1. Architecture cible
+
+```
+Navigateur ─► Traefik (partagé, 80/443) ─┬─► app.carrosserie-cdv.fr ─► 172.23.0.1:3101  carrosserie-cdv-app.service (Node, SSR)
+                                          └─► supabase.carrosserie-cdv.fr (uniquement /auth/v1, /rest/v1, /storage/v1)
+                                                 └─► Kong (cdvapp-sb-gateway, 127.0.0.1:3110 pour l'admin)
+                                                       ├─ GoTrue (auth) ─┐
+                                                       ├─ PostgREST ─────┼─► PostgreSQL 17 (cdvapp-sb-db, jamais exposé)
+                                                       ├─ Storage (fichiers locaux) ┘
+                                                       └─ Studio (basic auth, accès par tunnel SSH uniquement)
+Serveur Node ─► api.brevo.com (e-mails)   ─► api.deepseek.com (revue IA, désactivée par défaut)
+```
+
+- Projet Compose `cdv-app-supabase`, conteneurs `cdvapp-sb-*`, réseau privé `10.248.141.0/27`, volumes dans
+  `/opt/carrosserie-cdv-app/supabase/volumes` (aucun partage avec d'autres applications).
+- Distribution **officielle** Supabase (`supabase/supabase@0ceff90`, `docker/`) non modifiée + surcharge
+  `docker-compose.cdv.yml`. Passerelle **Kong** (override officiel) : Envoy exige des instances inotify, épuisées sur ce VPS.
+- Non installés car inutilisés par l'application : Realtime, Edge Functions, imgproxy, Supavisor, Logflare.
+- Images épinglées : postgres 17.6.1.136, gotrue v2.199.0, postgrest v14.18, storage-api v1.98.7,
+  postgres-meta v0.100.1, studio 2026.11.30-sha-2135b29, kong 3.9.5.
+
+Studio : `ssh -L 3110:127.0.0.1:3110 root@76.13.44.177` puis http://localhost:3110 (identifiants `DASHBOARD_*`
+dans `/opt/carrosserie-cdv-app/supabase/.env`).
+
+## 2. Installation (déjà faite le 2026-12-20)
+
+```bash
+cd /opt/carrosserie-cdv-app/supabase        # copie de supabase/docker + docker-compose.cdv.yml
+docker compose up -d                        # COMPOSE_FILE=docker-compose.yml:docker-compose.kong.yml:docker-compose.cdv.yml
+/opt/carrosserie-cdv-app/db/migrate.sh      # migrations Drizzle 0000→0018, une seule fois chacune (cdv_ops.applied_migrations)
+docker exec -i cdvapp-sb-db psql -U postgres -h localhost -d postgres < /opt/carrosserie-cdv-app/db/bootstrap.sql
+/opt/carrosserie-cdv-app/scripts/enable-supabase-proxy.sh   # quand le DNS « supabase » existe
+```
+
+`bootstrap.sql` crée les buckets privés `dossiers`, `achats`, `archives` (créés par Lovable hors migrations) et
+rétablit `SELECT` sur `quotes`/`invoices` pour `authenticated` : la migration 0004 s'appuie sur les privilèges par
+défaut de l'hébergé, que la distribution self-hosted révoque (`volumes/db/privileges.sql`). La RLS reste la règle.
+
+## 3. Migration des données
+
+| Étape | Commande | Effet |
+|---|---|---|
+| Répétition (fictive) | `db/migration-rehearsal.sh` | source simulée → cible jetable, comparaisons |
+| Première migration | `db/dry-run-real-source.sh` | source **réelle** (lecture seule) → instance jetable, rapport `logs/dry-run-*` |
+| Bascule | `scripts/cutover.sh <ref> --confirm BASCULER` | maintenance, sauvegarde, migration finale, variables, déploiement |
+
+`db/migrate-from-source.sh` : refuse une cible non vide ; compare le schéma `public` source/cible (arrêt si écart :
+migration non jouée en production) ; copie `public` (données + séquences), `auth.users`/`auth.identities`
+(UUID et **hashs bcrypt** conservés), paramètres des buckets, puis chaque fichier Storage par l'API (chemins,
+propriétaire, dates et métadonnées conservés, SHA-256 comparés) ; triggers désactivés pendant le chargement (les
+factures ne sont ni réémises ni renumérotées) ; compare enfin les comptages, séquences et numéros de factures.
+
+Accès nécessaires (`/opt/carrosserie-cdv-app/shared/source.env`, chmod 600) : `SOURCE_DB_URL` (lecture `public`,
+`auth`, `storage`), `SOURCE_URL`, `SOURCE_SERVICE_KEY`. Sans accès PostgreSQL, les hashs de mots de passe ne sont
+pas exportables : chaque utilisateur devra alors définir un nouveau mot de passe (« Mot de passe oublié »).
+
+Conséquences : toutes les sessions existantes sont invalidées (nouveau secret JWT) ; les comptes créés via
+« Continuer avec Google/Lovable » n'ont pas de mot de passe et doivent utiliser « Mot de passe oublié » tant que
+Google OAuth n'est pas configuré dans GoTrue (`GOOGLE_ENABLED`, `GOOGLE_CLIENT_ID`, `GOOGLE_SECRET`).
+
+## 4. Variables d'environnement
+
+Bundle client (`shared/build.env`, **public**) : `VITE_SUPABASE_URL`, `VITE_SUPABASE_PUBLISHABLE_KEY` (clé `anon`),
+`VITE_SUPABASE_PROJECT_ID`, `VITE_AUTH_MODE=supabase` (défaut `lovable`), `VITE_AUTH_GOOGLE_ENABLED`.
+Jamais de clé `service_role` dans une variable `VITE_*`.
+
+Serveur (`shared/app.env`, 640 root:cdvapp) : `SUPABASE_URL`, `SUPABASE_PUBLISHABLE_KEY`,
+`BREVO_API_KEY`, `BREVO_SENDER_EMAIL`, `BREVO_SENDER_NAME`, `BREVO_SANDBOX`, `BREVO_TEST_RECIPIENT`,
+`AI_REVIEW_ENABLED`, `AI_PROVIDER`, `DEEPSEEK_API_KEY`, `DEEPSEEK_BASE_URL`, `DEEPSEEK_MODEL`, `AI_TIMEOUT_MS`,
+`AI_MAX_RETRIES`, `AI_MAX_OUTPUT_TOKENS`, `AI_REVIEW_RATE_LIMIT`, `AI_REVIEW_RATE_WINDOW_MS`.
+Jeux prêts pour la bascule et le retour : `shared/cutover/{app,build}.env.{selfhosted,lovable}`.
+
+## 5. Revue IA (DeepSeek)
+
+- `src/lib/ai/provider.server.ts` : interface `AiProvider` + `DeepSeekProvider` (API compatible OpenAI,
+  `POST /chat/completions`, `response_format: json_object`, `thinking: {type: "disabled"}`), timeout, 2 nouvelles
+  tentatives avec backoff sur 429/5xx/réponse vide, erreurs typées (401 clé, 402 solde, 429 limite), plafond de
+  tokens, journal JSON (latence, tokens, sans contenu métier). Changer de modèle : `DEEPSEEK_MODEL`.
+- Modèle par défaut `deepseek-flash` (doc officielle consultée le 2026-12-20 : 0,15–0,30 $/M tokens en entrée,
+  0,60–1,20 $/M en sortie) : une revue ≈ 1–2 k tokens, soit moins de 0,01 € par revue.
+- `src/lib/quote-review.server.ts` : données **minimisées** (ni nom, adresse, e-mail, téléphone, immatriculation,
+  VIN, véhicule, numéro de devis ; libellés expurgés), réponse validée par Zod, limite par utilisateur (10 / 10 min),
+  rôle accueil/responsable vérifié par la base. La sortie reste consultative : aucun appel d'écriture.
+- **Désactivée par défaut** (`AI_REVIEW_ENABLED=false`). Avant activation sur données réelles : la politique de
+  confidentialité DeepSeek (10/02/2026) indique un traitement et un stockage en République populaire de Chine, sans
+  accord de sous-traitance (DPA) ni mécanisme de transfert nommé ; une analyse RGPD (art. 28 et 44 s.) est requise.
+
+## 6. E-mails (Brevo)
+
+Les envois passaient par `connector-gateway.lovable.dev` (clé Lovable + clé Brevo). Ils utilisent désormais
+`https://api.brevo.com/v3` avec l'en-tête `api-key` (`src/lib/brevo.server.ts`), mêmes contenus, mêmes états
+(Envoyé / Échec / Résultat à vérifier, anti-doublon). Recette sans client réel : `BREVO_SANDBOX=true`
+(Brevo valide sans délivrer) et/ou `BREVO_TEST_RECIPIENT`. E-mails d'authentification (GoTrue) : SMTP Brevo
+`smtp-relay.brevo.com:587` à renseigner (`SMTP_*` dans `supabase/.env`). Vérifier SPF/DKIM/DMARC du domaine.
+
+## 7. Sauvegardes et restauration
+
+- `carrosserie-cdv-app-backup.timer` (03:55) → `db/backup.sh` → `backups/supabase/<date>-<daily|weekly|monthly>/` :
+  `public+cdv_ops.dump`, `auth-storage.dump`, `app-ddl.sql` (trigger `auth.users` et politiques `storage.objects`),
+  `storage-files.tar.zst`, `config.tar.gz.gpg` (AES-256), `MANIFEST.txt` (comptages, séquences, SHA-256).
+  Rétention 7/4/3. Copie hors VPS chiffrée si `OFFSITE_CMD` est défini (`shared/backup.env`).
+- `carrosserie-cdv-app-backup-check.timer` (08:00, 20:00) : alerte (journal `err`, e-mail Brevo si `ALERT_EMAIL`)
+  si la dernière sauvegarde a échoué ou a plus de 26 h.
+- `carrosserie-cdv-app-restore-test.timer` (le 2 du mois) → `db/restore-test.sh` : restauration réelle dans une
+  instance jetable et comparaisons (validée le 2026-12-20 : comptages, SHA-256, connexion par mot de passe,
+  numérotation 43→44). Restauration de production : `db/restore.sh <sauvegarde> cdvapp-sb-db <volumes>` (refuse une cible non vide).
+- **RPO 24 h** (sauvegarde quotidienne). **RTO ≈ 30 min** (instance + restauration ≈ 1 min pour le volume actuel,
+  plus vérifications). La passphrase `/root/.config/carrosserie-cdv-app/backup.passphrase` doit être conservée hors VPS.
+
+## 8. Déploiement et retour arrière
+
+- `scripts/deploy.sh <ref>` : `shared/build.env` → `.env.production.local` (prioritaire sur le `.env` versionné),
+  images Lovable (`/__l5e/...`) copiées depuis un cache local avant le build, tests, `tsc`, build `node-server`,
+  release immuable, bascule atomique, healthcheck, retour automatique si KO.
+- `scripts/rollback.sh previous|<release>` : version applicative précédente.
+- `scripts/rollback-cutover.sh --before-reopen` : retour complet à Lovable Cloud (variables + dernière release
+  Lovable). Après réouverture des écritures sur le self-hosted : réconcilier d'abord les données créées.
+- `scripts/maintenance.sh on|off` : page 503 pendant la bascule.
+
+## 9. Ressources VPS (mesurées le 2026-12-20)
+
+RAM ≈ 760 Mio pour la pile Supabase (plafonds : db 2 Gio, studio 768 Mio, kong/storage 512 Mio, autres 256 Mio),
+≈ 40 Mio pour le serveur Node ; CPU négligeable au repos ; images ≈ 5,8 Go ; données < 100 Mo aujourd'hui.
+
+## 10. Dépendances Lovable restantes
+
+- Build : `@lovable.dev/vite-tanstack-config` (outil de build, aucune exécution en production).
+- Code chargé uniquement si `VITE_AUTH_MODE=lovable` : `@lovable.dev/cloud-auth-js` (`src/integrations/lovable`, fichier généré).
+- `@lovable.dev/ai-gateway` : plus appelé ; conservé car `src/generated/ai-gateway/*.d.ts` (généré) l'importe.
+- Images du logo : CDN Lovable contacté uniquement au déploiement si le cache local `shared/assets` est vide.
+- `previewAuthStorage.ts` / `lovable-error-reporting.ts` : inactifs hors domaines Lovable.

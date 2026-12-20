@@ -1,0 +1,31 @@
+# Carrosserie CDV App — https://app.carrosserie-cdv.fr
+# Source: /opt/carrosserie-cdv-app/proxy/carrosserie-cdv-app.yml — installed by /opt/carrosserie-cdv-app/scripts/enable-proxy.sh
+# into /opt/traefik/dynamic/. Backend: systemd unit carrosserie-cdv-app.service on the traefik-public gateway (172.23.0.1:3101).
+# HTTP->HTTPS redirect is global (Traefik entrypoint). Host / X-Forwarded-* headers are set by Traefik; responses are streamed.
+http:
+  routers:
+    carrosserie-cdv-app:
+      rule: Host(`app.carrosserie-cdv.fr`)
+      entryPoints: [websecure]
+      middlewares: [carrosserie-cdv-app-headers]
+      service: carrosserie-cdv-app
+      tls:
+        certResolver: letsencrypt
+  middlewares:
+    carrosserie-cdv-app-headers:
+      headers:
+        stsSeconds: 31536000
+        contentTypeNosniff: true
+        referrerPolicy: strict-origin-when-cross-origin
+        customResponseHeaders:
+          X-Robots-Tag: "noindex, nofollow"
+  services:
+    carrosserie-cdv-app:
+      loadBalancer:
+        passHostHeader: true
+        servers:
+          - url: "http://172.23.0.1:3101"
+        healthCheck:
+          path: /
+          interval: 30s
+          timeout: 5s

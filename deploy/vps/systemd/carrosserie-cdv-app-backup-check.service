@@ -1,0 +1,8 @@
+[Unit]
+Description=Carrosserie CDV App - contrôle de fraîcheur des sauvegardes
+After=docker.service
+[Service]
+Type=oneshot
+ExecStart=/opt/carrosserie-cdv-app/db/backup-check.sh
+Nice=10
+IOSchedulingClass=idle

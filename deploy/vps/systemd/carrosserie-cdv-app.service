@@ -1,0 +1,36 @@
+[Unit]
+Description=Carrosserie CDV App (TanStack Start SSR, Nitro node-server) - app.carrosserie-cdv.fr
+Documentation=file:///opt/carrosserie-cdv-app/RUNBOOK.md
+# Listens on the traefik-public bridge gateway (172.23.0.1), created by Docker
+After=network-online.target docker.service
+Wants=network-online.target
+StartLimitIntervalSec=0
+
+[Service]
+Type=simple
+User=cdvapp
+Group=cdvapp
+WorkingDirectory=/opt/carrosserie-cdv-app/current
+EnvironmentFile=/opt/carrosserie-cdv-app/shared/app.env
+ExecStart=/usr/bin/node /opt/carrosserie-cdv-app/current/.output/server/index.mjs
+Restart=always
+RestartSec=3
+TimeoutStopSec=15
+MemoryMax=1G
+# Hardening
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+ProtectKernelTunables=true
+ProtectKernelModules=true
+ProtectControlGroups=true
+RestrictSUIDSGID=true
+LockPersonality=true
+ReadOnlyPaths=/opt/carrosserie-cdv-app
+StandardOutput=journal
+StandardError=journal
+SyslogIdentifier=carrosserie-cdv-app
+
+[Install]
+WantedBy=multi-user.target
