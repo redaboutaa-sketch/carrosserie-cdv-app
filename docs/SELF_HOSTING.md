@@ -44,6 +44,14 @@ défaut de l'hébergé, que la distribution self-hosted révoque (`volumes/db/pr
 
 ## 3. Migration des données
 
+> **Situation au 2026-12-20 : la base Lovable Cloud ne contient aucune donnée** (confirmé par le propriétaire).
+> Aucune migration de données n'est nécessaire : bascule avec `scripts/cutover.sh <ref> --confirm BASCULER --source-vide`,
+> puis création du premier responsable : `db/grant-role.sh <email> responsable` (mot de passe saisi au clavier).
+> Les responsables attribuent ensuite les rôles depuis l'application ; un nouvel inscrit n'a aucun rôle.
+> L'outillage ci-dessous reste disponible si des données apparaissent côté Lovable avant la bascule
+> (Lovable ne fournit ni chaîne de connexion ni clé `service_role` : passer alors par l'export
+> « Export project data » de Lovable, qui inclut les utilisateurs et leurs hashs, et l'onglet Storage pour les fichiers).
+
 | Étape | Commande | Effet |
 |---|---|---|
 | Répétition (fictive) | `db/migration-rehearsal.sh` | source simulée → cible jetable, comparaisons |
