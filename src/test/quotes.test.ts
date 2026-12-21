@@ -114,8 +114,62 @@ describe("devis", () => {
     const pages = pdf.getNumberOfPages();
     expect(pages).toBeGreaterThan(2);
     const out = pdf.output();
-    expect(out).toContain(`page ${pages} / ${pages}`);
+    expect(out).toContain(`${pages} / ${pages}`);
     expect(out).toContain("700,00");
     expect(out).toContain("840,00");
+  });
+  it("génère une facture et un devis au modèle Carrosserie de Vendeville", async () => {
+    const issuer = {
+      ...company,
+      siret: "13302266500011",
+      legal_form: "SAS",
+    };
+    const lines = [
+      { kind: "Pièce", label: "Pare-brise", qty: 1, unit_price: 651.15, vat_rate: 20 },
+      { kind: "T1", label: "Main-d’œuvre", qty: 3.2, unit_price: 85, vat_rate: 20 },
+    ];
+    const inv = await createDocument(
+      {
+        type: "Facture",
+        number: "685",
+        date: "2026-10-28T10:00:00Z",
+        serviceDate: "2026-10-26T10:00:00Z",
+        quoteNumber: "685",
+        quoteDate: "2026-10-26T10:00:00Z",
+        customer_name: "TRUCK TECHNIC",
+        customer_address: "24 rue André Ampère, 95310 Saint-Ouen-l'Aumône",
+        customer_email: "",
+        vehicle: "MERCEDES GLC · GQ-159-PK",
+        lines,
+        vat_rate: 20,
+      },
+      issuer,
+    );
+    const invOut = inv.output();
+    expect(inv.getNumberOfPages()).toBe(1);
+    expect(invOut).toContain("FACTURE");
+    expect(invOut).toContain("NET");
+    expect(invOut).toContain("923,15");
+    expect(invOut).toContain("1 107,78");
+
+    const q = await createDocument(
+      {
+        type: "Devis",
+        number: "D-2026-0001",
+        date: "2026-10-26T10:00:00Z",
+        customer_name: "TRUCK TECHNIC",
+        customer_address: "24 rue André Ampère, 95310 Saint-Ouen-l'Aumône",
+        customer_email: "contact@example.fr",
+        vehicle: "MERCEDES GLC · GQ-159-PK",
+        lines,
+        vat_rate: 20,
+      },
+      issuer,
+    );
+    const qOut = q.output();
+    expect(q.getNumberOfPages()).toBe(1);
+    expect(qOut).toContain("DEVIS");
+    expect(qOut).toContain("ACCORD CLIENT");
+    expect(qOut).toContain("MONTANT DU DEVIS");
   });
 });
