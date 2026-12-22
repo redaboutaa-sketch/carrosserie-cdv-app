@@ -49,8 +49,8 @@ défaut de l'hébergé, que la distribution self-hosted révoque (`volumes/db/pr
 > **Situation au 2026-12-20 : la base Lovable Cloud ne contient aucune donnée** (confirmé par le propriétaire).
 > API publiée le 2026-12-20 sur https://supabase.carrosserie-cdv.fr (certificat Let's Encrypt, Studio et `/auth/v1/admin` bloqués).
 > Aucune migration de données n'est nécessaire : bascule avec `scripts/cutover.sh <ref> --confirm BASCULER --source-vide`,
-> puis création du premier responsable : `db/grant-role.sh <email> responsable` (mot de passe saisi au clavier).
-> Les responsables attribuent ensuite les rôles depuis l'application ; un nouvel inscrit n'a aucun rôle.
+> puis invitation du premier responsable : `db/invite-user.sh <email> responsable "Nom"` (il choisit son mot de passe).
+> Inscriptions publiques fermées : chaque collaborateur est invité de la même façon ; les responsables ajustent les rôles dans l'application.
 > L'outillage ci-dessous reste disponible si des données apparaissent côté Lovable avant la bascule
 > (Lovable ne fournit ni chaîne de connexion ni clé `service_role` : passer alors par l'export
 > « Export project data » de Lovable, qui inclut les utilisateurs et leurs hashs, et l'onglet Storage pour les fichiers).
@@ -78,7 +78,7 @@ Google OAuth n'est pas configuré dans GoTrue (`GOOGLE_ENABLED`, `GOOGLE_CLIENT_
 ## 4. Variables d'environnement
 
 Bundle client (`shared/build.env`, **public**) : `VITE_SUPABASE_URL`, `VITE_SUPABASE_PUBLISHABLE_KEY` (clé `anon`),
-`VITE_SUPABASE_PROJECT_ID`, `VITE_AUTH_MODE=supabase` (défaut `lovable`), `VITE_AUTH_GOOGLE_ENABLED`.
+`VITE_SUPABASE_PROJECT_ID`, `VITE_AUTH_GOOGLE_ENABLED` (`true` seulement si Google est configuré dans GoTrue).
 Jamais de clé `service_role` dans une variable `VITE_*`.
 
 Serveur (`shared/app.env`, 640 root:cdvapp) : `SUPABASE_URL`, `SUPABASE_PUBLISHABLE_KEY`,
@@ -145,7 +145,32 @@ RAM ≈ 760 Mio pour la pile Supabase (plafonds : db 2 Gio, studio 768 Mio, kong
 ## 10. Dépendances Lovable restantes
 
 - Build : `@lovable.dev/vite-tanstack-config` (outil de build, aucune exécution en production).
-- Code chargé uniquement si `VITE_AUTH_MODE=lovable` : `@lovable.dev/cloud-auth-js` (`src/integrations/lovable`, fichier généré).
+- `src/integrations/lovable` et `@lovable.dev/cloud-auth-js` : fichiers générés, plus importés, absents du build (contrôlé par `smoke-release.sh`).
 - `@lovable.dev/ai-gateway` : plus appelé ; conservé car `src/generated/ai-gateway/*.d.ts` (généré) l'importe.
 - Images du logo : CDN Lovable contacté uniquement au déploiement si le cache local `shared/assets` est vide.
 - `previewAuthStorage.ts` / `lovable-error-reporting.ts` : inactifs hors domaines Lovable.
+
+## 11. Accès privé et authentification
+
+- **Refus par défaut** : `beforeLoad` de `src/routes/__root.tsx` appelle `getAccess` (serveur) avant tout rendu : session
+  vérifiée par GoTrue, puis rôle lu dans `user_roles`. Seules `/connexion`, `/reset-password` et `/auth/callback` sont publiques.
+  Service injoignable, compte sans rôle ou erreur : page de connexion, jamais de contenu métier.
+- **Fonctions serveur** : `requireStaff` (401 sans jeton valide, 403 sans rôle). **Données** : RLS et RPC, inchangées.
+- **Session** : cookies `cdv-auth*` (Secure en HTTPS, SameSite=Lax). Ils ne sont pas HttpOnly : le navigateur appelle
+  directement l'API Supabase avec le jeton de l'utilisateur.
+- **Démonstration** : constante de compilation `DEMO_BUILD` (développement local, `VITE_DEMO_MODE=true`), éliminée du build.
+- `deploy.sh` exécute `smoke-release.sh` avant la bascule : une version qui ouvre une page sans session n'est pas déployée.
+
+### Activer Google
+
+1. Google Cloud Console → *API et services* → *Écran de consentement* : application « Carrosserie de Vendeville », domaine
+   autorisé `carrosserie-cdv.fr`, accueil `https://app.carrosserie-cdv.fr`, portées `email`, `profile`, `openid`.
+   En mode « Test », ajouter chaque collaborateur comme utilisateur de test ; sinon publier l'application.
+2. *Identifiants* → *ID client OAuth* → *Application Web* :
+   - origine JavaScript : `https://app.carrosserie-cdv.fr`
+   - URI de redirection : `https://supabase.carrosserie-cdv.fr/auth/v1/callback`
+3. Dans `/opt/carrosserie-cdv-app/supabase/.env` (600, jamais dans Git) : `GOOGLE_ENABLED=true`, `GOOGLE_CLIENT_ID=…`,
+   `GOOGLE_SECRET=…`, puis `docker compose up -d --no-deps auth`.
+4. `VITE_AUTH_GOOGLE_ENABLED=true` dans `shared/build.env` et `shared/cutover/build.env.selfhosted`, puis `FORCE=1 scripts/deploy.sh <ref>`.
+
+Une adresse Google non invitée est refusée par GoTrue (`GOTRUE_DISABLE_SIGNUP=true`) ; une adresse invitée est rattachée au compte existant.

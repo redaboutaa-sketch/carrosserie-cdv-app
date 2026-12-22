@@ -1,3 +1,4 @@
+import { DEMO_BUILD } from "@/lib/demo";
 import { useState, useEffect, type ReactNode, type FormEvent } from "react";
 import { Link } from "@tanstack/react-router";
 import logo from "@/assets/logo-carrosserie-vendeville.png.asset.json";
@@ -22,9 +23,7 @@ import {
 import { toast } from "sonner";
 import { useServerFn } from "@tanstack/react-start";
 import { previewReadyEmail, sendReadyEmail } from "@/lib/ready-email.functions";
-import { supabase } from "@/integrations/supabase/client";
-import { availableSocialProviders, signInWithSocial } from "@/lib/auth-providers";
-import { LovableMark } from "@lovable.dev/cloud-auth-js/react";
+import { supabase } from "@/lib/supabase";
 import { useWorkshop } from "./workshop-provider";
 import { Plate, StatusBadge, Category, Progress, dateLabel } from "./workshop-shared";
 import { caseStatus, smsStatusLabel, taskCategories, taskStatuses, type Task } from "@/lib/workshop";
@@ -161,7 +160,7 @@ function TaskCard({ task, canEdit }: { task: Task; canEdit: boolean }) {
   const [editing, setEditing] = useState(false);
   const [assigning, setAssigning] = useState(false);
   const [planning, setPlanning] = useState(false);
-  const office = w.demo || w.role === "accueil" || w.role === "responsable";
+  const office = DEMO_BUILD || w.role === "accueil" || w.role === "responsable";
   return (
     <div className="task-card">
       <div className="task-title-row">
@@ -396,7 +395,7 @@ export function VehicleDetail({ id }: { id: string }) {
     );
   const ts = w.data.tasks.filter((t) => t.case_id === id);
   const status = caseStatus(c, w.data.tasks);
-  const office = w.demo || w.role === "accueil" || w.role === "responsable";
+  const office = DEMO_BUILD || w.role === "accueil" || w.role === "responsable";
   const previous = w.data.cases.filter(
     (v) =>
       v.plate.replace(/[^a-z0-9]/gi, "").toLowerCase() ===
@@ -576,7 +575,7 @@ export function VehicleDetail({ id }: { id: string }) {
                 </button>
               </form>
             )}
-            {!w.demo && office && ts.length > 0 && (status === "Prêt à restituer" || status === "Restitué") && (
+            {!DEMO_BUILD && office && ts.length > 0 && (status === "Prêt à restituer" || status === "Restitué") && (
               <ReadyEmailControl caseId={id} returned={status === "Restitué"} />
             )}
             {(status === "Prêt à restituer" || status === "Restitué") && (
@@ -621,7 +620,7 @@ export function VehicleDetail({ id }: { id: string }) {
                   <p>
                     Enregistré par{" "}
                     {w.data.people.find((p) => p.id === c.quote_validated_by)?.display_name ??
-                      (w.demo ? "Camille Durand" : "un collaborateur")}
+                      (DEMO_BUILD ? "Camille Durand" : "un collaborateur")}
                   </p>
                 </div>
               </div>
@@ -755,7 +754,7 @@ function Documents({
   const [files, setFiles] = useState<{ name: string; url: string }[]>([]),
     [loading, setLoading] = useState(false);
   useEffect(() => {
-    if (w.demo) return;
+    if (DEMO_BUILD) return;
     let alive = true;
     supabase.storage
       .from("dossiers")
@@ -780,7 +779,7 @@ function Documents({
     return () => {
       alive = false;
     };
-  }, [caseId, w.demo, pdfOnly]);
+  }, [caseId, DEMO_BUILD, pdfOnly]);
   async function upload(file: File) {
     if (file.size > 10 * 1024 * 1024) {
       toast.error("Le fichier doit faire moins de 10 Mo");
@@ -795,7 +794,7 @@ function Documents({
     }
     setLoading(true);
     try {
-      if (w.demo) {
+      if (DEMO_BUILD) {
         setFiles((f) => [...f, { name: file.name, url: URL.createObjectURL(file) }]);
         toast.success("Document ajouté à la démonstration (non conservé après actualisation)");
       } else {
@@ -828,7 +827,7 @@ function Documents({
                 : "Ajouter des photos ou un document"}
           </b>
           <span>
-            PDF, JPG, PNG, WebP · 10 Mo maximum{w.demo ? " · Démonstration temporaire" : ""}
+            PDF, JPG, PNG, WebP · 10 Mo maximum{DEMO_BUILD ? " · Démonstration temporaire" : ""}
           </span>
           <input
             type="file"
@@ -852,161 +851,6 @@ function Documents({
     </div>
   );
 }
-export function LoginModal() {
-  const w = useWorkshop();
-  const [pending, setPending] = useState(false),
-    [error, setError] = useState(""),
-    [signup, setSignup] = useState(false),
-    [forgot, setForgot] = useState(false);
-  async function social(provider: "google" | "lovable") {
-    setError("");
-    const r = await signInWithSocial(provider, window.location.origin);
-    if (r.error) setError("La connexion a échoué. Réessayez.");
-    else if (!r.redirected) {
-      w.setLoginOpen(false);
-    }
-  }
-  return (
-    <Modal
-      title={
-        forgot
-          ? "Mot de passe oublié"
-          : signup
-            ? "Créer mon compte"
-            : "Bienvenue dans votre atelier"
-      }
-      description="Accès réservé aux collaborateurs autorisés de la Carrosserie de Vendeville."
-      close={() => w.setLoginOpen(false)}
-      header={
-        <div className="login-logo">
-          <img
-            src={logo.url}
-            alt="Carrosserie de Vendeville — carrosserie, peinture, pare-brise"
-            width={801}
-            height={401}
-          />
-        </div>
-      }
-    >
-      <form
-        onSubmit={async (e) => {
-          const p = payload(e);
-          setPending(true);
-          setError("");
-          try {
-            if (forgot) {
-              const { error } = await supabase.auth.resetPasswordForEmail(p["email"] ?? "", {
-                redirectTo: window.location.origin + "/reset-password",
-              });
-              if (error) throw error;
-              toast.success("Si ce compte existe, un lien de réinitialisation lui sera envoyé.");
-              w.setLoginOpen(false);
-            } else if (signup) {
-              const { error } = await supabase.auth.signUp({
-                email: p["email"] ?? "",
-                password: p["password"] ?? "",
-                options: {
-                  emailRedirectTo: window.location.origin,
-                  data: { display_name: p["display_name"] ?? "" },
-                },
-              });
-              if (error) throw error;
-              toast.success(
-                "Consultez votre e-mail pour confirmer votre compte. Le responsable devra ensuite autoriser votre accès.",
-              );
-              setSignup(false);
-            } else {
-              const { error } = await supabase.auth.signInWithPassword({
-                email: p["email"] ?? "",
-                password: p["password"] ?? "",
-              });
-              if (error) throw error;
-              w.setLoginOpen(false);
-            }
-          } catch {
-            setError(
-              "Connexion impossible. Vérifiez vos informations et la confirmation de votre e-mail.",
-            );
-          } finally {
-            setPending(false);
-          }
-        }}
-      >
-        {signup && <Field label="Nom du collaborateur" name="display_name" required />}
-        <Field label="Adresse e-mail" name="email" type="email" required />
-        {!forgot && (
-          <label className="form-field">
-            <span>Mot de passe</span>
-            <input type="password" name="password" required minLength={8} maxLength={128} />
-          </label>
-        )}
-        {error && <p className="warning-text">{error}</p>}
-        <button className="button primary full" disabled={pending}>
-          {pending
-            ? "Veuillez patienter…"
-            : forgot
-              ? "Envoyer le lien"
-              : signup
-                ? "Créer mon compte"
-                : "Se connecter"}
-        </button>
-      </form>
-      {!forgot && availableSocialProviders().length > 0 && (
-        <>
-          <div className="login-divider">ou continuer avec</div>
-          {availableSocialProviders().includes("google") && (
-          <button className="button google-button full" onClick={() => social("google")}>
-            <svg width="18" height="18" aria-hidden="true" viewBox="0 0 24 24">
-              <path
-                fill="#4285F4"
-                d="M23.49 12.27c0-.79-.07-1.54-.19-2.27H12v4.51h6.47c-.29 1.48-1.14 2.73-2.4 3.58v3h3.86c2.26-2.09 3.56-5.17 3.56-8.82z"
-              />
-              <path
-                fill="#34A853"
-                d="M12 24c3.24 0 5.95-1.08 7.93-2.91l-3.86-3c-1.08.72-2.45 1.16-4.07 1.16-3.13 0-5.78-2.11-6.73-4.96H1.29v3.09C3.26 21.3 7.31 24 12 24z"
-              />
-              <path
-                fill="#FBBC05"
-                d="M5.27 14.29c-.25-.72-.38-1.49-.38-2.29s.14-1.57.38-2.29V6.62H1.29C.47 8.24 0 10.06 0 12s.47 3.76 1.29 5.38l3.98-3.09z"
-              />
-              <path
-                fill="#EA4335"
-                d="M12 4.75c1.77 0 3.35.61 4.6 1.8l3.42-3.42C17.95 1.19 15.24 0 12 0 7.31 0 3.26 2.7 1.29 6.62l3.98 3.09c.95-2.85 3.6-4.96 6.73-4.96z"
-              />
-            </svg>
-            Continuer avec Google
-          </button>
-          )}
-          {availableSocialProviders().includes("lovable") && (
-          <button className="button secondary full" onClick={() => social("lovable")}>
-            <LovableMark className="size-4" /> Continuer avec Lovable
-          </button>
-          )}
-        </>
-      )}
-      <div className="login-links">
-        <button
-          className="text-button"
-          onClick={() => {
-            setForgot(!forgot);
-            setSignup(false);
-          }}
-        >
-          {forgot ? "Retour à la connexion" : "Mot de passe oublié ?"}
-        </button>
-        {!forgot && (
-          <button className="text-button" onClick={() => setSignup(!signup)}>
-            {signup ? "J’ai déjà un compte" : "Créer un compte"}
-          </button>
-        )}
-      </div>
-      <p className="form-hint">
-        <ShieldCheck size={15} /> La création d’un compte n’accorde aucun accès aux dossiers sans
-        autorisation.
-      </p>
-    </Modal>
-  );
-}
 
 /** Contrôle qualité : validé par le responsable uniquement, obligatoire avant la restitution. */
 function QualityControl({ caseId }: { caseId: string }) {
@@ -1014,7 +858,7 @@ function QualityControl({ caseId }: { caseId: string }) {
   const [notes, setNotes] = useState("");
   const c = w.data.cases.find((x) => x.id === caseId);
   if (!c) return null;
-  const canValidate = w.demo || w.role === "responsable";
+  const canValidate = DEMO_BUILD || w.role === "responsable";
   if (c.quality_checked_at)
     return (
       <div className="ready-box quality-box">

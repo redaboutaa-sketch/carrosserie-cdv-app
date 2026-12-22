@@ -1,3 +1,4 @@
+import { DEMO_BUILD } from "@/lib/demo";
 import { createFileRoute } from "@tanstack/react-router";
 import { z } from "zod";
 import { useEffect, useState } from "react";
@@ -29,7 +30,7 @@ function CompanySettings() {
   const s = useQuotes();
   const [form, setForm] = useState<CompanyInfo>(s.company);
   useEffect(() => setForm(s.company), [s.company]);
-  const canEdit = !w.demo && w.role === "responsable";
+  const canEdit = !DEMO_BUILD && w.role === "responsable";
   const fields: { key: keyof CompanyInfo; label: string; help?: string }[] = [
     { key: "company_name", label: "Société" },
     { key: "address", label: "Adresse de l’émetteur" },
@@ -148,12 +149,9 @@ function Settings() {
             <div className="settings-row">
               <Database size={22} />
               <div>
-                <b>{w.demo ? "Démonstration temporaire" : "Lovable Cloud"}</b>
-                <p>{w.demo ? "Les véhicules, clients et collaborateurs sont fictifs. Les modifications disparaissent après une actualisation." : "Les dossiers sont conservés avec des accès contrôlés selon les rôles."}</p>
+                <b>{DEMO_BUILD ? "Démonstration temporaire" : "Base de données sécurisée"}</b>
+                <p>{DEMO_BUILD ? "Les véhicules, clients et collaborateurs sont fictifs. Les modifications disparaissent après une actualisation." : "Les dossiers sont conservés avec des accès contrôlés selon les rôles."}</p>
               </div>
-            </div>
-            <div className="settings-actions">
-              {w.demo ? <button className="button primary" onClick={w.enterLive}>Ouvrir mes dossiers réels</button> : <button className="button secondary" onClick={w.enterDemo}>Ouvrir la démonstration</button>}
             </div>
           </section>
         </div>

@@ -1,6 +1,6 @@
 import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
-import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
+import { requireStaff } from "@/lib/auth/require-staff";
 
 const inputSchema = z.object({
   query: z.string().max(200),
@@ -13,7 +13,7 @@ const inputSchema = z.object({
 });
 
 export const searchWorkshopCases = createServerFn({ method: "POST" })
-  .middleware([requireSupabaseAuth])
+  .middleware([requireStaff])
   .inputValidator((input) => inputSchema.parse(input))
   .handler(async ({ data, context }) => {
     const { data: result, error } = await context.supabase.rpc("search_cases", {

@@ -1,8 +1,9 @@
+import { DEMO_BUILD } from "@/lib/demo";
 import { createContext, useContext, useState, type ReactNode } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
 import { toast } from "sonner";
-import { supabase } from "@/integrations/supabase/client";
+import { supabase } from "@/lib/supabase";
 import { sendQuoteEmail } from "@/lib/quote-email.functions";
 import { useWorkshop } from "./workshop-provider";
 import {
@@ -52,12 +53,14 @@ export function QuotesProvider({ children }: { children: ReactNode }) {
   const w = useWorkshop();
   const qc = useQueryClient();
   const runSendQuote = useServerFn(sendQuoteEmail);
-  const [demo, setDemo] = useState<QuoteState>(() => makeQuoteDemo(w.data.cases));
-  const [demoRates, setDemoRates] = useState<ServiceRate[]>(makeRateDemo);
-  const allowed = w.demo || w.role === "accueil" || w.role === "responsable";
+  const [demo, setDemo] = useState<QuoteState>(() =>
+    DEMO_BUILD ? makeQuoteDemo(w.data.cases) : { quotes: [], invoices: [], seq: { quote: 0, invoice: 0 } },
+  );
+  const [demoRates, setDemoRates] = useState<ServiceRate[]>(() => (DEMO_BUILD ? makeRateDemo() : []));
+  const allowed = DEMO_BUILD || w.role === "accueil" || w.role === "responsable";
   const q = useQuery({
     queryKey: ["quotes", "settings", w.user?.id],
-    enabled: !w.demo && !!w.user && allowed,
+    enabled: !DEMO_BUILD && !!w.user && allowed,
     queryFn: async ({ signal }) => {
       const [r, c] = await Promise.all([
         supabase.from("service_rates").select("*").order("created_at", { ascending: false }).limit(1000).abortSignal(signal),
@@ -72,7 +75,7 @@ export function QuotesProvider({ children }: { children: ReactNode }) {
     mutationFn: async ({ a, id, p }: { a: Action; id: string | null; p: QuotePayload }) => {
       if (a === "save") validateQuote(p as QuoteInput);
       const now = new Date().toISOString();
-      if (w.demo) {
+      if (DEMO_BUILD) {
         const next = quoteDemo(demo, a, id, p, now, w.data.cases);
         setDemo(next);
         if (a === "accept") {
@@ -102,7 +105,7 @@ export function QuotesProvider({ children }: { children: ReactNode }) {
     },
     onSuccess: (result, { a }) => {
       if (a === "send") {
-        if (w.demo) {
+        if (DEMO_BUILD) {
           toast.success("Mode test : envoi simulé, aucun e-mail réel envoyé.");
           return;
         }
@@ -127,7 +130,7 @@ export function QuotesProvider({ children }: { children: ReactNode }) {
     mutationFn: async (info: CompanyInfo) => {
       const parsed = companySchema.parse(info);
       if (parsed.siret && !/^\d{14}$/.test(parsed.siret)) throw Error("Le SIRET doit contenir exactement 14 chiffres");
-      if (w.demo) throw Error("Passez aux dossiers réels avec le compte responsable pour modifier ces informations");
+      if (DEMO_BUILD) throw Error("Passez aux dossiers réels avec le compte responsable pour modifier ces informations");
       const { error } = await supabase.rpc("save_company_settings", { p_data: parsed });
       if (error) throw error;
       await qc.invalidateQueries({ queryKey: ["quotes"] });
@@ -138,7 +141,7 @@ export function QuotesProvider({ children }: { children: ReactNode }) {
   const rateMutation = useMutation({
     mutationFn: async (input: RateInput) => {
       const parsed = validateRate(input);
-      if (w.demo) {
+      if (DEMO_BUILD) {
         setDemoRates((rows) => rateDemo(rows, parsed, new Date().toISOString(), "demo"));
         return;
       }
@@ -147,20 +150,20 @@ export function QuotesProvider({ children }: { children: ReactNode }) {
       await qc.invalidateQueries({ queryKey: ["quotes", "settings"] });
     },
     onSuccess: () =>
-      toast.success(w.demo ? "Tarif enregistré dans la démonstration" : "Tarif enregistré · les devis et factures existants restent inchangés"),
+      toast.success(DEMO_BUILD ? "Tarif enregistré dans la démonstration" : "Tarif enregistré · les devis et factures existants restent inchangés"),
     onError: (e) => toast.error(e instanceof Error ? e.message : "L’enregistrement a échoué"),
   });
-  const currentCompany = w.demo ? fictitiousDemoCompany : (q.data?.company ?? demoLegalCompany);
+  const currentCompany = DEMO_BUILD ? fictitiousDemoCompany : (q.data?.company ?? demoLegalCompany);
   return (
     <Ctx.Provider
       value={{
         demoQuotes: demo.quotes,
         demoInvoices: demo.invoices,
-        rates: w.demo ? demoRates : (q.data?.rates ?? []),
+        rates: DEMO_BUILD ? demoRates : (q.data?.rates ?? []),
         saveRate: (input) => rateMutation.mutateAsync(input),
         savingRate: rateMutation.isPending,
-        loading: !w.demo && q.isLoading,
-        error: !w.demo && q.isError,
+        loading: !DEMO_BUILD && q.isLoading,
+        error: !DEMO_BUILD && q.isError,
         allowed,
         busy: m.isPending,
         company: currentCompany,

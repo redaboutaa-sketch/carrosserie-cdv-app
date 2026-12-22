@@ -1,3 +1,4 @@
+import { DEMO_BUILD } from "@/lib/demo";
 import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Link, ClientOnly } from "@tanstack/react-router";
@@ -28,7 +29,7 @@ import {
   type Vehicle,
 } from "@/lib/registry";
 import { caseStatus, type Case, type Task } from "@/lib/workshop";
-import { supabase } from "@/integrations/supabase/client";
+import { supabase } from "@/lib/supabase";
 export type RegistrySearch = {
   q?: string | undefined;
   kind?: string | undefined;
@@ -89,7 +90,7 @@ export function RegistryPage({
     setOwner(ownerId);
     setForm(kind);
   }
-  const allowed = w.demo || w.role === "accueil" || w.role === "responsable";
+  const allowed = DEMO_BUILD || w.role === "accueil" || w.role === "responsable";
   return (
     <WorkshopShell>
       {!allowed ? (
@@ -119,7 +120,7 @@ export function RegistryPage({
               {mode === "clients" ? "Ajouter un client" : "Ajouter un véhicule"}
             </button>
           </div>
-          {w.demo && (
+          {DEMO_BUILD && (
             <p className="registry-demo">
               Démonstration · fiches fictives, modifications temporaires. Aucun message envoyé.
             </p>
@@ -570,7 +571,7 @@ function History({
   const ids = vehicles.map((v) => v.id);
   const q = useQuery({
     queryKey: ["vehicle-history", w.user?.id, ids, page],
-    enabled: !w.demo && !!w.user && ids.length > 0,
+    enabled: !DEMO_BUILD && !!w.user && ids.length > 0,
     queryFn: async ({ signal }) => {
       const { data, error, count } = await supabase
         .from("cases")
@@ -602,8 +603,8 @@ function History({
     },
   });
   const demoCases = w.data.cases.filter((c) => !!c.vehicle_id && ids.includes(c.vehicle_id));
-  const rows = w.demo ? demoCases.slice(page * 20, page * 20 + 20) : (q.data?.cases ?? []),
-    total = w.demo ? demoCases.length : (q.data?.total ?? 0);
+  const rows = DEMO_BUILD ? demoCases.slice(page * 20, page * 20 + 20) : (q.data?.cases ?? []),
+    total = DEMO_BUILD ? demoCases.length : (q.data?.total ?? 0);
   const candidates = selectedVehicle
     ? w.data.cases.filter((c) => !c.vehicle_id && canLinkCase(c, selectedVehicle))
     : [];
@@ -641,14 +642,14 @@ function History({
               </b>
               <span>{c.quote_reference || "Devis non validé"}</span>
             </span>
-            <StatusBadge status={caseStatus(c, w.demo ? w.data.tasks : (q.data?.tasks ?? []))} />
+            <StatusBadge status={caseStatus(c, DEMO_BUILD ? w.data.tasks : (q.data?.tasks ?? []))} />
             <ArrowRight size={15} />
           </button>
         ))
       )}
       {!rows.length && !q.isError && (
         <p className="empty-small">
-          {!w.demo && q.isFetching ? "Chargement…" : "Aucun dossier lié à cette fiche."}
+          {!DEMO_BUILD && q.isFetching ? "Chargement…" : "Aucun dossier lié à cette fiche."}
         </p>
       )}
       {total > 20 && (

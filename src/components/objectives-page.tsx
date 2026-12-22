@@ -1,3 +1,4 @@
+import { DEMO_BUILD } from "@/lib/demo";
 import { useState, type FormEvent } from "react";
 import { getRouteApi } from "@tanstack/react-router";
 import { AlertTriangle, CheckCircle2, Target } from "lucide-react";
@@ -44,7 +45,7 @@ export function ObjectivesPage() {
         </div>
         <label className="form-field objective-month"><span>Mois suivi</span><input type="month" value={month} onChange={(e) => e.target.value && void navigate({ to: ".", search: { month: e.target.value } })} /></label>
       </div>
-      {w.demo && <div className="demo-notice"><Target size={16} /><span>Objectifs et résultats entièrement fictifs. Connectez-vous avec le compte responsable pour fixer vos objectifs réels.</span></div>}
+      {DEMO_BUILD && <div className="demo-notice"><Target size={16} /><span>Objectifs et résultats entièrement fictifs. Connectez-vous avec le compte responsable pour fixer vos objectifs réels.</span></div>}
       {error || p.error ? (
         <div className="alert-box"><AlertTriangle size={20} /><div><b>La progression n’a pas pu être calculée</b><p>Aucun chiffre n’est affiché plutôt qu’un chiffre incertain.</p></div><button className="text-button" onClick={() => { retry(); p.retry(); }}>Réessayer</button></div>
       ) : loading || p.loading ? (

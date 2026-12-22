@@ -3,7 +3,7 @@
 #   scripts/cutover.sh <ref-git-validée> --confirm BASCULER [--source-vide]
 # --source-vide : la base Lovable Cloud ne contient aucune donnée (confirmé par le propriétaire le 2026-12-20) :
 #   pas d'accès source ni de migration de données ; démarrage sur la base self-hosted neuve
-#   (premier responsable : db/grant-role.sh <email> responsable).
+#   (premier responsable : db/invite-user.sh <email> responsable).
 # Pré-requis vérifiés : API publiée (HTTPS), source.env présent, dernière répétition (dry-run) validée.
 # Étapes : maintenance ON -> sauvegarde -> migration finale -> bascule des variables -> déploiement -> smoke test.
 # La maintenance reste ACTIVE : l'humain vérifie (connexion, devis, documents) puis lance scripts/maintenance.sh off.
@@ -34,5 +34,5 @@ FORCE=1 $APP/scripts/deploy.sh "$REF" || fail "déploiement"
 $APP/scripts/maintenance.sh on >/dev/null   # deploy.sh a redémarré le service : on garde la maintenance jusqu'à validation
 say "migration et déploiement OK. Vérifier (connexion, devis, documents) puis : scripts/maintenance.sh off"
 [[ $EMPTY == 1 ]] && [[ $(docker exec cdvapp-sb-db psql -U postgres -h localhost -d postgres -X -tA -c "select count(*) from public.user_roles where role='responsable'") == 0 ]] \
-  && say "AUCUN responsable : créer le premier compte avec db/grant-role.sh <email> responsable"
+  && say "AUCUN responsable : inviter le premier avec db/invite-user.sh <email> responsable"
 say "Après réouverture, un retour à Lovable Cloud impose de réconcilier les données créées entre-temps."

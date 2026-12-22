@@ -1,3 +1,4 @@
+import { DEMO_BUILD } from "@/lib/demo";
 import { useEffect, useRef, useState, type DragEvent } from "react";
 import { getRouteApi } from "@tanstack/react-router";
 import { AlertTriangle, CalendarDays, ChevronLeft, ChevronRight, Package, Plus, Trash2, Zap } from "lucide-react";
@@ -40,7 +41,7 @@ const dayLabel = (key: string, long = false) =>
 
 export function PlanningPage() {
   const w = useWorkshop();
-  if (!w.demo && w.role === "technicien") return <TechnicianWorkspace />;
+  if (!DEMO_BUILD && w.role === "technicien") return <TechnicianWorkspace />;
   return (
     <WorkshopShell>
       <Planning />
@@ -69,7 +70,7 @@ function Planning() {
   const open = minutesOf(settings.opening_start);
   const close = minutesOf(settings.opening_end);
   const scale = view === "jour" ? 1.6 : 1.1;
-  const canAbsence = w.demo || w.role === "responsable";
+  const canAbsence = DEMO_BUILD || w.role === "responsable";
   const go = (next: { view?: string; date?: string; group?: string; person?: string }) =>
     void navigate({ to: ".", search: (prev) => ({ ...prev, ...next }) });
 

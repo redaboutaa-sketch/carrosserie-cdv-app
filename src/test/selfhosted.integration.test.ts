@@ -106,6 +106,33 @@ describe.skipIf(!enabled)("Supabase self-hosted : sécurité et règles métier"
     expect((await anon.rpc("is_office")).error).not.toBeNull();
   });
 
+  it("les inscriptions publiques et anonymes sont fermées, même par appel direct de l’API", async () => {
+    const signup = await anon.auth.signUp({ email: `intrus-${run}@example.test`, password: PASSWORD });
+    expect(signup.error?.code).toBe("signup_disabled");
+    expect((await anon.auth.signInAnonymously()).error).not.toBeNull();
+    // Un lien magique ne crée pas non plus de compte.
+    expect((await anon.auth.signInWithOtp({ email: `intrus2-${run}@example.test` })).error).not.toBeNull();
+  });
+
+  it("l’anonyme ne peut ni écrire ni déposer de fichier", async () => {
+    expect((await anon.from("customers").insert({ name: "Intrus" } as never)).error).not.toBeNull();
+    expect((await anon.from("cases").delete().eq("id", caseId)).error).not.toBeNull();
+    expect((await anon.rpc("case_action", { p_action: "create", p_data: {} })).error).not.toBeNull();
+    const file = new TextEncoder().encode("%PDF-1.4 fictif");
+    for (const bucket of ["dossiers", "archives", "achats"]) {
+      expect((await anon.storage.from(bucket).upload(`${caseId}/intrus.pdf`, file)).error, bucket).not.toBeNull();
+      expect((await anon.storage.from(bucket).list()).data ?? [], bucket).toEqual([]);
+    }
+  });
+
+  it("retirer un rôle coupe l’accès aux données immédiatement, sans attendre l’expiration du jeton", async () => {
+    const parti = await user(admin, "parti", "accueil");
+    expect((await parti.client.from("cases").select("id")).data?.length).toBeGreaterThan(0);
+    await admin.from("user_roles").delete().eq("user_id", parti.id);
+    expect((await parti.client.from("cases").select("id")).data).toEqual([]);
+    expect((await parti.client.rpc("search_cases", { p_query: "" } as never)).error).not.toBeNull();
+  });
+
   it("le technicien ne voit que les dossiers où une tâche lui est assignée", async () => {
     const own = await technicien.client.from("cases").select("id");
     expect(own.data?.map((c) => c.id)).toEqual([caseId]);

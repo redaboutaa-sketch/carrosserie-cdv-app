@@ -1,7 +1,8 @@
+import { DEMO_BUILD } from "@/lib/demo";
 import { createContext, useContext, useState, type ReactNode } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
-import { supabase } from "@/integrations/supabase/client";
+import { supabase } from "@/lib/supabase";
 import { useWorkshop } from "./workshop-provider";
 import {
   makePartsDemo,
@@ -34,13 +35,13 @@ const emptyData: PartsData = { suppliers: [], parts: [], rules: [], requests: []
 export function PartsProvider({ children }: { children: ReactNode }) {
   const w = useWorkshop();
   const qc = useQueryClient();
-  const [demoData, setDemoData] = useState<PartsData>(() => makePartsDemo());
-  const office = w.demo || w.role === "accueil" || w.role === "responsable";
-  const allowed = w.demo || !!w.role;
+  const [demoData, setDemoData] = useState<PartsData>(() => (DEMO_BUILD ? makePartsDemo() : emptyData));
+  const office = DEMO_BUILD || w.role === "accueil" || w.role === "responsable";
+  const allowed = DEMO_BUILD || !!w.role;
 
   const q = useQuery({
     queryKey: ["parts", "lookups", w.user?.id, w.role],
-    enabled: !w.demo && !!w.user && allowed,
+    enabled: !DEMO_BUILD && !!w.user && allowed,
     retry: 1,
     queryFn: async ({ signal }) => {
       if (!office) {
@@ -97,7 +98,7 @@ export function PartsProvider({ children }: { children: ReactNode }) {
   const mutation = useMutation({
     mutationFn: async ({ action, id, p }: { action: string; id: string | null; p: PartPayload }) => {
       const now = new Date().toISOString();
-      if (w.demo) {
+      if (DEMO_BUILD) {
         const next = partsDemoAction(demoData, action, id, p, now, w.data.tasks);
         setDemoData(next);
         if (action === "request_save") {
@@ -195,12 +196,12 @@ export function PartsProvider({ children }: { children: ReactNode }) {
   return (
     <Ctx.Provider value={{
       demoData,
-      suppliers: w.demo ? demoData.suppliers : (q.data?.suppliers ?? []),
-      parts: w.demo ? demoData.parts : (q.data?.parts ?? []),
-      rules: w.demo ? demoData.rules : (q.data?.rules ?? []),
-      catalog: w.demo ? demoCatalog : (q.data?.catalog ?? []),
-      loading: !w.demo && q.isLoading,
-      error: !w.demo && q.isError,
+      suppliers: DEMO_BUILD ? demoData.suppliers : (q.data?.suppliers ?? []),
+      parts: DEMO_BUILD ? demoData.parts : (q.data?.parts ?? []),
+      rules: DEMO_BUILD ? demoData.rules : (q.data?.rules ?? []),
+      catalog: DEMO_BUILD ? demoCatalog : (q.data?.catalog ?? []),
+      loading: !DEMO_BUILD && q.isLoading,
+      error: !DEMO_BUILD && q.isError,
       busy: mutation.isPending,
       allowed,
       retry: () => void q.refetch(),

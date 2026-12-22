@@ -32,7 +32,7 @@ use the editor.
 ## Workshop architecture
 - Keep workshop business types, readiness calculation and demo reducer in `src/lib/workshop.ts`; shared rules must stay testable independently of the interface.
 - Cloud writes use role-checked atomic PostgreSQL RPCs; never grant direct task/status writes or derive live SMS readiness solely in the browser.
-- Demo mode contains only fictitious ephemeral data and never sends SMS; authenticated real records are stored in Lovable Cloud under RLS.
+- Demo mode is a compile-time constant (`DEMO_BUILD`, `src/lib/demo.ts`), only available in local development; it must never be reachable in production. Authenticated real records are stored in Supabase under RLS.
 - Keep roles in `user_roles`, never editable profile metadata; new signups get no workshop role automatically.
 - Private documents use the `dossiers` bucket with case-scoped access and short-lived signed URLs.
 - Shared navigation and workshop state are in `src/components`; each main section has a TanStack file route, and filters use URL search parameters.
@@ -42,6 +42,7 @@ use the editor.
 - Quote/invoice rules, rates and legal mentions live in `src/lib/quotes.ts` (PDF in `src/lib/quote-pdf.ts`); Cloud writes go through `quote_action` RPC only; invoices are immutable snapshots with chronological numbering.
 - Brand visuals: the real logo is the CDN asset `src/assets/logo-carrosserie-vendeville.png.asset.json`, shown unframed on dark zones whose colour matches its background; accent blue = `--primary`, taupe = `--border`/`--secondary`; status colours stay semantic.
 - AI quote review (`src/lib/quote-review.functions.ts`) is advisory only; invoicing requires an explicit human confirmation checkbox in the quote detail.
+- Every route is private by default: the root `beforeLoad` (`src/routes/__root.tsx`) checks session and role on the server; public paths are listed in `src/lib/auth/access.ts`. Every business server function uses `requireStaff`. Import the client from `@/lib/supabase` (cookie session), never `@/integrations/supabase/client`.
 - Server functions receive the user session through `src/lib/supabase-auth-attacher.ts`, which must pass the bearer token as request `headers` (not `sendContext`); otherwise every `requireSupabaseAuth` call fails as unauthorized.
 - The technician role renders `src/components/technician-workspace.tsx` on `/` and `/interventions` with a reduced menu; keep it limited to assigned tasks and to the existing `task_status` path.
 - Service prices live in the `service_rates` table as append-only dated versions (written only through the `save_service_rate` RPC); resolution rules stay in `src/lib/rates.ts` and quote lines copy the price, so rate changes never touch saved quotes or invoices.

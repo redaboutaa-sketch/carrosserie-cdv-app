@@ -6,7 +6,7 @@
 <tr><td style="font-size:13px;color:#6b7280;padding-bottom:16px">Carrosserie de Vendeville</td></tr>
 <tr><td style="font-size:20px;font-weight:bold;padding-bottom:16px">Invitation à rejoindre l'application</td></tr>
 <tr><td style="font-size:15px;line-height:1.6;padding-bottom:24px">Bonjour,<br>Vous êtes invité(e) à rejoindre l'application de la Carrosserie de Vendeville. Cliquez sur le bouton ci-dessous pour accepter l'invitation et créer votre accès.</td></tr>
-<tr><td style="padding-bottom:24px"><a href="{{ .ConfirmationURL }}" style="display:inline-block;background:#1d4ed8;color:#ffffff;text-decoration:none;padding:12px 20px;border-radius:6px;font-weight:bold">Accepter l'invitation</a></td></tr>
-<tr><td style="font-size:12px;line-height:1.5;color:#6b7280;padding-bottom:16px">Si le bouton ne fonctionne pas, copiez ce lien dans votre navigateur :<br><span style="word-break:break-all">{{ .ConfirmationURL }}</span></td></tr>
+<tr><td style="padding-bottom:24px"><a href="{{ .SiteURL }}/reset-password?token_hash={{ .TokenHash }}&type=invite" style="display:inline-block;background:#1d4ed8;color:#ffffff;text-decoration:none;padding:12px 20px;border-radius:6px;font-weight:bold">Accepter l'invitation</a></td></tr>
+<tr><td style="font-size:12px;line-height:1.5;color:#6b7280;padding-bottom:16px">Si le bouton ne fonctionne pas, copiez ce lien dans votre navigateur :<br><span style="word-break:break-all">{{ .SiteURL }}/reset-password?token_hash={{ .TokenHash }}&type=invite</span></td></tr>
 <tr><td style="font-size:12px;line-height:1.5;color:#6b7280;border-top:1px solid #e5e7eb;padding-top:16px">Si vous ne vous attendiez pas à cette invitation, ignorez cet e-mail.</td></tr>
 </table></td></tr></table></body></html>

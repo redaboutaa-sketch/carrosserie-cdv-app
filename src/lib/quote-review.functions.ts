@@ -1,6 +1,6 @@
 import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
-import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
+import { requireStaff } from "@/lib/auth/require-staff";
 import { AiError, getAiProvider } from "@/lib/ai/provider.server";
 import {
   buildReviewPayload,
@@ -18,7 +18,7 @@ import { type QuoteLine } from "@/lib/quotes";
  * puis minimisés (aucune donnée personnelle) avant l'appel au fournisseur IA.
  */
 export const reviewQuote = createServerFn({ method: "POST" })
-  .middleware([requireSupabaseAuth])
+  .middleware([requireStaff])
   .inputValidator((d) => z.object({ quoteId: z.uuid() }).parse(d))
   .handler(async ({ data, context }) => {
     const fail = (error: string) => ({ text: "", error: error as string | null });

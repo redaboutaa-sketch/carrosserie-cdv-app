@@ -1,13 +1,14 @@
+import { DEMO_BUILD } from "@/lib/demo";
 import { createContext, useContext, useState, type ReactNode } from "react";
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
-import { supabase } from "@/integrations/supabase/client";
+import { supabase } from "@/lib/supabase";
 import { useWorkshop } from "./workshop-provider";
 import { useQuotes } from "./quotes-provider";
 import { useParts } from "./parts-provider";
 import {
   buildReport, emptyReport, makeProfitDemo, profitDemoAction, validateFixedCost, validateLaborCost, validateObjective,
-  type FixedCost, type LaborCost, type Objective, type Payment, type ProfitAction, type ProfitPayload, type Report,
+  type FixedCost, type LaborCost, type Objective, type Payment, type ProfitAction, type ProfitDemo, type ProfitPayload, type Report,
 } from "@/lib/profitability";
 import type { Invoice, Quote } from "@/lib/quotes";
 
@@ -32,12 +33,16 @@ export function ProfitProvider({ children }: { children: ReactNode }) {
   const w = useWorkshop();
   const quotes = useQuotes();
   const qc = useQueryClient();
-  const [demo, setDemo] = useState(() => makeProfitDemo(w.data.cases, w.data.tasks));
-  const allowed = w.demo || w.role === "responsable";
+  const [demo, setDemo] = useState<ProfitDemo>(() =>
+    DEMO_BUILD
+      ? makeProfitDemo(w.data.cases, w.data.tasks)
+      : { laborCosts: [], fixedCosts: [], payments: [], objectives: [], invoices: [], quotes: [] },
+  );
+  const allowed = DEMO_BUILD || w.role === "responsable";
   const demoInvoices = [...quotes.demoInvoices, ...demo.invoices];
   const q = useQuery({
     queryKey: ["profit", "settings", w.user?.id],
-    enabled: !w.demo && !!w.user && w.role === "responsable",
+    enabled: !DEMO_BUILD && !!w.user && w.role === "responsable",
     retry: 1,
     queryFn: async ({ signal }) => {
       const [labor, fixed, objectives] = await Promise.all([
@@ -53,7 +58,7 @@ export function ProfitProvider({ children }: { children: ReactNode }) {
   });
   const m = useMutation({
     mutationFn: async ({ action, id, p }: { action: ProfitAction; id: string | null; p: ProfitPayload; silent: boolean }) => {
-      if (w.demo) {
+      if (DEMO_BUILD) {
         setDemo((s) => profitDemoAction(s, action, id, p, new Date().toISOString(), demoInvoices));
         return;
       }
@@ -78,14 +83,14 @@ export function ProfitProvider({ children }: { children: ReactNode }) {
   return (
     <Ctx.Provider value={{
       allowed,
-      laborCosts: w.demo ? demo.laborCosts : (q.data?.laborCosts ?? []),
-      fixedCosts: w.demo ? demo.fixedCosts : (q.data?.fixedCosts ?? []),
-      objectives: w.demo ? demo.objectives : (q.data?.objectives ?? []),
+      laborCosts: DEMO_BUILD ? demo.laborCosts : (q.data?.laborCosts ?? []),
+      fixedCosts: DEMO_BUILD ? demo.fixedCosts : (q.data?.fixedCosts ?? []),
+      objectives: DEMO_BUILD ? demo.objectives : (q.data?.objectives ?? []),
       demoPayments: demo.payments,
       demoInvoices,
       demoQuotes: [...quotes.demoQuotes, ...demo.quotes],
-      loading: !w.demo && q.isLoading,
-      error: !w.demo && q.isError,
+      loading: !DEMO_BUILD && q.isLoading,
+      error: !DEMO_BUILD && q.isError,
       busy: m.isPending,
       retry: () => void q.refetch(),
       act: (action, id, payload, silent = false) => m.mutateAsync({ action, id, p: payload, silent }),
@@ -108,7 +113,7 @@ export function useProfitReport(from: string, to: string): { report: Report; loa
   const parts = useParts();
   const q = useQuery({
     queryKey: ["profit", "report", w.user?.id, from, to],
-    enabled: !w.demo && !!w.user && w.role === "responsable",
+    enabled: !DEMO_BUILD && !!w.user && w.role === "responsable",
     placeholderData: keepPreviousData,
     retry: 1,
     queryFn: async ({ signal }) => {
@@ -117,7 +122,7 @@ export function useProfitReport(from: string, to: string): { report: Report; loa
       return r.data as unknown as Report;
     },
   });
-  if (w.demo) {
+  if (DEMO_BUILD) {
     const report = buildReport({
       cases: w.data.cases, tasks: w.data.tasks, invoices: p.demoInvoices, quotes: p.demoQuotes, movements: parts.demoData.movements,
       payments: p.demoPayments, laborCosts: p.laborCosts, rates: quotes.rates, absences: w.data.absences,

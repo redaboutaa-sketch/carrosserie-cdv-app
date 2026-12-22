@@ -1,7 +1,8 @@
+import { DEMO_BUILD } from "@/lib/demo";
 import { createContext, useContext, useState, type ReactNode } from "react";
 import { useQuery, useQueryClient, useMutation } from "@tanstack/react-query";
 import { toast } from "sonner";
-import { supabase } from "@/integrations/supabase/client";
+import { supabase } from "@/lib/supabase";
 import { useWorkshop } from "./workshop-provider";
 import {
   makeRegistry,
@@ -30,11 +31,11 @@ const RegistryContext = createContext<null | {
 export function RegistryProvider({ children }: { children: ReactNode }) {
   const w = useWorkshop(),
     qc = useQueryClient();
-  const [demo, setDemo] = useState(() => makeRegistry(w.data.cases));
-  const allowed = w.demo || w.role === "accueil" || w.role === "responsable";
+  const [demo, setDemo] = useState<Registry>(() => (DEMO_BUILD ? makeRegistry(w.data.cases) : { customers: [], vehicles: [] }));
+  const allowed = DEMO_BUILD || w.role === "accueil" || w.role === "responsable";
   const q = useQuery({
     queryKey: ["registry", w.user?.id],
-    enabled: !w.demo && !!w.user && allowed,
+    enabled: !DEMO_BUILD && !!w.user && allowed,
     queryFn: async ({ signal }): Promise<Registry> => {
       const customers: Customer[] = [],
         vehicles: Vehicle[] = [];
@@ -71,7 +72,7 @@ export function RegistryProvider({ children }: { children: ReactNode }) {
     }) => {
       if (a.kind === "customer") {
         const p = customerSchema.parse(a.data);
-        if (w.demo) {
+        if (DEMO_BUILD) {
           const id = a.id ?? `customer-${crypto.randomUUID()}`;
           setDemo((d) => saveDemoCustomer(d, p, id));
           return id;
@@ -85,7 +86,7 @@ export function RegistryProvider({ children }: { children: ReactNode }) {
       }
       if (a.kind === "vehicle") {
         const p = vehicleSchema.parse(a.data);
-        if (w.demo) {
+        if (DEMO_BUILD) {
           const id = a.id ?? `vehicle-${crypto.randomUUID()}`;
           const next = saveDemoVehicle(demo, p, id);
           setDemo(next);
@@ -99,7 +100,7 @@ export function RegistryProvider({ children }: { children: ReactNode }) {
         return data;
       }
       if (a.kind === "link") {
-        if (w.demo) {
+        if (DEMO_BUILD) {
           const c = w.data.cases.find((c) => c.id === a.id),
             v = demo.vehicles.find((v) => v.id === a.data["vehicle_id"]);
           if (!c || !v || !canLinkCase(c, v))
@@ -116,7 +117,7 @@ export function RegistryProvider({ children }: { children: ReactNode }) {
         if (error) throw error;
         return null;
       }
-      if (w.demo) {
+      if (DEMO_BUILD) {
         const v = demo.vehicles.find((v) => v.id === a.id),
           c = demo.customers.find((c) => c.id === v?.customer_id);
         if (!v || !c) throw Error("Fiche introuvable");
@@ -152,9 +153,9 @@ export function RegistryProvider({ children }: { children: ReactNode }) {
   return (
     <RegistryContext.Provider
       value={{
-        data: w.demo ? demo : (q.data ?? { customers: [], vehicles: [] }),
-        loading: !w.demo && q.isLoading,
-        error: !w.demo && q.isError,
+        data: DEMO_BUILD ? demo : (q.data ?? { customers: [], vehicles: [] }),
+        loading: !DEMO_BUILD && q.isLoading,
+        error: !DEMO_BUILD && q.isError,
         retry: () => {
           void q.refetch();
         },

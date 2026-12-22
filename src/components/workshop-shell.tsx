@@ -1,3 +1,4 @@
+import { DEMO_BUILD } from "@/lib/demo";
 import { Link, useRouterState } from "@tanstack/react-router";
 import {
   LayoutDashboard,
@@ -22,9 +23,8 @@ import {
 } from "lucide-react";
 import { useState, type ReactNode } from "react";
 import { useWorkshop } from "./workshop-provider";
-import { VehicleDetail, NewVehicle, LoginModal } from "./workshop-dialogs";
+import { VehicleDetail, NewVehicle } from "./workshop-dialogs";
 import logo from "@/assets/logo-carrosserie-vendeville.png.asset.json";
-import { supabase } from "@/integrations/supabase/client";
 const nav = [
   { to: "/" as const, label: "Tableau de bord", icon: LayoutDashboard },
   { to: "/planning" as const, label: "Planning", icon: CalendarDays },
@@ -43,9 +43,9 @@ export function WorkshopShell({ children }: { children: ReactNode }) {
   const w = useWorkshop();
   const pathname = useRouterState({ select: (s) => s.location.pathname });
   const [mobile, setMobile] = useState(false);
-  const technician = !w.demo && w.role === "technicien";
+  const technician = !DEMO_BUILD && w.role === "technicien";
   // Rentabilité et objectifs : réservés à la direction (rôle responsable) ; visibles en démonstration avec des données fictives.
-  const finance = w.demo || w.role === "responsable";
+  const finance = DEMO_BUILD || w.role === "responsable";
   const visibleNav = technician
     ? nav.filter((n) => n.to === "/interventions" || n.to === "/pieces" || n.to === "/notifications")
     : nav.filter((n) => finance || (n.to !== "/rentabilite" && n.to !== "/objectifs"));
@@ -93,16 +93,16 @@ export function WorkshopShell({ children }: { children: ReactNode }) {
           )}
           <div className="user-card">
             <span className="avatar">
-              {w.demo ? "CD" : (w.user?.email ?? "U").slice(0, 2).toUpperCase()}
+              {DEMO_BUILD ? "CD" : (w.user?.email ?? "U").slice(0, 2).toUpperCase()}
             </span>
             <div>
               <b>
-                {w.demo
+                {DEMO_BUILD
                   ? "Camille Durand"
                   : (w.data.people.find((p) => p.id === w.user?.id)?.display_name ?? "Mon compte")}
               </b>
               <span>
-                {w.demo
+                {DEMO_BUILD
                   ? "Accueil · Démonstration"
                   : w.roleLoading || w.authLoading
                     ? "Connexion en cours"
@@ -141,24 +141,18 @@ export function WorkshopShell({ children }: { children: ReactNode }) {
               <Bell size={18} />
               <span />
             </Link>
-            {w.demo ? (
-              <button className="connect-button" onClick={w.enterLive}>
-                {w.user ? "Ouvrir mes dossiers" : "Se connecter"} <ArrowUpRight size={13} />
-              </button>
-            ) : (
-              <button
-                className="icon-button"
-                aria-label="Se déconnecter"
-                onClick={async () => {
-                  await w.logout();
-                }}
-              >
-                <LogOut size={18} />
-              </button>
-            )}
+            <button
+              className="icon-button"
+              aria-label="Se déconnecter"
+              onClick={async () => {
+                await w.logout();
+              }}
+            >
+              <LogOut size={18} />
+            </button>
           </div>
         </header>
-        {!w.demo && (w.authLoading || w.roleLoading) ? (
+        {!DEMO_BUILD && (w.authLoading || w.roleLoading) ? (
           <main className="content">
             <div className="empty-state">
               <ShieldCheck size={38} />
@@ -166,7 +160,7 @@ export function WorkshopShell({ children }: { children: ReactNode }) {
               <p>Nous vérifions votre compte et vos autorisations.</p>
             </div>
           </main>
-        ) : !w.demo && w.roleError ? (
+        ) : !DEMO_BUILD && w.roleError ? (
           <main className="content">
             <div className="empty-state">
               <ShieldCheck size={38} />
@@ -175,20 +169,14 @@ export function WorkshopShell({ children }: { children: ReactNode }) {
               <button className="button primary" onClick={w.retryRole}>
                 Réessayer
               </button>
-              <button className="button secondary" onClick={w.enterDemo}>
-                Revenir à la démonstration
-              </button>
             </div>
           </main>
-        ) : !w.demo && !w.role ? (
+        ) : !DEMO_BUILD && !w.role ? (
           <main className="content">
             <div className="empty-state">
               <ShieldCheck size={38} />
               <h1>Aucun rôle attribué</h1>
               <p>Le responsable doit attribuer un rôle à ce compte avant l’accès aux dossiers.</p>
-              <button className="button secondary" onClick={w.enterDemo}>
-                Revenir à la démonstration
-              </button>
             </div>
           </main>
         ) : (
@@ -201,12 +189,11 @@ export function WorkshopShell({ children }: { children: ReactNode }) {
           </span>
           <span className="test-label">
             <FlaskConical size={13} />
-            {w.demo ? "Données de démonstration" : "Dossiers de l’atelier"} · SMS simulés
+            {DEMO_BUILD ? "Données de démonstration" : "Dossiers de l’atelier"} · SMS simulés
           </span>
         </footer>
       </div>
       {w.selected && <VehicleDetail id={w.selected} />} {w.newOpen && <NewVehicle />}
-      {w.loginOpen && <LoginModal />}
     </div>
   );
 }

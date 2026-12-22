@@ -12,3 +12,6 @@ ON CONFLICT (id) DO UPDATE SET public = false;
 GRANT SELECT ON public.quotes, public.invoices TO authenticated;
 GRANT ALL ON ALL TABLES IN SCHEMA public TO service_role;
 GRANT USAGE, SELECT ON ALL SEQUENCES IN SCHEMA public TO service_role;
+
+-- Moindre privilège : TRUNCATE ignore la RLS ; ni l'anonyme ni les comptes connectés n'en ont l'usage.
+revoke truncate, trigger, references on all tables in schema public from anon, authenticated;

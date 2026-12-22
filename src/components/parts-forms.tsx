@@ -1,7 +1,8 @@
+import { DEMO_BUILD } from "@/lib/demo";
 import { useRef, useState, type FormEvent } from "react";
 import { AlertTriangle, Check, FileUp, PackagePlus, Plus, Trash2, Upload } from "lucide-react";
 import { toast } from "sonner";
-import { supabase } from "@/integrations/supabase/client";
+import { supabase } from "@/lib/supabase";
 import { Modal } from "./workshop-dialogs";
 import { useWorkshop } from "./workshop-provider";
 import { useParts } from "./parts-provider";
@@ -127,7 +128,7 @@ export function PartRequestForm({ taskId, close }: { taskId?: string | undefined
   const parts = useParts();
   const availableTasks = w.data.tasks.filter((task) => {
     const c = w.data.cases.find((item) => item.id === task.case_id);
-    return c && !c.returned_at && task.status !== "Terminée" && (w.demo || w.role !== "technicien" || task.assignee_id === w.user?.id);
+    return c && !c.returned_at && task.status !== "Terminée" && (DEMO_BUILD || w.role !== "technicien" || task.assignee_id === w.user?.id);
   });
   const [form, setForm] = useState<PartPayload>({ task_id: taskId ?? availableTasks[0]?.id ?? "", part_id: "", designation: "", oem_reference: "", aftermarket_reference: "", quantity: 1, comment: "", urgent: false, blocking: false });
   const [photo, setPhoto] = useState<File | null>(null);
@@ -143,7 +144,7 @@ export function PartRequestForm({ taskId, close }: { taskId?: string | undefined
     try {
       if (photo) {
         if (photo.size > 10 * 1024 * 1024 || !["image/jpeg", "image/png", "image/webp"].includes(photo.type)) throw Error("Photo JPG, PNG ou WebP de 10 Mo maximum");
-        if (w.demo) photoPath = `Démonstration : ${photo.name}`;
+        if (DEMO_BUILD) photoPath = `Démonstration : ${photo.name}`;
         else {
           const task = w.data.tasks.find((t) => t.id === text("task_id"));
           if (!task) throw Error("Intervention introuvable");
@@ -244,14 +245,14 @@ function PurchaseDocument({ label, path, setPath }: { label: string; path: strin
     }
     setBusy(true);
     try {
-      if (w.demo) setPath(`Démonstration : ${file.name}`);
+      if (DEMO_BUILD) setPath(`Démonstration : ${file.name}`);
       else {
         const nextPath = `receptions/${Date.now()}-${fileName(file.name)}`;
         const r = await supabase.storage.from("achats").upload(nextPath, file);
         if (r.error) throw r.error;
         setPath(nextPath);
       }
-      toast.success(w.demo ? "Document fictif ajouté" : "Document privé ajouté");
+      toast.success(DEMO_BUILD ? "Document fictif ajouté" : "Document privé ajouté");
     } catch { toast.error("Le document n’a pas pu être ajouté"); }
     finally { setBusy(false); }
   }

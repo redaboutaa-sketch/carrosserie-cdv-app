@@ -1,6 +1,6 @@
 import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
-import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
+import { requireStaff } from "@/lib/auth/require-staff";
 import { taskStatuses, readyEmailSubject, readyEmailText } from "@/lib/workshop";
 import { sendReadyEmailForCase } from "@/lib/ready-email.server";
 
@@ -25,7 +25,7 @@ const previewSchema = z.object({
 });
 
 export const updateTaskStatus = createServerFn({ method: "POST" })
-  .middleware([requireSupabaseAuth])
+  .middleware([requireStaff])
   .inputValidator((input) => inputSchema.parse(input))
   .handler(async ({ data, context }) => {
     const { data: caseId, error: actionError } = await context.supabase.rpc("case_action", {
@@ -38,12 +38,12 @@ export const updateTaskStatus = createServerFn({ method: "POST" })
   });
 
 export const sendReadyEmail = createServerFn({ method: "POST" })
-  .middleware([requireSupabaseAuth])
+  .middleware([requireStaff])
   .inputValidator((input) => z.object({ caseId: z.uuid() }).parse(input))
   .handler(async ({ data, context }) => sendReadyEmailForCase(context.supabase, data.caseId, true));
 
 export const previewReadyEmail = createServerFn({ method: "POST" })
-  .middleware([requireSupabaseAuth])
+  .middleware([requireStaff])
   .inputValidator((input) => z.object({ caseId: z.uuid() }).parse(input))
   .handler(async ({ data, context }) => {
     const { data: preview, error } = await context.supabase.rpc("ready_email_preview", {

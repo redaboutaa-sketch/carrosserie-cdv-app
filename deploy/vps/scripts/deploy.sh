@@ -7,7 +7,12 @@ APP=/opt/carrosserie-cdv-app; REF="${1:-main}"; KEEP=5
 LOG=$APP/logs/deployments.log; export PATH=$APP/tools/bun/bin:$PATH
 exec 9>$APP/.deploy.lock; flock -n 9 || { echo "Another deployment is running."; exit 1; }
 log(){ echo "[$(date '+%F %T')] $*" | tee -a "$LOG"; }
-health(){ for i in $(seq 1 20); do c=$(curl -s -o /dev/null -w '%{http_code}' -m 5 http://172.23.0.1:3101/ || true); [[ $c == 200 ]] && return 0; sleep 1; done; return 1; }
+# /connexion = 200 et / = redirection : une version qui ouvrirait le tableau de bord sans session est refusée.
+# Pendant une maintenance (scripts/maintenance.sh on), le service répond volontairement 503.
+code(){ curl -s -o /dev/null -w '%{http_code}' -m 5 "http://172.23.0.1:3101$1" || true; }
+health(){ local want=200 root=307; [[ -f /etc/systemd/system/carrosserie-cdv-app.service.d/maintenance.conf ]] && want=503 root=503
+  for i in $(seq 1 20); do [[ $(code /connexion) == "$want" && $(code /) == "$root" ]] && return 0; sleep 1; done; return 1; }
+alive(){ for i in $(seq 1 20); do [[ $(code /) =~ ^(200|307|503)$ ]] && return 0; sleep 1; done; return 1; }
 
 PREV=$(readlink "$APP/current" || true); PREV_SHA=$(cat "$APP/$PREV/COMMIT" 2>/dev/null || echo none)
 log "Start deploy ref=$REF (current: $PREV_SHA)"
@@ -27,6 +32,7 @@ $APP/scripts/fetch-assets.sh "$APP/repo" "$APP/repo" > "$BLOG" 2>&1 || { log "FA
   || { rm -rf public/__l5e .env.production.local; log "FAILED build/tests for $SHA (see $BLOG). Production unchanged."; exit 1; }
 rm -rf public/__l5e .env.production.local   # garder le clone propre
 grep -q '"preset": "node-server"' .output/nitro.json || { log "FAILED: build is not node-server. Production unchanged."; exit 1; }
+"$APP/scripts/smoke-release.sh" "$APP/repo" "$APP/shared/app.env" >> "$BLOG" 2>&1 || { log "FAILED smoke test for $SHA: $(tail -1 "$BLOG"). Production unchanged."; exit 1; }
 mkdir -p "$APP/releases/$REL"; cp -a .output "$APP/releases/$REL/"; echo "$SHA" > "$APP/releases/$REL/COMMIT"; chmod -R a+rX "$APP/releases/$REL"
 basename "$PREV" > $APP/logs/previous.release
 ln -sfn "releases/$REL" "$APP/current.new" && mv -Tf "$APP/current.new" "$APP/current"
@@ -36,7 +42,7 @@ if health; then
 else
   log "FAILED healthcheck for $SHA -> rolling back to $PREV"
   [[ -n "$PREV" ]] && ln -sfn "$PREV" "$APP/current.new" && mv -Tf "$APP/current.new" "$APP/current" && systemctl restart carrosserie-cdv-app
-  health && log "Rollback OK ($PREV_SHA)" || log "Rollback healthcheck FAILED - check journalctl -u carrosserie-cdv-app"
+  alive && log "Rollback OK ($PREV_SHA)" || log "Rollback healthcheck FAILED - check journalctl -u carrosserie-cdv-app"
   exit 1
 fi
 # keep the last $KEEP releases (never the current one)

@@ -1,5 +1,6 @@
-import { createContext, useContext, useEffect, useState, type ReactNode } from "react";
-import { supabase } from "@/integrations/supabase/client";
+import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from "react";
+import { leaveApp, supabase } from "@/lib/supabase";
+import { DEMO_BUILD } from "@/lib/demo";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
 import { updateTaskStatus } from "@/lib/ready-email.functions";
@@ -26,7 +27,6 @@ const empty: WorkshopData = {
 };
 type Context = {
   data: WorkshopData;
-  demo: boolean;
   user: User | null;
   role: Role | null;
   loading: boolean;
@@ -35,29 +35,24 @@ type Context = {
   roleError: boolean;
   retryRole: () => void;
   action: (action: string, id: string | null, p: Record<string, string>) => Promise<void>;
-  enterLive: () => void;
-  enterDemo: () => void;
   refresh: () => void;
   busy: boolean;
   selected: string | null;
   openCase: (id: string | null) => void;
   newOpen: boolean;
   setNewOpen: (v: boolean) => void;
-  loginOpen: boolean;
-  setLoginOpen: (v: boolean) => void;
   logout: () => Promise<void>;
 };
 const WorkshopContext = createContext<Context | null>(null);
 
 export function WorkshopProvider({ children }: { children: ReactNode }) {
-  const [demo, setDemo] = useState(true);
-  const [demoData, setDemoData] = useState(makeDemo);
+  const [demoData, setDemoData] = useState<WorkshopData>(() => (DEMO_BUILD ? makeDemo() : empty));
   const [user, setUser] = useState<User | null>(null);
   const [authLoading, setAuthLoading] = useState(true);
   const [busy, setBusy] = useState(false);
+  const signingOut = useRef(false);
   const [selected, openCase] = useState<string | null>(null);
   const [newOpen, setNewOpen] = useState(false);
-  const [loginOpen, setLoginOpen] = useState(false);
   const qc = useQueryClient();
   const runTaskStatus = useServerFn(updateTaskStatus);
 
@@ -70,12 +65,11 @@ export function WorkshopProvider({ children }: { children: ReactNode }) {
       setUser(session?.user ?? null);
       setAuthLoading(false);
       if (event === "SIGNED_OUT") {
-        qc.removeQueries({ queryKey: ["atelier"] });
-        qc.removeQueries({ queryKey: ["role"] });
-        setDemo(true);
+        // Session expirée, révoquée ou fermée dans un autre onglet : aucune donnée métier ne reste affichée.
+        qc.clear();
         openCase(null);
+        if (!DEMO_BUILD && !signingOut.current) void leaveApp("session");
       }
-      if (event === "SIGNED_IN") setDemo(false);
     });
     supabase.auth.getUser().then(({ data }) => {
       if (!alive) return;
@@ -103,14 +97,10 @@ export function WorkshopProvider({ children }: { children: ReactNode }) {
     },
   });
   const role = user ? (roleQuery.data ?? null) : null;
-  // Un technicien déjà connecté arrive directement sur ses interventions, sans passer par la démonstration.
-  useEffect(() => {
-    if (role === "technicien") setDemo(false);
-  }, [role]);
 
   const q = useQuery({
     queryKey: ["atelier", user?.id],
-    enabled: !demo && !!user && !!role,
+    enabled: !DEMO_BUILD && !!user && !!role,
     queryFn: async ({ signal }): Promise<WorkshopData> => {
       const cases: WorkshopData["cases"] = [];
       const tasks: WorkshopData["tasks"] = [];
@@ -180,7 +170,7 @@ export function WorkshopProvider({ children }: { children: ReactNode }) {
 
   const detail = useQuery({
     queryKey: ["atelier", user?.id, "detail", selected],
-    enabled: !demo && !!user && !!role && !!selected,
+    enabled: !DEMO_BUILD && !!user && !!role && !!selected,
     queryFn: async ({ signal }): Promise<WorkshopData> => {
       const { data: vehicleCase, error } = await supabase
         .from("cases")
@@ -232,7 +222,7 @@ export function WorkshopProvider({ children }: { children: ReactNode }) {
   async function action(a: string, id: string | null, p: Record<string, string>) {
     setBusy(true);
     try {
-      if (demo) setDemoData((d) => demoAction(d, a, id, p, new Date().toISOString()));
+      if (DEMO_BUILD) setDemoData((d) => demoAction(d, a, id, p, new Date().toISOString()));
       else {
         if (a === "task_status") {
           const result = await runTaskStatus({
@@ -313,8 +303,7 @@ export function WorkshopProvider({ children }: { children: ReactNode }) {
   return (
     <WorkshopContext.Provider
       value={{
-        data: demo ? demoData : liveData,
-        demo,
+        data: DEMO_BUILD ? demoData : liveData,
         user,
         role,
         loading: q.isLoading || detail.isLoading,
@@ -324,18 +313,6 @@ export function WorkshopProvider({ children }: { children: ReactNode }) {
         retryRole: () => void roleQuery.refetch(),
         busy,
         action,
-        enterLive: () => {
-          if (!user) {
-            setLoginOpen(true);
-            return;
-          }
-          setDemo(false);
-          openCase(null);
-        },
-        enterDemo: () => {
-          setDemo(true);
-          openCase(null);
-        },
         refresh: () => {
           void qc.invalidateQueries({ queryKey: ["atelier"] });
           void qc.invalidateQueries({ queryKey: ["case-search"] });
@@ -344,15 +321,11 @@ export function WorkshopProvider({ children }: { children: ReactNode }) {
         openCase,
         newOpen,
         setNewOpen,
-        loginOpen,
-        setLoginOpen,
         logout: async () => {
-          await qc.cancelQueries({ queryKey: ["atelier"] });
-          qc.removeQueries({ queryKey: ["atelier"] });
-          qc.removeQueries({ queryKey: ["role"] });
-          await supabase.auth.signOut();
-          setDemo(true);
-          openCase(null);
+          signingOut.current = true;
+          await qc.cancelQueries();
+          qc.clear();
+          await leaveApp();
         },
       }}
     >

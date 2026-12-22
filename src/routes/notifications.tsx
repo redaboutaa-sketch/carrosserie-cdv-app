@@ -1,8 +1,9 @@
+import { DEMO_BUILD } from "@/lib/demo";
 import { createFileRoute } from "@tanstack/react-router";
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { z } from "zod";
 import { Bell, ArrowRight, ChevronLeft, ChevronRight, FlaskConical, MessageSquare } from "lucide-react";
-import { supabase } from "@/integrations/supabase/client";
+import { supabase } from "@/lib/supabase";
 import { WorkshopShell } from "@/components/workshop-shell";
 import { useWorkshop } from "@/components/workshop-provider";
 import { pageOf, smsStatusLabel, type Notice, type SMS } from "@/lib/workshop";
@@ -30,7 +31,7 @@ function useHistory<T extends { id: string }>(table: "notifications" | "sms_logs
   const page = Math.max(1, Math.floor(requested));
   const q = useQuery({
     queryKey: ["atelier", w.user?.id, "history", table, page],
-    enabled: enabled && !w.demo && !!w.user,
+    enabled: enabled && !DEMO_BUILD && !!w.user,
     placeholderData: keepPreviousData,
     queryFn: async ({ signal }) => {
       const from = (page - 1) * PAGE_SIZE;
@@ -45,7 +46,7 @@ function useHistory<T extends { id: string }>(table: "notifications" | "sms_logs
       return { rows: (r.data ?? []) as unknown as T[], total: r.count ?? 0 };
     },
   });
-  if (w.demo) return { page, ...pageOf(demoRows, page, PAGE_SIZE), loading: false, error: false };
+  if (DEMO_BUILD) return { page, ...pageOf(demoRows, page, PAGE_SIZE), loading: false, error: false };
   return { page, rows: q.data?.rows ?? [], total: q.data?.total ?? 0, loading: q.isLoading, error: q.isError };
 }
 
@@ -73,7 +74,7 @@ function Notifications() {
   const w = useWorkshop();
   const search = Route.useSearch();
   const navigate = Route.useNavigate();
-  const office = w.demo || w.role !== "technicien";
+  const office = DEMO_BUILD || w.role !== "technicien";
   const notices = useHistory<Notice>("notifications", w.data.notifications, search.page ?? 1, true);
   const sms = useHistory<SMS>("sms_logs", w.data.sms, search.sms ?? 1, office);
   const plate = (caseId: string) => w.data.cases.find((c) => c.id === caseId)?.plate ?? "Dossier";
