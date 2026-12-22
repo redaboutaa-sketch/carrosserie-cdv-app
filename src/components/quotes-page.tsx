@@ -409,7 +409,7 @@ function useArchives(q: Quote, invoice: Invoice | null, issuer: Parameters<typeo
         if (found.error) throw found.error;
         if (!found.data.some((f) => f.name === `${invoice.number}.pdf`)) {
           const pdf = await createDocument(
-            { type: "Facture", date: invoice.issued_at, quoteNumber: q.number, ...invoice },
+            { type: "Facture", date: invoice.issued_at, quoteNumber: q.number, quoteDate: q.created_at, ...invoice },
             invoice.issuer ?? issuer,
           );
           const saved = await store.upload(path, pdf.output("blob"), { contentType: "application/pdf" });
@@ -651,7 +651,7 @@ function QuoteDetail({ q, close, edit }: { q: Quote; close: () => void; edit: ()
               className="button primary small"
               onClick={() =>
                 downloadDocument(
-                  { type: "Facture", date: invoice.issued_at, quoteNumber: q.number, ...invoice },
+                  { type: "Facture", date: invoice.issued_at, quoteNumber: q.number, quoteDate: q.created_at, ...invoice },
                   invoice.issuer ?? s.company,
                 )
               }
