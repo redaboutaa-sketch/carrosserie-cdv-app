@@ -29,6 +29,9 @@ import { partSalePrice } from "@/lib/parts";
 import {
   acceptMethods,
   freeLineKinds,
+  hasInsurance,
+  insuranceSplit,
+  readInsurance,
   invoiceArchivePath,
   lineTotal,
   lineVatRate,
@@ -52,6 +55,8 @@ import {
   type RateAudience,
 } from "@/lib/rates";
 import { createDocument, downloadDocument } from "@/lib/quote-pdf";
+import { QuoteAssistants } from "./quote-assistants";
+import { partsMargin } from "@/lib/quote-builders";
 
 const eur = (n: number) => n.toLocaleString("fr-FR", { style: "currency", currency: "EUR" });
 const day = (s: string) => new Date(s).toLocaleDateString("fr-FR");
@@ -61,6 +66,8 @@ export type QuotesSearch = {
   q?: string | undefined;
   id?: string | undefined;
   page?: number | undefined;
+  /** Dossier pour lequel ouvrir directement un nouveau devis (bouton « Générer un devis »). */
+  new?: string | undefined;
 };
 const PAGE_SIZE = 25;
 type InvoiceRow = Invoice & { quote_number?: string | undefined };
@@ -211,13 +218,17 @@ export function QuotesPage({
               <h1>Devis</h1>
               <p>Chiffrez, faites accepter, envoyez au client puis transformez en facture.</p>
             </div>
-            <button
-              className="button primary"
-              onClick={() => setForm("new")}
-              disabled={!w.data.cases.length}
-            >
-              <Plus size={16} /> Nouveau devis
-            </button>
+            {s.canWrite ? (
+              <button
+                className="button primary"
+                onClick={() => setForm("new")}
+                disabled={!w.data.cases.length}
+              >
+                <Plus size={16} /> Nouveau devis
+              </button>
+            ) : (
+              <span className="badge">Consultation seule · documents réservés à l’administrateur</span>
+            )}
           </div>
           {w.demo && (
             <p className="registry-demo">
@@ -301,7 +312,7 @@ export function QuotesPage({
                                   change({ id: q.id });
                                 }}
                               >
-                                <Receipt size={14} /> {q.status === "Facturé" ? "Voir la facture" : "Convertir en facture"}
+                                <Receipt size={14} /> {q.status === "Facturé" ? "Voir la facture" : s.canWrite ? "Convertir en facture" : "Voir le devis"}
                               </button>
                             </td>
                           </tr>
@@ -377,7 +388,16 @@ export function QuotesPage({
               edit={() => setForm(open)}
             />
           )}
-          {form && <QuoteForm row={form === "new" ? null : form} close={() => setForm(null)} />}
+          {s.canWrite && (form || search.new) && (
+            <QuoteForm
+              row={form && form !== "new" ? form : null}
+              initialCase={search.new}
+              close={() => {
+                setForm(null);
+                if (search.new) change({ new: undefined });
+              }}
+            />
+          )}
         </>
       )}
     </WorkshopShell>
@@ -388,7 +408,7 @@ export function QuotesPage({
  * Originaux PDF archivés (accueil et responsable) : devis tels qu’envoyés et facture émise.
  * La facture étant figée, son original est déposé à la première ouverture s’il manque encore.
  */
-function useArchives(q: Quote, invoice: Invoice | null, issuer: Parameters<typeof createDocument>[1]) {
+function useArchives(q: Quote, invoice: Invoice | null, issuer: Parameters<typeof createDocument>[1], canWrite: boolean) {
   const w = useWorkshop();
   return useQuery({
     queryKey: ["quotes", "archives", w.user?.id, q.id, invoice?.id ?? "", q.send_attempt_id ?? ""],
@@ -407,7 +427,9 @@ function useArchives(q: Quote, invoice: Invoice | null, issuer: Parameters<typeo
         const path = invoiceArchivePath(invoice.number);
         const found = await store.list("factures", { search: `${invoice.number}.pdf` });
         if (found.error) throw found.error;
-        if (!found.data.some((f) => f.name === `${invoice.number}.pdf`)) {
+        const exists = found.data.some((f) => f.name === `${invoice.number}.pdf`);
+        if (!exists && !canWrite) return files;
+        if (!exists) {
           const pdf = await createDocument(
             { type: "Facture", date: invoice.issued_at, quoteNumber: q.number, quoteDate: q.created_at, ...invoice },
             invoice.issuer ?? issuer,
@@ -430,7 +452,8 @@ function QuoteDetail({ q, close, edit }: { q: Quote; close: () => void; edit: ()
   const [proofBusy, setProofBusy] = useState(false);
   const t = totals(q.lines, q.vat_rate);
   const invoice = useInvoiceOf(q.id);
-  const archives = useArchives(q, invoice, s.company);
+  const archives = useArchives(q, invoice, s.company, s.canWrite);
+  const split = insuranceSplit(t.ttc, q.insurance);
   const [checked, setChecked] = useState(false);
   const review = useServerFn(reviewQuote);
   const ai = useMutation({ mutationFn: () => review({ data: { quoteId: q.id } }) });
@@ -494,6 +517,20 @@ function QuoteDetail({ q, close, edit }: { q: Quote; close: () => void; edit: ()
           ))}
           <b>Total TTC {eur(t.ttc)}</b>
         </div>
+        {hasInsurance(split.insurance) && (
+          <div className="insurance-summary">
+            <span>
+              Assurance : <b>{split.insurance.name || "non précisée"}</b>
+              {split.insurance.claim_number ? ` · sinistre n° ${split.insurance.claim_number}` : ""}
+              {split.insurance.deductible > 0 ? ` · franchise ${eur(split.insurance.deductible)}` : ""}
+            </span>
+            <span>Prise en charge assurance {eur(split.covered)}</span>
+            <b>Reste à payer par le client {eur(split.customer)}</b>
+          </div>
+        )}
+        {!s.canWrite && (
+          <p className="form-hint">Consultation seule : la modification, l’envoi, l’accord et la facturation sont réservés à l’administrateur.</p>
+        )}
         {q.accepted_at && (
           <div className="alert-box">
             <Check size={18} />
@@ -538,7 +575,7 @@ function QuoteDetail({ q, close, edit }: { q: Quote; close: () => void; edit: ()
             </div>
           </div>
         )}
-        {q.status === "Accepté" && (
+        {s.canWrite && q.status === "Accepté" && (
           <div className="quote-review">
             <div className="quote-review-head">
               <b>Conversion du devis en facture</b>
@@ -581,7 +618,7 @@ function QuoteDetail({ q, close, edit }: { q: Quote; close: () => void; edit: ()
             </div>
           </div>
         )}
-        {q.status !== "Accepté" && q.status !== "Facturé" && (
+        {s.canWrite && q.status !== "Accepté" && q.status !== "Facturé" && (
           <div className="quote-review">
             <b>Conversion du devis en facture</b>
             <p className="form-hint">
@@ -596,7 +633,7 @@ function QuoteDetail({ q, close, edit }: { q: Quote; close: () => void; edit: ()
             </div>
           </div>
         )}
-        {(q.status === "Brouillon" || q.status === "Envoyé") && (
+        {s.canWrite && (q.status === "Brouillon" || q.status === "Envoyé") && (
           <div className="quote-review">
             <b>Accord reçu hors de l’application</b>
             <p className="form-hint">L’accord reste enregistrable même sans envoi Brevo. La date et le collaborateur sont ajoutés automatiquement.</p>
@@ -626,10 +663,10 @@ function QuoteDetail({ q, close, edit }: { q: Quote; close: () => void; edit: ()
           <button className="button secondary small" onClick={pdf}>
             <FileText size={14} /> Télécharger le PDF{q.status === "Brouillon" ? " brouillon" : ""}
           </button>
-          {q.status === "Brouillon" && (
+          {s.canWrite && q.status === "Brouillon" && (
             <button className="button secondary small" onClick={edit}>Modifier</button>
           )}
-          {q.status !== "Refusé" && (
+          {s.canWrite && q.status !== "Refusé" && (
             <button
               className="button secondary small"
               disabled={s.busy || s.missingCompanyFields.length > 0 || q.send_status === "En cours" || q.send_status === "Résultat à vérifier"}
@@ -700,7 +737,7 @@ function QuoteDetail({ q, close, edit }: { q: Quote; close: () => void; edit: ()
   );
 }
 
-function QuoteForm({ row, close }: { row: Quote | null; close: () => void }) {
+function QuoteForm({ row, close, initialCase }: { row: Quote | null; close: () => void; initialCase?: string | undefined }) {
   const w = useWorkshop(),
     s = useQuotes(),
     registry = useRegistry(),
@@ -708,7 +745,9 @@ function QuoteForm({ row, close }: { row: Quote | null; close: () => void }) {
   const cases = w.data.cases.filter((c) => !c.returned_at);
   const today = useMemo(() => isoDay(), []);
   const contact = (id: string) => quoteContact(w.data.cases.find((c) => c.id === id), registry.data);
-  const [caseId, setCaseId] = useState(row?.case_id ?? cases[0]?.id ?? "");
+  const [caseId, setCaseId] = useState(
+    row?.case_id ?? cases.find((c) => c.id === initialCase)?.id ?? cases[0]?.id ?? "",
+  );
   const first = contact(caseId);
   const [audience, setAudience] = useState<RateAudience>(() => audienceForCustomerKind(first.kind));
   const offered = applicableRates(s.rates, today, audience);
@@ -727,13 +766,24 @@ function QuoteForm({ row, close }: { row: Quote | null; close: () => void }) {
       ],
   );
   const vat = lines[0]?.vat_rate ?? row?.vat_rate ?? 20;
-  const set = (i: number, p: Partial<QuoteLine>) =>
+  // Tant que la ligne proposée n’a pas été touchée, un assistant la remplace au lieu de s’y ajouter.
+  const [pristine, setPristine] = useState(!row);
+  const [ins, setIns] = useState(() => readInsurance(row?.insurance));
+  const set = (i: number, p: Partial<QuoteLine>) => {
+    setPristine(false);
     setLines((ls) => ls.map((l, j) => (j === i ? { ...l, ...p } : l)));
+  };
+  const addLines = (added: QuoteLine[]) => {
+    setLines((ls) => (pristine ? added : [...ls, ...added]));
+    setPristine(false);
+  };
   const switchAudience = (next: RateAudience) => {
     setLines((ls) => repriceLines(ls, offered, applicableRates(s.rates, today, next)));
     setAudience(next);
   };
   const t = totals(lines, vat);
+  const split = insuranceSplit(t.ttc, ins);
+  const margin = partsMargin(lines);
   return (
     <Dialog open onOpenChange={(o) => !o && close()}>
       <DialogContent className="quote-dialog">
@@ -752,6 +802,7 @@ function QuoteForm({ row, close }: { row: Quote | null; close: () => void }) {
               customer_address: address,
               vat_rate: vat,
               lines,
+              insurance: ins,
             });
             close();
           }}
@@ -801,6 +852,7 @@ function QuoteForm({ row, close }: { row: Quote | null; close: () => void }) {
               </select>
             </label>
           </div>
+          <QuoteAssistants caseId={caseId} offered={offered} audience={audience === "Tous" ? "" : audience} today={today} onAdd={addLines} />
           <div className="form-section-title">Lignes</div>
           <div className="quote-line-edit quote-line-head" aria-hidden="true">
             <span>Prestation</span>
@@ -817,13 +869,13 @@ function QuoteForm({ row, close }: { row: Quote | null; close: () => void }) {
                 value={l.kind}
                 onChange={(e) => {
                   const k = offered.find((r) => r.service_key === e.target.value);
-                  if (!k) return set(i, { kind: e.target.value, label: e.target.value, unit_price: 0 });
+                  if (!k) return set(i, { kind: e.target.value, label: e.target.value, unit_price: 0, qty: e.target.value === "Remise" ? 1 : l.qty });
                   set(i, { kind: k.service_key, label: k.label, unit_price: k.price, vat_rate: k.vat_rate });
                 }}
               >
                 {offered.map((k) => (
                   <option key={k.service_key} value={k.service_key}>
-                    {k.label} · {k.pricing === "Horaire" ? "heure" : "forfait"}
+                    {k.label} · {k.pricing === "Horaire" ? "heure" : k.pricing === "Unitaire" ? "unité" : "forfait"}
                   </option>
                 ))}
                 {freeLineKinds.map((k) => (
@@ -846,12 +898,16 @@ function QuoteForm({ row, close }: { row: Quote | null; close: () => void }) {
                 onChange={(e) => set(i, { qty: Number(e.target.value) })}
               />
               <input
-                aria-label="Prix unitaire HT"
+                aria-label={l.kind === "Remise" ? "Montant de la remise HT" : "Prix unitaire HT"}
+                title={l.kind === "Remise" ? "Montant de la remise HT, déduit du total" : undefined}
                 type="number"
                 step="0.01"
                 min="0"
-                value={l.unit_price}
-                onChange={(e) => set(i, { unit_price: Number(e.target.value) })}
+                value={Math.abs(l.unit_price)}
+                onChange={(e) => {
+                  const v = Math.abs(Number(e.target.value));
+                  set(i, { unit_price: l.kind === "Remise" && v > 0 ? -v : v });
+                }}
               />
               <input
                 aria-label="TVA % de la ligne"
@@ -867,7 +923,10 @@ function QuoteForm({ row, close }: { row: Quote | null; close: () => void }) {
                 type="button"
                 className="icon-button"
                 aria-label="Supprimer la ligne"
-                onClick={() => setLines((ls) => ls.filter((_, j) => j !== i))}
+                onClick={() => {
+                  setPristine(false);
+                  setLines((ls) => ls.filter((_, j) => j !== i));
+                }}
               >
                 <Trash2 size={14} />
               </button>
@@ -877,11 +936,19 @@ function QuoteForm({ row, close }: { row: Quote | null; close: () => void }) {
             <button
               type="button"
               className="text-button"
-              onClick={() =>
-                setLines((ls) => [...ls, { kind: "Pièce", label: "Pièce", qty: 1, unit_price: 0, vat_rate: 20 }])
-              }
+              onClick={() => addLines([{ kind: "Pièce", label: "Pièce", qty: 1, unit_price: 0, vat_rate: 20 }])}
             >
               + Ajouter une ligne
+            </button>
+            <button
+              type="button"
+              className="text-button"
+              onClick={() => {
+                setPristine(false);
+                setLines((ls) => [...ls, { kind: "Remise", label: "Remise", qty: 1, unit_price: 0, vat_rate: vat }]);
+              }}
+            >
+              + Remise
             </button>
             {parts.parts.some((part) => part.active) && (
               <select
@@ -891,7 +958,7 @@ function QuoteForm({ row, close }: { row: Quote | null; close: () => void }) {
                   const part = parts.parts.find((item) => item.id === e.target.value);
                   if (!part) return;
                   const price = partSalePrice(part, parts.rules, audience === "Tous" ? "" : audience, today);
-                  setLines((ls) => [...ls, { kind: "Pièce", label: `${part.sku} · ${part.name}`, qty: 1, unit_price: price, vat_rate: part.vat_rate }]);
+                  addLines([{ kind: "Pièce", label: `${part.sku} · ${part.name}`, qty: 1, unit_price: price, vat_rate: part.vat_rate, cost: part.purchase_price }]);
                   e.target.value = "";
                 }}
               >
@@ -902,6 +969,40 @@ function QuoteForm({ row, close }: { row: Quote | null; close: () => void }) {
               </select>
             )}
           </div>
+          <div className="form-section-title">Assurance (facultatif)</div>
+          <div className="form-grid">
+            <label className="form-field">
+              <span>Nom de l’assurance</span>
+              <input value={ins.name} maxLength={120} onChange={(e) => setIns({ ...ins, name: e.target.value })} />
+            </label>
+            <label className="form-field">
+              <span>Numéro de sinistre</span>
+              <input value={ins.claim_number} maxLength={80} onChange={(e) => setIns({ ...ins, claim_number: e.target.value })} />
+            </label>
+            <label className="form-field">
+              <span>Franchise TTC (€)</span>
+              <input type="number" step="0.01" min="0" value={ins.deductible || ""} onChange={(e) => setIns({ ...ins, deductible: Math.max(0, Number(e.target.value)) })} />
+            </label>
+            <label className="form-field">
+              <span>Prise en charge par l’assurance TTC (€)</span>
+              <input type="number" step="0.01" min="0" value={ins.covered || ""} onChange={(e) => setIns({ ...ins, covered: Math.max(0, Number(e.target.value)) })} />
+            </label>
+          </div>
+          <div className="quote-actions">
+            <button
+              type="button"
+              className="text-button"
+              onClick={() => setIns({ ...ins, covered: Math.max(0, Math.round((t.ttc - ins.deductible) * 100) / 100) })}
+            >
+              Calculer la prise en charge : total TTC − franchise
+            </button>
+          </div>
+          {ins.covered > t.ttc && <p className="warning-text">La prise en charge dépasse le total du devis.</p>}
+          {margin.known > 0 && (
+            <p className="form-hint">
+              Information interne, jamais imprimée : marge sur les pièces dont le prix d’achat est connu {eur(margin.margin)} ({String(margin.rate).replace(".", ",")} %).
+            </p>
+          )}
           <div className="quote-totals">
             <span>HT {eur(t.ht)}</span>
             {t.rates.map((r) => (
@@ -910,6 +1011,12 @@ function QuoteForm({ row, close }: { row: Quote | null; close: () => void }) {
               </span>
             ))}
             <b>TTC {eur(t.ttc)}</b>
+            {ins.covered > 0 && (
+              <>
+                <span>Prise en charge assurance {eur(split.covered)}</span>
+                <b>Reste à payer par le client {eur(split.customer)}</b>
+              </>
+            )}
           </div>
           <button className="button primary full" disabled={s.busy}>
             Enregistrer le devis

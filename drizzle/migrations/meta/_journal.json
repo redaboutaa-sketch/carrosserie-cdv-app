@@ -134,6 +134,20 @@
       "when": 1797764268788,
       "tag": "0018_phase4_quality_control_access_hardening",
       "breakpoints": true
+    },
+    {
+      "idx": 19,
+      "version": "7",
+      "when": 1798050484579,
+      "tag": "0019_quote_generation_insurance_discount",
+      "breakpoints": true
+    },
+    {
+      "idx": 20,
+      "version": "7",
+      "when": 1798050552055,
+      "tag": "0020_quotes_admin_only_writes",
+      "breakpoints": true
     }
   ]
 }

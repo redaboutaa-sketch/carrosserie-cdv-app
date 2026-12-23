@@ -1,7 +1,7 @@
 import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
-import { applicableRates, isoDay, type ServiceRate } from "@/lib/rates";
+import { applicableRates, isoDay, pricingUnit, type ServiceRate } from "@/lib/rates";
 import { totals, type QuoteLine } from "@/lib/quotes";
 
 /**
@@ -26,7 +26,7 @@ export const reviewQuote = createServerFn({ method: "POST" })
     if (quote.error || rates.error || !quote.data) return fail("Ce devis est introuvable ou inaccessible.");
     const lines = (quote.data.lines as unknown as QuoteLine[]).slice(0, 200);
     const grid = applicableRates(rates.data as unknown as ServiceRate[], isoDay(), "Tous")
-      .map((r) => `${r.label} ${r.price} € HT (${r.pricing === "Horaire" ? "par heure" : "forfait"})`)
+      .map((r) => `${r.label} ${r.price} € HT (${pricingUnit(r.pricing)})`)
       .join(" ; ");
     const { streamResponse, GatewayError } = await import("@lovable.dev/ai-gateway");
     try {

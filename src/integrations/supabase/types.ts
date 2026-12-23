@@ -375,6 +375,7 @@ export type Database = {
           customer_email: string
           customer_name: string
           id: string
+          insurance: NonNullable<Json>
           issued_at: string
           issued_by: string | null
           issuer: NonNullable<Json>
@@ -391,6 +392,7 @@ export type Database = {
           customer_email?: string
           customer_name: string
           id?: string
+          insurance?: NonNullable<Json>
           issued_at?: string
           issued_by?: string | null
           issuer?: NonNullable<Json>
@@ -406,6 +408,7 @@ export type Database = {
           customer_email?: string
           customer_name?: string
           id?: string
+          insurance?: NonNullable<Json>
           issued_at?: string
           issued_by?: string | null
           issuer?: NonNullable<Json>
@@ -940,6 +943,7 @@ export type Database = {
           customer_email: string
           customer_name: string
           id: string
+          insurance: NonNullable<Json>
           lines: NonNullable<Json>
           number: string
           send_attempt_id: string | null
@@ -967,6 +971,7 @@ export type Database = {
           customer_email?: string
           customer_name: string
           id?: string
+          insurance?: NonNullable<Json>
           lines?: NonNullable<Json>
           number?: string
           send_attempt_id?: string | null
@@ -993,6 +998,7 @@ export type Database = {
           customer_email?: string
           customer_name?: string
           id?: string
+          insurance?: NonNullable<Json>
           lines?: NonNullable<Json>
           number?: string
           send_attempt_id?: string | null
@@ -1064,6 +1070,7 @@ export type Database = {
         Row: {
           active: boolean
           audience: string
+          category: string
           created_at: string
           created_by: string | null
           effective_from: string
@@ -1078,6 +1085,7 @@ export type Database = {
         Insert: {
           active?: boolean
           audience?: string
+          category?: string
           created_at?: string
           created_by?: string | null
           effective_from?: string
@@ -1091,6 +1099,7 @@ export type Database = {
         Update: {
           active?: boolean
           audience?: string
+          category?: string
           created_at?: string
           created_by?: string | null
           effective_from?: string

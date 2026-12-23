@@ -84,6 +84,7 @@ export async function sendQuoteEmailForId(
         lines: quote.lines,
         vat_rate: quote.vat_rate,
         accepted: quote.accepted_at,
+        insurance: quote.insurance,
       },
       issuer,
     );

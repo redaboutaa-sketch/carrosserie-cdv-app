@@ -1,5 +1,7 @@
 import {
   company as defaultCompany,
+  hasInsurance,
+  insuranceSplit,
   invoiceMentions,
   lineTotal,
   lineVatRate,
@@ -7,6 +9,7 @@ import {
   rateLabel,
   totals,
   type CompanyInfo,
+  type QuoteInsurance,
   type QuoteLine,
 } from "./quotes";
 import logoAsset from "@/assets/logo-carrosserie-vendeville.png.asset.json";
@@ -38,6 +41,7 @@ export type DocumentData = {
   quoteDate?: string | undefined;
   serviceDate?: string | undefined;
   draft?: boolean | undefined;
+  insurance?: Partial<QuoteInsurance> | undefined;
 };
 
 const M = 12.4; // marge gauche (35 pt)
@@ -255,10 +259,21 @@ export async function createDocument(doc: DocumentData, issuer: CompanyInfo = de
     ...vatRows.map(([label, val]): [string, string, boolean] => [label, val, false]),
     ["Total TTC", eur(t.ttc), true],
   ];
+  // Assurance : la prise en charge est déduite du reste à payer, le total du document ne change pas.
+  const split = insuranceSplit(t.ttc, doc.insurance);
+  const insured = hasInsurance(split.insurance);
+  if (split.covered > 0) summaryRows.push(["Prise en charge assurance", `- ${eur(split.covered)}`, false]);
+  const insuranceNotes = insured
+    ? [
+        split.insurance.name.trim() && `Assurance : ${split.insurance.name.trim()}`,
+        split.insurance.claim_number.trim() && `Sinistre n° ${split.insurance.claim_number.trim()}`,
+        split.insurance.deductible > 0 && `Franchise : ${eur(split.insurance.deductible)}`,
+      ].filter((x): x is string => !!x)
+    : [];
   const rowStep = 8.2;
   const boxH = 17.5;
   const totalsH = summaryRows.length * rowStep + boxH + 1;
-  const leftCardH = 35;
+  const leftCardH = 35 + (insuranceNotes.length ? insuranceNotes.length * 4.6 + 2 : 0);
   const summaryH = Math.max(totalsH, leftCardH);
   if (y + 6 + summaryH > CONTENT_BOTTOM) newPage();
   const sumTop = y + 6;
@@ -292,6 +307,11 @@ export async function createDocument(doc: DocumentData, issuer: CompanyInfo = de
     }
   }
 
+  if (insuranceNotes.length) {
+    pdf.setTextColor(...INK).setFont("helvetica", "normal").setFontSize(8.5);
+    insuranceNotes.forEach((note, i) => pdf.text(clean(wrap(note, leftCardW - 10)[0] ?? note), M + 5.2, sumTop + 35 + i * 4.6));
+  }
+
   // Colonne droite : Total HT, TVA, Total TTC + encadré NET À PAYER / MONTANT DU DEVIS
   const totX = 106.8;
   let totY = sumTop + 5;
@@ -315,9 +335,13 @@ export async function createDocument(doc: DocumentData, issuer: CompanyInfo = de
   const boxY = totY - 2.6;
   pdf.setFillColor(...NAVY).roundedRect(boxX, boxY, boxW, boxH, 3, 3, "F");
   pdf.setTextColor(...ICE).setFont("helvetica", "bold").setFontSize(8.5);
-  pdf.text(doc.type === "Facture" ? "NET À PAYER" : "MONTANT DU DEVIS", boxX + 5.2, boxY + 6.1);
+  pdf.text(
+    split.covered > 0 ? "RESTE À PAYER PAR LE CLIENT" : doc.type === "Facture" ? "NET À PAYER" : "MONTANT DU DEVIS",
+    boxX + 5.2,
+    boxY + 6.1,
+  );
   pdf.setTextColor(255).setFont("helvetica", "bold").setFontSize(20.5);
-  pdf.text(clean(eur(t.ttc)), R - 5.2, boxY + 13.4, { align: "right" });
+  pdf.text(clean(eur(split.covered > 0 ? split.customer : t.ttc)), R - 5.2, boxY + 13.4, { align: "right" });
 
   // 6. Mentions légales au-dessus du pied de page
   y = Math.max(sumTop + leftCardH, boxY + boxH) + 4.5;

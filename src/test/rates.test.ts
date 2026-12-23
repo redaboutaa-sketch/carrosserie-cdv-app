@@ -14,6 +14,7 @@ const change = (p: Partial<RateInput>): RateInput => ({
   service_key: "T1",
   label: "Main-d’œuvre T1",
   pricing: "Horaire",
+  category: "Carrosserie",
   price: 95,
   vat_rate: 20,
   audience: "Tous",

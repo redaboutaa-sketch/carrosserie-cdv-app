@@ -52,3 +52,5 @@ use the editor.
 - Quote/invoice lines carry their own `vat_rate` (fallback: the document rate); per-rate totals come from `totals()` in `src/lib/quotes.ts` and SQL `document_ttc`, which must stay identical.
 - Sent quotes and issued invoices are archived as original PDFs in the private office-only `archives` bucket (insert/read only, never replaced or deleted).
 - Vehicle return requires a quality check validated by a responsable, enforced in `case_action` (`quality` before `return`, reset when a task reopens) and mirrored in the demo reducer.
+- Quote assistants (mécanique, carrosserie, pare-brise) only build lines through pure functions in `src/lib/quote-builders.ts`; lines stay editable, discounts are `Remise` lines with a negative price, and insurance cover lowers the customer balance, never the document total.
+- Commercial document writes (quote save/accept/refuse/send/invoice, archive upload) are responsable-only in the RPCs and in `canWrite`; accueil keeps read access.

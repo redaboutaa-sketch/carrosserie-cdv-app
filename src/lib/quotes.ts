@@ -6,7 +6,31 @@ export const quoteStatuses = ["Brouillon", "Envoyé", "Accepté", "Refusé", "Fa
 export type QuoteStatus = (typeof quoteStatuses)[number];
 export const acceptMethods = ["Signature", "E-mail", "Courrier"] as const;
 /** `vat_rate` : taux de TVA propre à la ligne ; absent sur les anciens documents, qui gardent le taux du document. */
-export type QuoteLine = { kind: string; label: string; qty: number; unit_price: number; vat_rate?: number };
+export type QuoteLine = {
+  kind: string;
+  label: string;
+  qty: number;
+  unit_price: number;
+  vat_rate?: number;
+  /** Prix d’achat unitaire HT : information interne, jamais imprimée sur un document client. */
+  cost?: number;
+};
+/** Assurance d’un devis ou d’une facture : la prise en charge réduit le reste à payer par le client, jamais le total. */
+export type QuoteInsurance = { name: string; claim_number: string; deductible: number; covered: number };
+export const emptyInsurance: QuoteInsurance = { name: "", claim_number: "", deductible: 0, covered: 0 };
+export function readInsurance(raw: unknown): QuoteInsurance {
+  const r = (raw && typeof raw === "object" ? raw : {}) as Record<string, unknown>;
+  const num = (v: unknown) => (typeof v === "number" && Number.isFinite(v) && v > 0 ? v : 0);
+  const text = (v: unknown) => (typeof v === "string" ? v : "");
+  return { name: text(r["name"]), claim_number: text(r["claim_number"]), deductible: num(r["deductible"]), covered: num(r["covered"]) };
+}
+export const hasInsurance = (i: QuoteInsurance) => !!(i.name.trim() || i.claim_number.trim() || i.deductible > 0 || i.covered > 0);
+/** Répartition du total TTC : part réglée par l’assurance et reste à payer par le client. */
+export function insuranceSplit(ttc: number, raw: unknown) {
+  const i = readInsurance(raw);
+  const covered = Math.min(i.covered, Math.max(ttc, 0));
+  return { insurance: i, covered, customer: Math.round((ttc - covered) * 100) / 100 };
+}
 
 export const companySchema = z.object({
   company_name: z.string(),
@@ -64,6 +88,7 @@ export type Quote = {
   send_attempt_id: string | null;
   send_origin: string;
   created_at: string;
+  insurance?: Partial<QuoteInsurance>;
 };
 export type Invoice = {
   id: string;
@@ -78,6 +103,7 @@ export type Invoice = {
   vat_rate: number;
   issued_at: string;
   issuer?: CompanyInfo;
+  insurance?: Partial<QuoteInsurance>;
 };
 export type QuoteInput = {
   case_id: string;
@@ -86,10 +112,11 @@ export type QuoteInput = {
   customer_address: string;
   lines: QuoteLine[];
   vat_rate: number;
+  insurance?: QuoteInsurance;
 };
 
 /** Lignes libres toujours disponibles ; les prestations tarifées viennent de la grille (src/lib/rates.ts). */
-export const freeLineKinds = ["Pièce", "Autre"] as const;
+export const freeLineKinds = ["Pièce", "Autre", "Remise"] as const;
 
 export const quoteMentions = [
   "Devis gratuit, valable 30 jours à compter de sa date d’émission.",
@@ -147,12 +174,20 @@ export function validateQuote(p: QuoteInput) {
   if (!p.case_id) throw Error("Choisissez le dossier du véhicule");
   if (!p.customer_name.trim()) throw Error("Renseignez le client");
   if (!p.lines.length) throw Error("Ajoutez au moins une ligne");
+  // Seule une ligne « Remise » porte un montant négatif.
   for (const l of p.lines)
-    if (!l.label.trim() || !(l.qty > 0) || !(l.unit_price >= 0))
+    if (!l.label.trim() || !(l.qty > 0) || !(l.kind === "Remise" ? l.unit_price <= 0 : l.unit_price >= 0))
       throw Error("Ligne de devis invalide");
+  for (const l of p.lines) if (l.cost !== undefined && !(l.cost >= 0)) throw Error("Prix d’achat invalide");
   if (!(p.vat_rate >= 0)) throw Error("Taux de TVA invalide");
   for (const l of p.lines)
     if (l.vat_rate !== undefined && !(l.vat_rate >= 0 && l.vat_rate <= 100)) throw Error("Taux de TVA invalide");
+  const t = totals(p.lines, p.vat_rate);
+  if (t.ht < 0) throw Error("Le total du devis ne peut pas être négatif");
+  if (p.insurance) {
+    if (!(p.insurance.deductible >= 0) || !(p.insurance.covered >= 0)) throw Error("Montant d’assurance invalide");
+    if (p.insurance.covered > t.ttc) throw Error("La prise en charge de l’assurance dépasse le total du devis");
+  }
 }
 export function quoteSendLabel(q: Pick<Quote, "send_status" | "sent_at">) {
   if (q.send_status) return q.send_status;
@@ -193,6 +228,7 @@ export function quoteDemo(
         vehicle: `${c.brand} ${c.model} · ${c.plate}`,
         lines: input.lines,
         vat_rate: input.vat_rate,
+        insurance: input.insurance ?? emptyInsurance,
         status: "Brouillon",
         accepted_at: null,
         accepted_method: null,
@@ -222,6 +258,7 @@ export function quoteDemo(
       customer_address: input.customer_address,
       lines: input.lines,
       vat_rate: input.vat_rate,
+      insurance: input.insurance ?? emptyInsurance,
     });
   } else if (action === "accept") {
     if (q.status !== "Brouillon" && q.status !== "Envoyé")
@@ -262,6 +299,7 @@ export function quoteDemo(
       vat_rate: q.vat_rate,
       issued_at: now,
       issuer: structuredClone(company),
+      insurance: readInsurance(q.insurance),
     });
     q.status = "Facturé";
   }

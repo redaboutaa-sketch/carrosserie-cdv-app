@@ -1,4 +1,13 @@
 # Travail en cours
+## Cahier « Automatisation des devis et factures » (23 décembre 2026)
+- [x] Lot 1 — génération assistée des devis : bouton « Générer un devis » depuis le dossier, assistants Mécanique / Carrosserie / Pare-brise, reprise des pièces du dossier, remise, assurance (franchise, prise en charge, reste à charge) sur devis, facture et PDF, tarifs unitaires et activité dans la grille. Vérifié en démonstration (devis mécanique 144 € TTC, reste client 44 €, PDF relu) ; 96 tests.
+- [x] Lot 1 bis — décision du 23 décembre 2026 : création, modification, envoi, accord et facturation des devis réservés à l’administrateur (responsable) en base et dans l’écran ; l’accueil consulte seulement.
+- [ ] Lot 1 — restes : non essayé avec le compte responsable réel ni avec un compte accueil réel ; tarifs mécanique / pare-brise / ADAS / impact à saisir par l’administrateur dans la grille (aucun prix inventé) ; la validation du devis saisie dans le dossier atelier (référence + mode) reste ouverte à l’accueil ; prix et règlements étaient déjà réservés au responsable.
+- [ ] Lot 2 — factures brouillon modifiables, conversion du devis en brouillon, facture directe depuis le dossier sans devis, historique de conversion.
+- [ ] Lot 3 — avoirs (total / partiel, motif, solde, PDF, plafond au reste à créditer).
+- [ ] Lot 4 — import d’un rapport d’expertise par IA (PDF ou image), tableau modifiable, comparaison expert / tarifs internes, rapport complémentaire.
+- [ ] Lot 5 — documents commerciaux, prix et règlements réservés à l’administrateur (en attente de la réponse sur l’accueil), changement d’administrateur sécurisé, trois modèles PDF, aperçu / impression, rentabilité avec remises et avoirs, dossier véhicule unique (assurance, sinistre, expertises, règlements).
+
 ## Cahier complet « OPTIMISATION DE L’ERP » (second envoi du 19 décembre 2026)
 - [x] Phase 1 — planning : onglet « Planning » (jour / semaine / mois, par salarié ou par poste, glisser-déposer, rendez-vous depuis le dossier, liste « À planifier », conflits, créneaux libres, urgences, restitution prévue, taux d’occupation, congés et absences, couleurs par activité) ; horaires et postes dans Paramètres. Vérifié en démonstration, puis en réel avec un compte et un dossier fictifs supprimés ensuite ; 56 tests.
 - [x] Phase 1 — chronomètre salarié : Commencer / Pause / Reprendre / Terminer tenu côté serveur, un seul chronomètre par salarié, notification « Temps prévu dépassé ». Vérifié avec un compte d’essai fictif.

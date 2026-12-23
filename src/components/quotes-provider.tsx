@@ -40,6 +40,8 @@ const Ctx = createContext<null | {
   loading: boolean;
   error: boolean;
   allowed: boolean;
+  /** Création, modification, envoi, accord et facturation : administrateur (responsable) uniquement. */
+  canWrite: boolean;
   busy: boolean;
   company: CompanyInfo;
   missingCompanyFields: string[];
@@ -162,6 +164,7 @@ export function QuotesProvider({ children }: { children: ReactNode }) {
         loading: !w.demo && q.isLoading,
         error: !w.demo && q.isError,
         allowed,
+        canWrite: w.demo || w.role === "responsable",
         busy: m.isPending,
         company: currentCompany,
         missingCompanyFields: companyMissingFields(currentCompany),

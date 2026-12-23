@@ -430,6 +430,11 @@ export function VehicleDetail({ id }: { id: string }) {
       </div>
       <p className="detail-reason">{c.reason}</p>
       {c.notes && <p className="internal-note">Note interne · {c.notes}</p>}
+      {(w.demo || w.role === "responsable") && !c.returned_at && (
+        <Link className="button primary small generate-quote" to="/devis" search={{ new: c.id }} onClick={() => w.openCase(null)}>
+          <FileText size={14} /> Générer un devis
+        </Link>
+      )}
       {office && !c.returned_at && (
         <button className="text-button" onClick={() => setEditReception(!editReception)}>
           Modifier les coordonnées et notes
