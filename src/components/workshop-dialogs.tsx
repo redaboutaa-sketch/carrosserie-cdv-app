@@ -31,6 +31,7 @@ import { Plate, StatusBadge, Category, Progress, dateLabel } from "./workshop-sh
 import { caseStatus, smsStatusLabel, taskCategories, taskStatuses, type Task } from "@/lib/workshop";
 import { PlanForm, planSummary } from "./plan-form";
 import { acceptMethods } from "@/lib/quotes";
+import { ExpertiseReports } from "./expertise-reports";
 export function Modal({
   title,
   description,
@@ -497,7 +498,7 @@ export function VehicleDetail({ id }: { id: string }) {
         </div>
       )}
       <div className="detail-tabs" role="tablist">
-        {["Interventions", "Devis", "Documents", "Historique", "SMS"].map((t) => (
+        {["Interventions", "Devis", ...(office ? ["Expertises"] : []), "Documents", "Historique", "SMS"].map((t) => (
           <button
             role="tab"
             aria-selected={tab === t}
@@ -684,6 +685,7 @@ export function VehicleDetail({ id }: { id: string }) {
             <Documents caseId={id} pdfOnly canUpload={office} />
           </>
         )}
+        {tab === "Expertises" && office && <ExpertiseReports key={id} caseId={id} />}
         {tab === "Documents" && <Documents caseId={id} canUpload={office} />}
         {tab === "Historique" && (
           <div className="timeline">

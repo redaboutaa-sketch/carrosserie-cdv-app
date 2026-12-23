@@ -1,5 +1,5 @@
 import { useRef, useState } from "react";
-import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useQueryClient } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
 import { AlertTriangle, FileUp, Plus, Trash2 } from "lucide-react";
 import { toast } from "sonner";
@@ -18,8 +18,8 @@ import {
   type ExpertiseCategory,
   type ExpertiseLine,
   type ExpertiseReport,
-  type SavedExpertise,
 } from "@/lib/expertise";
+import { openExpertiseOriginal, useExpertiseReports } from "./expertise-reports";
 import type { QuoteInsurance, QuoteLine } from "@/lib/quotes";
 import type { ServiceRate } from "@/lib/rates";
 import { useWorkshop } from "./workshop-provider";
@@ -56,16 +56,7 @@ export function ExpertisePanel({
   const [file, setFile] = useState({ path: "", name: "" });
   const [busy, setBusy] = useState(false);
   const [mode, setMode] = useState<"expert" | "interne">("expert");
-  const saved = useQuery({
-    queryKey: ["quotes", "expertises", w.user?.id, caseId],
-    enabled: !w.demo && !!w.user && !!caseId,
-    queryFn: async ({ signal }) => {
-      const r = await supabase.from("expertise_reports").select("*").eq("case_id", caseId).order("created_at").limit(50).abortSignal(signal);
-      if (r.error) throw r.error;
-      return r.data.map((x) => ({ ...x, data: expertiseSchema.parse(x.data) })) as SavedExpertise[];
-    },
-  });
-  const reports = w.demo ? s.demoExpertises.filter((r) => r.case_id === caseId) : (saved.data ?? []);
+  const { reports } = useExpertiseReports(caseId);
   const initial = reports[0];
   const set = (p: Partial<ExpertiseReport>) => setReport((r) => (r ? { ...r, ...p } : r));
   const setLine = (i: number, p: Partial<ExpertiseLine>) =>
@@ -148,11 +139,7 @@ export function ExpertisePanel({
                 <button
                   type="button"
                   className="text-button"
-                  onClick={async () => {
-                    const { data, error } = await supabase.storage.from("dossiers").createSignedUrl(r.file_path, 60);
-                    if (error || !data) return void toast.error("Le fichier n’a pas pu être ouvert");
-                    window.open(data.signedUrl, "_blank", "noopener");
-                  }}
+                  onClick={() => void openExpertiseOriginal(r.file_path)}
                 >
                   Ouvrir le fichier
                 </button>
