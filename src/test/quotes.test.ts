@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { makeDemo } from "@/lib/workshop";
-import { company, companyMissingFields, lineTotal, quoteContact, quoteDemo, totals, type QuoteState } from "@/lib/quotes";
+import { company, companyMissingFields, draftDemo, lineTotal, quoteContact, quoteDemo, totals, type QuoteInput, type QuoteState } from "@/lib/quotes";
 import { createDocument } from "@/lib/quote-pdf";
 
 const cases = makeDemo().cases;
@@ -171,5 +171,64 @@ describe("devis", () => {
     expect(qOut).toContain("DEVIS");
     expect(qOut).toContain("ACCORD CLIENT");
     expect(qOut).toContain("MONTANT DU DEVIS");
+  });
+});
+
+describe("factures brouillon et facturation directe", () => {
+  const cases = makeDemo().cases;
+  const now = "2026-12-23T10:00:00Z";
+  const input: QuoteInput = {
+    case_id: cases[0]!.id,
+    customer_name: "Client fictif",
+    customer_email: "",
+    customer_address: "",
+    vat_rate: 20,
+    lines: [{ kind: "Pièce", label: "Pièce fictive", qty: 1, unit_price: 100, vat_rate: 20 }],
+  };
+  const accepted = () => {
+    const s = quoteDemo({ quotes: [], invoices: [], seq: { quote: 0, invoice: 0 } }, "save", null, input, now, cases);
+    return quoteDemo(s, "accept", s.quotes[0]!.id, { method: "Signature" }, now, cases);
+  };
+  it("convertit un devis accepté en un seul brouillon modifiable, sans numéro, en conservant le devis", () => {
+    const s0 = accepted();
+    const a = draftDemo(s0, "from_quote", s0.quotes[0]!.id, {}, now, cases);
+    const again = draftDemo(a.state, "from_quote", s0.quotes[0]!.id, {}, now, cases);
+    expect(again.id).toBe(a.id);
+    expect(again.state.drafts).toHaveLength(1);
+    expect(again.state.invoices).toHaveLength(0);
+    expect(again.state.quotes[0]?.status).toBe("Accepté");
+    const edited = draftDemo(again.state, "save", a.id, { ...input, lines: [{ ...input.lines[0]!, unit_price: 150 }] }, now, cases);
+    expect(edited.state.drafts?.[0]?.lines[0]?.unit_price).toBe(150);
+    expect(edited.state.quotes[0]?.lines[0]?.unit_price).toBe(100);
+  });
+  it("l’émission crée la facture numérotée avec les montants du brouillon, supprime le brouillon et marque le devis Facturé", () => {
+    const s0 = accepted();
+    const a = draftDemo(s0, "from_quote", s0.quotes[0]!.id, {}, now, cases);
+    const edited = draftDemo(a.state, "save", a.id, { ...input, lines: [{ ...input.lines[0]!, unit_price: 150 }] }, now, cases);
+    const issued = draftDemo(edited.state, "issue", a.id, {}, now, cases);
+    expect(issued.state.drafts).toHaveLength(0);
+    expect(issued.state.invoices[0]).toMatchObject({ number: "F-2026-0001", quote_id: s0.quotes[0]!.id });
+    expect(totals(issued.state.invoices[0]!.lines, 20).ttc).toBe(180);
+    expect(issued.state.quotes[0]?.status).toBe("Facturé");
+    expect(() => draftDemo(issued.state, "from_quote", s0.quotes[0]!.id, {}, now, cases)).toThrow("déjà facturé");
+  });
+  it("refuse de convertir un devis non accepté", () => {
+    const s = quoteDemo({ quotes: [], invoices: [], seq: { quote: 0, invoice: 0 } }, "save", null, input, now, cases);
+    expect(() => draftDemo(s, "from_quote", s.quotes[0]!.id, {}, now, cases)).toThrow("accepté");
+  });
+  it("facture directement un dossier sans devis", () => {
+    const a = draftDemo({ quotes: [], invoices: [], seq: { quote: 0, invoice: 0 } }, "save", null, input, now, cases);
+    expect(a.state.drafts?.[0]).toMatchObject({ quote_id: null, case_id: cases[0]!.id });
+    const issued = draftDemo(a.state, "issue", a.id, {}, now, cases);
+    expect(issued.state.invoices[0]).toMatchObject({ number: "F-2026-0001", quote_id: null });
+    expect(issued.state.quotes).toHaveLength(0);
+  });
+  it("supprimer un brouillon ne crée aucune facture et laisse le devis accepté", () => {
+    const s0 = accepted();
+    const a = draftDemo(s0, "from_quote", s0.quotes[0]!.id, {}, now, cases);
+    const removed = draftDemo(a.state, "delete", a.id, {}, now, cases);
+    expect(removed.state.drafts).toHaveLength(0);
+    expect(removed.state.invoices).toHaveLength(0);
+    expect(removed.state.quotes[0]?.status).toBe("Accepté");
   });
 });

@@ -93,7 +93,8 @@ export type Quote = {
 export type Invoice = {
   id: string;
   number: string;
-  quote_id: string;
+  /** Absent pour une facture émise directement depuis le dossier, sans devis. */
+  quote_id: string | null;
   case_id: string;
   customer_name: string;
   customer_email: string;
@@ -104,6 +105,21 @@ export type Invoice = {
   issued_at: string;
   issuer?: CompanyInfo;
   insurance?: Partial<QuoteInsurance>;
+};
+/** Facture brouillon : sans numéro, entièrement modifiable ; son émission crée la facture définitive. */
+export type InvoiceDraft = {
+  id: string;
+  case_id: string;
+  quote_id: string | null;
+  customer_name: string;
+  customer_email: string;
+  customer_address: string;
+  vehicle: string;
+  lines: QuoteLine[];
+  vat_rate: number;
+  insurance?: Partial<QuoteInsurance>;
+  created_at: string;
+  updated_at: string;
 };
 export type QuoteInput = {
   case_id: string;
@@ -197,7 +213,8 @@ export function quoteSendLabel(q: Pick<Quote, "send_status" | "sent_at">) {
 export type QuoteState = {
   quotes: Quote[];
   invoices: Invoice[];
-  seq: { quote: number; invoice: number };
+  seq: { quote: number; invoice: number; draft?: number };
+  drafts?: InvoiceDraft[];
 };
 const year = (now: string) => now.slice(0, 4);
 const pad = (n: number) => String(n).padStart(4, "0");
@@ -330,4 +347,101 @@ export function makeQuoteDemo(cases: Case[]): QuoteState {
       cases,
     );
   return s;
+}
+
+export type DraftAction = "from_quote" | "save" | "delete" | "issue";
+/** Démonstration des factures brouillon ; mêmes règles que la fonction `invoice_draft_action` de Lovable Cloud. */
+export function draftDemo(
+  s: QuoteState,
+  action: DraftAction,
+  id: string | null,
+  p: Partial<QuoteInput>,
+  now: string,
+  cases: Case[] = [],
+): { state: QuoteState; id: string } {
+  const d: QuoteState = structuredClone(s);
+  const drafts = (d.drafts ??= []);
+  const nextId = () => {
+    d.seq.draft = (d.seq.draft ?? 0) + 1;
+    return `draft-${d.seq.draft}`;
+  };
+  if (action === "from_quote") {
+    const q = d.quotes.find((x) => x.id === id);
+    if (!q) throw Error("Devis introuvable");
+    if (d.invoices.some((i) => i.quote_id === q.id)) throw Error("Ce devis est déjà facturé");
+    const existing = drafts.find((x) => x.quote_id === q.id);
+    if (existing) return { state: d, id: existing.id };
+    if (q.status !== "Accepté") throw Error("Seul un devis accepté peut être converti en facture");
+    const draft: InvoiceDraft = {
+      id: nextId(),
+      case_id: q.case_id,
+      quote_id: q.id,
+      customer_name: q.customer_name,
+      customer_email: q.customer_email,
+      customer_address: q.customer_address,
+      vehicle: q.vehicle,
+      lines: structuredClone(q.lines),
+      vat_rate: q.vat_rate,
+      insurance: readInsurance(q.insurance),
+      created_at: now,
+      updated_at: now,
+    };
+    drafts.unshift(draft);
+    return { state: d, id: draft.id };
+  }
+  if (action === "save") {
+    const input = p as QuoteInput;
+    validateQuote(input);
+    const fields = {
+      customer_name: input.customer_name,
+      customer_email: input.customer_email,
+      customer_address: input.customer_address,
+      lines: input.lines,
+      vat_rate: input.vat_rate,
+      insurance: input.insurance ?? emptyInsurance,
+      updated_at: now,
+    };
+    if (!id) {
+      const c = cases.find((x) => x.id === input.case_id);
+      if (!c) throw Error("Dossier introuvable");
+      const draft: InvoiceDraft = { id: nextId(), case_id: c.id, quote_id: null, vehicle: `${c.brand} ${c.model} · ${c.plate}`, created_at: now, ...fields };
+      drafts.unshift(draft);
+      return { state: d, id: draft.id };
+    }
+    const draft = drafts.find((x) => x.id === id);
+    if (!draft) throw Error("Brouillon de facture introuvable");
+    Object.assign(draft, fields);
+    return { state: d, id: draft.id };
+  }
+  const draft = drafts.find((x) => x.id === id);
+  if (!draft) throw Error("Brouillon de facture introuvable");
+  if (action === "issue") {
+    const q = draft.quote_id ? d.quotes.find((x) => x.id === draft.quote_id) : undefined;
+    if (draft.quote_id) {
+      if (d.invoices.some((i) => i.quote_id === draft.quote_id)) throw Error("Ce devis est déjà facturé");
+      if (q?.status !== "Accepté") throw Error("Seul un devis accepté peut être facturé");
+      q.status = "Facturé";
+    }
+    d.seq.invoice += 1;
+    const invoice: Invoice = {
+      id: `invoice-${d.seq.invoice}`,
+      number: `F-${year(now)}-${pad(d.seq.invoice)}`,
+      quote_id: draft.quote_id,
+      case_id: draft.case_id,
+      customer_name: draft.customer_name,
+      customer_email: draft.customer_email,
+      customer_address: draft.customer_address,
+      vehicle: draft.vehicle,
+      lines: structuredClone(draft.lines),
+      vat_rate: draft.vat_rate,
+      issued_at: now,
+      issuer: structuredClone(company),
+      insurance: readInsurance(draft.insurance),
+    };
+    d.invoices.unshift(invoice);
+    d.drafts = drafts.filter((x) => x.id !== draft.id);
+    return { state: d, id: invoice.id };
+  }
+  d.drafts = drafts.filter((x) => x.id !== draft.id);
+  return { state: d, id: draft.id };
 }

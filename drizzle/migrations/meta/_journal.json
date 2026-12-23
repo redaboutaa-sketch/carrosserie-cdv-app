@@ -148,6 +148,13 @@
       "when": 1798050552055,
       "tag": "0020_quotes_admin_only_writes",
       "breakpoints": true
+    },
+    {
+      "idx": 21,
+      "version": "7",
+      "when": 1798052247996,
+      "tag": "0021_invoice_drafts_direct_invoicing",
+      "breakpoints": true
     }
   ]
 }

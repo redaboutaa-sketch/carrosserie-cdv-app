@@ -9,10 +9,13 @@ import {
   company as demoLegalCompany,
   companyMissingFields,
   companySchema,
+  draftDemo,
   makeQuoteDemo,
   quoteDemo,
   validateQuote,
   type CompanyInfo,
+  type DraftAction,
+  type InvoiceDraft,
   type Invoice,
   type Quote,
   type QuoteInput,
@@ -34,6 +37,9 @@ const Ctx = createContext<null | {
   /** Démonstration uniquement : les listes réelles sont paginées côté serveur par la page Devis. */
   demoQuotes: Quote[];
   demoInvoices: Invoice[];
+  demoDrafts: InvoiceDraft[];
+  /** Factures brouillon : renvoie l’identifiant du brouillon, ou de la facture après émission. */
+  actDraft: (a: DraftAction, id: string | null, p?: Partial<QuoteInput>) => Promise<string>;
   rates: ServiceRate[];
   saveRate: (input: RateInput) => Promise<void>;
   savingRate: boolean;
@@ -125,6 +131,33 @@ export function QuotesProvider({ children }: { children: ReactNode }) {
     },
     onError: (e) => toast.error(e instanceof Error ? e.message : "L’action a échoué"),
   });
+  const draftMutation = useMutation({
+    mutationFn: async ({ a, id, p }: { a: DraftAction; id: string | null; p: Partial<QuoteInput> }) => {
+      if (a === "save") validateQuote(p as QuoteInput);
+      if (w.demo) {
+        const next = draftDemo(demo, a, id, p, new Date().toISOString(), w.data.cases);
+        setDemo(next.state);
+        return next.id;
+      }
+      const { data, error } = await supabase.rpc("invoice_draft_action", { p_action: a, p_id: id as string, p_data: p as never });
+      if (error) throw Error(error.message);
+      await qc.invalidateQueries({ queryKey: ["quotes"] });
+      await qc.invalidateQueries({ queryKey: ["atelier"] });
+      await qc.invalidateQueries({ queryKey: ["case-search"] });
+      if (a === "issue") await qc.invalidateQueries({ queryKey: ["profit"] });
+      return data as string;
+    },
+    onSuccess: (_id, { a }) =>
+      toast.success(
+        {
+          from_quote: "Facture brouillon prête · modifiable avant émission",
+          save: "Brouillon de facture enregistré",
+          delete: "Brouillon de facture supprimé",
+          issue: "Facture émise · elle n’est plus modifiable",
+        }[a],
+      ),
+    onError: (e) => toast.error(e instanceof Error ? e.message : "L’action a échoué"),
+  });
   const companyMutation = useMutation({
     mutationFn: async (info: CompanyInfo) => {
       const parsed = companySchema.parse(info);
@@ -158,6 +191,8 @@ export function QuotesProvider({ children }: { children: ReactNode }) {
       value={{
         demoQuotes: demo.quotes,
         demoInvoices: demo.invoices,
+        demoDrafts: demo.drafts ?? [],
+        actDraft: (a, id, p = {}) => draftMutation.mutateAsync({ a, id, p }),
         rates: w.demo ? demoRates : (q.data?.rates ?? []),
         saveRate: (input) => rateMutation.mutateAsync(input),
         savingRate: rateMutation.isPending,
@@ -165,7 +200,7 @@ export function QuotesProvider({ children }: { children: ReactNode }) {
         error: !w.demo && q.isError,
         allowed,
         canWrite: w.demo || w.role === "responsable",
-        busy: m.isPending,
+        busy: m.isPending || draftMutation.isPending,
         company: currentCompany,
         missingCompanyFields: companyMissingFields(currentCompany),
         saveCompany: (info) => companyMutation.mutateAsync(info),

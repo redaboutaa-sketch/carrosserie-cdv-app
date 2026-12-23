@@ -435,6 +435,11 @@ export function VehicleDetail({ id }: { id: string }) {
           <FileText size={14} /> Générer un devis
         </Link>
       )}
+      {(w.demo || w.role === "responsable") && (
+        <Link className="button secondary small generate-quote" to="/devis" search={{ tab: "factures", invoice: c.id }} onClick={() => w.openCase(null)}>
+          <FileText size={14} /> Générer une facture
+        </Link>
+      )}
       {office && !c.returned_at && (
         <button className="text-button" onClick={() => setEditReception(!editReception)}>
           Modifier les coordonnées et notes

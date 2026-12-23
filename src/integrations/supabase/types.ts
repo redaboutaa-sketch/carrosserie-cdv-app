@@ -326,6 +326,73 @@ export type Database = {
         }
         Relationships: []
       }
+      invoice_drafts: {
+        Row: {
+          case_id: string
+          created_at: string
+          created_by: string | null
+          customer_address: string
+          customer_email: string
+          customer_name: string
+          id: string
+          insurance: NonNullable<Json>
+          lines: NonNullable<Json>
+          quote_id: string | null
+          updated_at: string
+          updated_by: string | null
+          vat_rate: number
+          vehicle: string
+        }
+        ComputedFields: never
+        Insert: {
+          case_id: string
+          created_at?: string
+          created_by?: string | null
+          customer_address?: string
+          customer_email?: string
+          customer_name: string
+          id?: string
+          insurance?: NonNullable<Json>
+          lines: NonNullable<Json>
+          quote_id?: string | null
+          updated_at?: string
+          updated_by?: string | null
+          vat_rate?: number
+          vehicle?: string
+        }
+        Update: {
+          case_id?: string
+          created_at?: string
+          created_by?: string | null
+          customer_address?: string
+          customer_email?: string
+          customer_name?: string
+          id?: string
+          insurance?: NonNullable<Json>
+          lines?: NonNullable<Json>
+          quote_id?: string | null
+          updated_at?: string
+          updated_by?: string | null
+          vat_rate?: number
+          vehicle?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "invoice_drafts_case_id_fkey"
+            columns: ["case_id"]
+            isOneToOne: false
+            referencedRelation: "cases"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "invoice_drafts_quote_id_fkey"
+            columns: ["quote_id"]
+            isOneToOne: false
+            referencedRelation: "quotes"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       invoice_payments: {
         Row: {
           amount: number
@@ -381,7 +448,7 @@ export type Database = {
           issuer: NonNullable<Json>
           lines: NonNullable<Json>
           number: string
-          quote_id: string
+          quote_id: string | null
           vat_rate: number
           vehicle: string
         }
@@ -398,7 +465,7 @@ export type Database = {
           issuer?: NonNullable<Json>
           lines: NonNullable<Json>
           number?: string
-          quote_id: string
+          quote_id?: string | null
           vat_rate: number
           vehicle?: string
         }
@@ -414,7 +481,7 @@ export type Database = {
           issuer?: NonNullable<Json>
           lines?: NonNullable<Json>
           number?: string
-          quote_id?: string
+          quote_id?: string | null
           vat_rate?: number
           vehicle?: string
         }
@@ -1523,6 +1590,10 @@ export type Database = {
       has_role: {
         Args: { r: Database["public"]["Enums"]["app_role"]; u: string }
         Returns: boolean
+      }
+      invoice_draft_action: {
+        Args: { p_action: string; p_data: Json; p_id: string }
+        Returns: string
       }
       is_office: { Args: Record<PropertyKey, never>; Returns: boolean }
       is_staff: { Args: Record<PropertyKey, never>; Returns: boolean }

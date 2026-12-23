@@ -39,7 +39,7 @@ use the editor.
 
 - Keep customer/vehicle schemas and demo registry rules in `src/lib/registry.ts`, and shared registry state in `src/components/registry-provider.tsx`, so navigation preserves ephemeral demo edits.
 - Registry records are office-only, written through role-checked RPCs; case links are explicit and never rewrite historical reception fields.
-- Quote/invoice rules, rates and legal mentions live in `src/lib/quotes.ts` (PDF in `src/lib/quote-pdf.ts`); Cloud writes go through `quote_action` RPC only; invoices are immutable snapshots with chronological numbering.
+- Quote/invoice rules, rates and legal mentions live in `src/lib/quotes.ts` (PDF in `src/lib/quote-pdf.ts`); Cloud writes go through the `quote_action` and `invoice_draft_action` RPCs only; invoices are immutable snapshots with chronological numbering, created by issuing an editable `invoice_drafts` row (from an accepted quote or directly from a case, `quote_id` nullable) so numbers are never consumed by drafts.
 - Brand visuals: the real logo is the CDN asset `src/assets/logo-carrosserie-vendeville.png.asset.json`, shown unframed on dark zones whose colour matches its background; accent blue = `--primary`, taupe = `--border`/`--secondary`; status colours stay semantic.
 - AI quote review (`src/lib/quote-review.functions.ts`) is advisory only; invoicing requires an explicit human confirmation checkbox in the quote detail.
 - Server functions receive the user session through `src/lib/supabase-auth-attacher.ts`, which must pass the bearer token as request `headers` (not `sendContext`); otherwise every `requireSupabaseAuth` call fails as unauthorized.
