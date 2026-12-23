@@ -18,6 +18,7 @@ import {
   Paperclip,
   Mail,
   PackagePlus,
+  FileSearch,
 } from "lucide-react";
 import { toast } from "sonner";
 import { useServerFn } from "@tanstack/react-start";
@@ -433,6 +434,11 @@ export function VehicleDetail({ id }: { id: string }) {
       {(w.demo || w.role === "responsable") && !c.returned_at && (
         <Link className="button primary small generate-quote" to="/devis" search={{ new: c.id }} onClick={() => w.openCase(null)}>
           <FileText size={14} /> Générer un devis
+        </Link>
+      )}
+      {(w.demo || w.role === "responsable") && !c.returned_at && (
+        <Link className="button secondary small generate-quote" to="/devis" search={{ new: c.id, assistant: "expertise" }} onClick={() => w.openCase(null)}>
+          <FileSearch size={14} /> Importer une expertise
         </Link>
       )}
       {(w.demo || w.role === "responsable") && (

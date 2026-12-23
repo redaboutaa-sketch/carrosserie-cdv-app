@@ -11,6 +11,7 @@ export const Route = createFileRoute("/devis")({
     new: z.string().optional(),
     invoice: z.string().optional(),
     draft: z.string().optional(),
+    assistant: z.string().optional(),
   }),
   head: () => ({
     meta: [

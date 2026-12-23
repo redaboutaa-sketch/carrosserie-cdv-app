@@ -54,3 +54,6 @@ use the editor.
 - Vehicle return requires a quality check validated by a responsable, enforced in `case_action` (`quality` before `return`, reset when a task reopens) and mirrored in the demo reducer.
 - Quote assistants (mécanique, carrosserie, pare-brise) only build lines through pure functions in `src/lib/quote-builders.ts`; lines stay editable, discounts are `Remise` lines with a negative price, and insurance cover lowers the customer balance, never the document total.
 - Commercial document writes (quote save/accept/refuse/send/invoice, archive upload) are responsable-only in the RPCs and in `canWrite`; accueil keeps read access.
+- Expertise import rules (missing/uncertain data, expert vs internal rates, report comparison) live in `src/lib/expertise.ts`; the AI reading (`expertise.server.ts`) is a proposal only, never fills a missing amount, and reports are saved through the admin-only `save_expertise_report` RPC with files under `<case>/expertises/` in `dossiers`.
+- PDF model (mécanique / carrosserie / pare-brise) is the stored `template` or derived by `documentModel`; sections come from `documentSections` in `src/lib/quotes.ts`, so totals never depend on the model.
+- Role changes go only through `set_staff_role` and `transfer_admin` (primary admin in `admin_settings`, log in `role_changes`); the mirrored rules stay in `src/lib/team.ts`.

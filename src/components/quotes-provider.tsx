@@ -21,6 +21,7 @@ import {
   type QuoteInput,
   type QuoteState,
 } from "@/lib/quotes";
+import type { ExpertiseReport, SavedExpertise } from "@/lib/expertise";
 import { makeRateDemo, rateDemo, validateRate, type RateInput, type ServiceRate } from "@/lib/rates";
 
 const fictitiousDemoCompany: CompanyInfo = {
@@ -38,6 +39,9 @@ const Ctx = createContext<null | {
   demoQuotes: Quote[];
   demoInvoices: Invoice[];
   demoDrafts: InvoiceDraft[];
+  /** Rapports d’expertise validés pendant la démonstration (jamais enregistrés). */
+  demoExpertises: SavedExpertise[];
+  addDemoExpertise: (caseId: string, fileName: string, data: ExpertiseReport) => void;
   /** Factures brouillon : renvoie l’identifiant du brouillon, ou de la facture après émission. */
   actDraft: (a: DraftAction, id: string | null, p?: Partial<QuoteInput>) => Promise<string>;
   rates: ServiceRate[];
@@ -61,6 +65,7 @@ export function QuotesProvider({ children }: { children: ReactNode }) {
   const qc = useQueryClient();
   const runSendQuote = useServerFn(sendQuoteEmail);
   const [demo, setDemo] = useState<QuoteState>(() => makeQuoteDemo(w.data.cases));
+  const [demoExpertises, setDemoExpertises] = useState<SavedExpertise[]>([]);
   const [demoRates, setDemoRates] = useState<ServiceRate[]>(makeRateDemo);
   const allowed = w.demo || w.role === "accueil" || w.role === "responsable";
   const q = useQuery({
@@ -192,6 +197,20 @@ export function QuotesProvider({ children }: { children: ReactNode }) {
         demoQuotes: demo.quotes,
         demoInvoices: demo.invoices,
         demoDrafts: demo.drafts ?? [],
+        demoExpertises,
+        addDemoExpertise: (caseId, fileName, data) =>
+          setDemoExpertises((rows) => [
+            ...rows,
+            {
+              id: `expertise-${rows.length + 1}`,
+              case_id: caseId,
+              kind: rows.some((r) => r.case_id === caseId) ? "Complémentaire" : "Initial",
+              file_path: "",
+              file_name: fileName,
+              data,
+              created_at: new Date().toISOString(),
+            },
+          ]),
         actDraft: (a, id, p = {}) => draftMutation.mutateAsync({ a, id, p }),
         rates: w.demo ? demoRates : (q.data?.rates ?? []),
         saveRate: (input) => rateMutation.mutateAsync(input),

@@ -56,6 +56,25 @@ export type Database = {
           },
         ]
       }
+      admin_settings: {
+        Row: {
+          id: number
+          primary_admin_id: string | null
+          updated_at: string
+        }
+        ComputedFields: never
+        Insert: {
+          id?: number
+          primary_admin_id?: string | null
+          updated_at?: string
+        }
+        Update: {
+          id?: number
+          primary_admin_id?: string | null
+          updated_at?: string
+        }
+        Relationships: []
+      }
       cases: {
         Row: {
           brand: string
@@ -295,6 +314,48 @@ export type Database = {
           },
         ]
       }
+      expertise_reports: {
+        Row: {
+          case_id: string
+          created_at: string
+          created_by: string | null
+          data: NonNullable<Json>
+          file_name: string
+          file_path: string
+          id: string
+          kind: string
+        }
+        ComputedFields: never
+        Insert: {
+          case_id: string
+          created_at?: string
+          created_by?: string | null
+          data: NonNullable<Json>
+          file_name?: string
+          file_path?: string
+          id?: string
+          kind: string
+        }
+        Update: {
+          case_id?: string
+          created_at?: string
+          created_by?: string | null
+          data?: NonNullable<Json>
+          file_name?: string
+          file_path?: string
+          id?: string
+          kind?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "expertise_reports_case_id_fkey"
+            columns: ["case_id"]
+            isOneToOne: false
+            referencedRelation: "cases"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       fixed_costs: {
         Row: {
           created_at: string
@@ -338,6 +399,7 @@ export type Database = {
           insurance: NonNullable<Json>
           lines: NonNullable<Json>
           quote_id: string | null
+          template: string
           updated_at: string
           updated_by: string | null
           vat_rate: number
@@ -355,6 +417,7 @@ export type Database = {
           insurance?: NonNullable<Json>
           lines: NonNullable<Json>
           quote_id?: string | null
+          template?: string
           updated_at?: string
           updated_by?: string | null
           vat_rate?: number
@@ -371,6 +434,7 @@ export type Database = {
           insurance?: NonNullable<Json>
           lines?: NonNullable<Json>
           quote_id?: string | null
+          template?: string
           updated_at?: string
           updated_by?: string | null
           vat_rate?: number
@@ -449,6 +513,7 @@ export type Database = {
           lines: NonNullable<Json>
           number: string
           quote_id: string | null
+          template: string
           vat_rate: number
           vehicle: string
         }
@@ -466,6 +531,7 @@ export type Database = {
           lines: NonNullable<Json>
           number?: string
           quote_id?: string | null
+          template?: string
           vat_rate: number
           vehicle?: string
         }
@@ -482,6 +548,7 @@ export type Database = {
           lines?: NonNullable<Json>
           number?: string
           quote_id?: string | null
+          template?: string
           vat_rate?: number
           vehicle?: string
         }
@@ -1022,6 +1089,7 @@ export type Database = {
           sent_at: string | null
           sent_by: string | null
           status: string
+          template: string
           vat_rate: number
           vehicle: string
         }
@@ -1050,6 +1118,7 @@ export type Database = {
           sent_at?: string | null
           sent_by?: string | null
           status?: string
+          template?: string
           vat_rate?: number
           vehicle?: string
         }
@@ -1077,6 +1146,7 @@ export type Database = {
           sent_at?: string | null
           sent_by?: string | null
           status?: string
+          template?: string
           vat_rate?: number
           vehicle?: string
         }
@@ -1132,6 +1202,37 @@ export type Database = {
             referencedColumns: ["id"]
           },
         ]
+      }
+      role_changes: {
+        Row: {
+          actor_id: string | null
+          created_at: string
+          id: string
+          new_role: string
+          note: string
+          old_role: string
+          user_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          actor_id?: string | null
+          created_at?: string
+          id?: string
+          new_role?: string
+          note?: string
+          old_role?: string
+          user_id: string
+        }
+        Update: {
+          actor_id?: string | null
+          created_at?: string
+          id?: string
+          new_role?: string
+          note?: string
+          old_role?: string
+          user_id?: string
+        }
+        Relationships: []
       }
       service_rates: {
         Row: {
@@ -1626,6 +1727,7 @@ export type Database = {
       save_absence: { Args: { p_data: Json }; Returns: string }
       save_company_settings: { Args: { p_data: Json }; Returns: undefined }
       save_customer: { Args: { p_data: Json; p_id?: string }; Returns: string }
+      save_expertise_report: { Args: { p_data: Json }; Returns: string }
       save_fixed_cost: { Args: { p_data: Json; p_id: string }; Returns: string }
       save_invoice_payment: { Args: { p_data: Json }; Returns: string }
       save_labor_cost: { Args: { p_data: Json }; Returns: string }
@@ -1658,6 +1760,10 @@ export type Database = {
       }
       task_timer: {
         Args: { p_action: string; p_id: string }
+        Returns: undefined
+      }
+      transfer_admin: {
+        Args: { p_keep: boolean; p_user: string }
         Returns: undefined
       }
       update_purchase_order: {

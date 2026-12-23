@@ -1,3 +1,6 @@
+/* oxlint-disable unicorn/no-abusive-eslint-disable */
+/* oxlint-disable */
+/* eslint-disable */
 export type { GeneratedModelsBySurface } from "@lovable.dev/ai-gateway";
 
 declare module "@lovable.dev/ai-gateway" {
@@ -25,9 +28,6 @@ declare module "@lovable.dev/ai-gateway" {
     "openai/gpt-4o-mini-transcribe": Record<string, never>;
     "openai/gpt-4o-mini-tts": Record<string, never>;
     "openai/gpt-4o-transcribe": Record<string, never>;
-    "openai/gpt-5": { replacedBy: "openai/gpt-6-sol" };
-    "openai/gpt-5-mini": { replacedBy: "openai/gpt-6-luna" };
-    "openai/gpt-5-nano": { replacedBy: "openai/gpt-6-luna" };
     "openai/gpt-5.2": { replacedBy: "openai/gpt-5.6-sol" };
     "openai/gpt-5.4-nano": { replacedBy: "openai/gpt-6-luna" };
     "openai/gpt-5.4-pro": { replacedBy: "openai/gpt-5.5-pro" };
@@ -45,6 +45,9 @@ declare module "@lovable.dev/ai-gateway" {
     "google/gemini-3.1-flash-lite-preview": { replacedBy: "google/gemini-3.1-flash-lite" };
     "google/gemini-3.6-flash": { replacedBy: "google/gemini-3.8-flash" };
     "google/gemini-embedding-2-preview": { replacedBy: "google/gemini-embedding-2" };
+    "openai/gpt-5": { replacedBy: "openai/gpt-6-sol" };
+    "openai/gpt-5-mini": { replacedBy: "openai/gpt-6-luna" };
+    "openai/gpt-5-nano": { replacedBy: "openai/gpt-6-luna" };
     "openai/gpt-image-1-mini": { replacedBy: "openai/gpt-image-2.5-flare" };
   }
 }

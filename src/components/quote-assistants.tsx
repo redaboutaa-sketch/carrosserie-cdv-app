@@ -1,12 +1,13 @@
 import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { Wrench, Car, GlassWater, Trash2 } from "lucide-react";
+import { Wrench, Car, GlassWater, Trash2, FileSearch } from "lucide-react";
+import { ExpertisePanel } from "./expertise-import";
 import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
 import { useWorkshop } from "./workshop-provider";
 import { useParts } from "./parts-provider";
 import { partSalePrice, type PartRequest } from "@/lib/parts";
-import type { QuoteLine } from "@/lib/quotes";
+import type { QuoteInsurance, QuoteLine } from "@/lib/quotes";
 import type { ServiceRate } from "@/lib/rates";
 import {
   bodyworkLines,
@@ -25,7 +26,7 @@ const num = (s: string) => {
   return Number.isFinite(n) ? n : 0;
 };
 const optional = (s: string) => (s.trim() ? num(s) : null);
-type Mode = "meca" | "carro" | "vitre";
+type Mode = "meca" | "carro" | "vitre" | "expertise";
 type Row = { label: string; qty: string; cost: string; price: string; vat_rate?: number };
 const emptyRow: Row = { label: "", qty: "1", cost: "", price: "" };
 
@@ -106,14 +107,24 @@ export function QuoteAssistants({
   audience,
   today,
   onAdd,
+  onInsurance,
+  vat,
+  target,
+  initialMode,
 }: {
   caseId: string;
   offered: ServiceRate[];
   audience: string;
   today: string;
   onAdd: (lines: QuoteLine[]) => void;
+  /** Assurance, sinistre et franchise lus sur un rapport d’expertise. */
+  onInsurance: (p: Partial<QuoteInsurance>) => void;
+  vat: number;
+  /** « au devis » ou « à la facture ». */
+  target: string;
+  initialMode?: string | undefined;
 }) {
-  const [mode, setMode] = useState<Mode | null>(null);
+  const [mode, setMode] = useState<Mode | null>(initialMode === "expertise" ? "expertise" : null);
   const caseParts = useCaseParts(caseId, audience, today);
   const add = (build: () => QuoteLine[]) => {
     try {
@@ -129,6 +140,7 @@ export function QuoteAssistants({
     { id: "meca", label: "Mécanique", icon: Wrench },
     { id: "carro", label: "Carrosserie", icon: Car },
     { id: "vitre", label: "Pare-brise", icon: GlassWater },
+    { id: "expertise", label: "Importer une expertise", icon: FileSearch },
   ];
   return (
     <div className="assistant">
@@ -149,6 +161,7 @@ export function QuoteAssistants({
       {mode === "meca" && <Mechanic offered={offered} caseParts={caseParts} add={add} />}
       {mode === "carro" && <Bodywork offered={offered} add={add} />}
       {mode === "vitre" && <Windshield offered={offered} add={add} />}
+      {mode === "expertise" && <ExpertisePanel caseId={caseId} offered={offered} vat={vat} target={target} onAdd={onAdd} onInsurance={onInsurance} />}
     </div>
   );
 }

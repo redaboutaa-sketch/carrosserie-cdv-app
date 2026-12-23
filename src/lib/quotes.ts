@@ -32,6 +32,43 @@ export function insuranceSplit(ttc: number, raw: unknown) {
   return { insurance: i, covered, customer: Math.round((ttc - covered) * 100) / 100 };
 }
 
+/** Modèle de document PDF ; une valeur vide laisse l’application choisir selon les lignes. */
+export const documentModels = ["mecanique", "carrosserie", "pare-brise"] as const;
+export type DocumentModel = (typeof documentModels)[number];
+export const documentModelLabels: Record<DocumentModel, string> = { mecanique: "Mécanique", carrosserie: "Carrosserie", "pare-brise": "Pare-brise" };
+const bodyKinds = ["T1", "T2", "T3", "Peinture", "Ingrédients"];
+export function documentModel(lines: Pick<QuoteLine, "kind" | "label">[], template?: string | null): DocumentModel {
+  if (documentModels.includes(template as DocumentModel)) return template as DocumentModel;
+  if (lines.some((l) => /pare-brise|vitrage|lunette arrière|vitre |toit vitré|calibrage adas|impact/i.test(l.label))) return "pare-brise";
+  if (lines.some((l) => bodyKinds.includes(l.kind) || /carrosserie|peinture|débosselage/i.test(l.label))) return "carrosserie";
+  return "mecanique";
+}
+const sectionOrder: Record<DocumentModel, string[]> = {
+  mecanique: ["Main-d’œuvre et prestations", "Pièces", "Fournitures et divers", "Remise"],
+  carrosserie: ["Main-d’œuvre carrosserie", "Peinture", "Pièces", "Autres prestations", "Remise"],
+  "pare-brise": ["Vitrage et fournitures", "Main-d’œuvre et prestations", "Compléments", "Remise"],
+};
+function sectionOf(l: Pick<QuoteLine, "kind">, model: DocumentModel): string {
+  const names = sectionOrder[model];
+  if (l.kind === "Remise") return "Remise";
+  if (model === "carrosserie") {
+    if (["T1", "T2", "T3"].includes(l.kind)) return names[0]!;
+    if (l.kind === "Peinture" || l.kind === "Ingrédients") return names[1]!;
+    return l.kind === "Pièce" ? names[2]! : names[3]!;
+  }
+  if (model === "pare-brise") return l.kind === "Pièce" ? names[0]! : l.kind === "Autre" ? names[2]! : names[1]!;
+  return l.kind === "Pièce" ? names[1]! : l.kind === "Autre" ? names[2]! : names[0]!;
+}
+/** Lignes regroupées par rubrique selon le modèle ; l’ordre de saisie est conservé dans chaque rubrique. */
+export function documentSections<L extends QuoteLine>(lines: L[], model: DocumentModel): { title: string; lines: L[]; ht: number }[] {
+  return sectionOrder[model]
+    .map((title) => {
+      const own = lines.filter((l) => sectionOf(l, model) === title);
+      return { title, lines: own, ht: own.reduce((s, l) => s + cents(l.qty * l.unit_price), 0) / 100 };
+    })
+    .filter((x) => x.lines.length > 0);
+}
+
 export const companySchema = z.object({
   company_name: z.string(),
   address: z.string(),
@@ -89,6 +126,7 @@ export type Quote = {
   send_origin: string;
   created_at: string;
   insurance?: Partial<QuoteInsurance>;
+  template?: string;
 };
 export type Invoice = {
   id: string;
@@ -105,6 +143,7 @@ export type Invoice = {
   issued_at: string;
   issuer?: CompanyInfo;
   insurance?: Partial<QuoteInsurance>;
+  template?: string;
 };
 /** Facture brouillon : sans numéro, entièrement modifiable ; son émission crée la facture définitive. */
 export type InvoiceDraft = {
@@ -118,6 +157,7 @@ export type InvoiceDraft = {
   lines: QuoteLine[];
   vat_rate: number;
   insurance?: Partial<QuoteInsurance>;
+  template?: string;
   created_at: string;
   updated_at: string;
 };
@@ -129,6 +169,7 @@ export type QuoteInput = {
   lines: QuoteLine[];
   vat_rate: number;
   insurance?: QuoteInsurance;
+  template?: string;
 };
 
 /** Lignes libres toujours disponibles ; les prestations tarifées viennent de la grille (src/lib/rates.ts). */
@@ -200,6 +241,7 @@ export function validateQuote(p: QuoteInput) {
     if (l.vat_rate !== undefined && !(l.vat_rate >= 0 && l.vat_rate <= 100)) throw Error("Taux de TVA invalide");
   const t = totals(p.lines, p.vat_rate);
   if (t.ht < 0) throw Error("Le total du devis ne peut pas être négatif");
+  if (p.template && !documentModels.includes(p.template as DocumentModel)) throw Error("Modèle de document invalide");
   if (p.insurance) {
     if (!(p.insurance.deductible >= 0) || !(p.insurance.covered >= 0)) throw Error("Montant d’assurance invalide");
     if (p.insurance.covered > t.ttc) throw Error("La prise en charge de l’assurance dépasse le total du devis");
@@ -246,6 +288,7 @@ export function quoteDemo(
         lines: input.lines,
         vat_rate: input.vat_rate,
         insurance: input.insurance ?? emptyInsurance,
+        template: input.template ?? "",
         status: "Brouillon",
         accepted_at: null,
         accepted_method: null,
@@ -276,6 +319,7 @@ export function quoteDemo(
       lines: input.lines,
       vat_rate: input.vat_rate,
       insurance: input.insurance ?? emptyInsurance,
+      template: input.template ?? q.template ?? "",
     });
   } else if (action === "accept") {
     if (q.status !== "Brouillon" && q.status !== "Envoyé")
@@ -317,6 +361,7 @@ export function quoteDemo(
       issued_at: now,
       issuer: structuredClone(company),
       insurance: readInsurance(q.insurance),
+      template: q.template ?? "",
     });
     q.status = "Facturé";
   }
@@ -383,6 +428,7 @@ export function draftDemo(
       lines: structuredClone(q.lines),
       vat_rate: q.vat_rate,
       insurance: readInsurance(q.insurance),
+      template: q.template ?? "",
       created_at: now,
       updated_at: now,
     };
@@ -400,6 +446,7 @@ export function draftDemo(
       vat_rate: input.vat_rate,
       insurance: input.insurance ?? emptyInsurance,
       updated_at: now,
+      ...(input.template !== undefined ? { template: input.template } : {}),
     };
     if (!id) {
       const c = cases.find((x) => x.id === input.case_id);
@@ -437,6 +484,7 @@ export function draftDemo(
       issued_at: now,
       issuer: structuredClone(company),
       insurance: readInsurance(draft.insurance),
+      template: draft.template ?? "",
     };
     d.invoices.unshift(invoice);
     d.drafts = drafts.filter((x) => x.id !== draft.id);

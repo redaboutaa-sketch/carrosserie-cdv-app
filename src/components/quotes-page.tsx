@@ -30,6 +30,9 @@ import {
   acceptMethods,
   freeLineKinds,
   hasInsurance,
+  documentModel,
+  documentModelLabels,
+  documentModels,
   insuranceSplit,
   readInsurance,
   invoiceArchivePath,
@@ -55,7 +58,8 @@ import {
   repriceLines,
   type RateAudience,
 } from "@/lib/rates";
-import { createDocument, downloadDocument } from "@/lib/quote-pdf";
+import { createDocument, documentBlob, downloadDocument } from "@/lib/quote-pdf";
+import { PdfPreviewButton } from "./pdf-preview";
 import { QuoteAssistants } from "./quote-assistants";
 import { partsMargin } from "@/lib/quote-builders";
 
@@ -73,6 +77,8 @@ export type QuotesSearch = {
   invoice?: string | undefined;
   /** Facture brouillon ouverte. */
   draft?: string | undefined;
+  /** Assistant ouvert d’emblée dans le nouveau devis (« expertise » depuis le dossier). */
+  assistant?: string | undefined;
 };
 const PAGE_SIZE = 25;
 type InvoiceRow = Invoice & { quote_number?: string | undefined };
@@ -492,9 +498,10 @@ export function QuotesPage({
             <QuoteForm
               row={form && form !== "new" ? form : null}
               initialCase={search.new}
+              assistant={search.assistant}
               close={() => {
                 setForm(null);
-                if (search.new) change({ new: undefined });
+                if (search.new) change({ new: undefined, assistant: undefined });
               }}
             />
           )}
@@ -556,17 +563,14 @@ function QuoteDetail({ q, close, edit, toDraft }: { q: Quote; close: () => void;
   const split = insuranceSplit(t.ttc, q.insurance);
   const review = useServerFn(reviewQuote);
   const ai = useMutation({ mutationFn: () => review({ data: { quoteId: q.id } }) });
-  const pdf = () =>
-    downloadDocument(
-      {
-        type: "Devis",
-        date: q.created_at,
-        accepted: q.accepted_at,
-        draft: q.status === "Brouillon" || s.missingCompanyFields.length > 0,
-        ...q,
-      },
-      s.company,
-    );
+  const quoteDoc = {
+    type: "Devis" as const,
+    date: q.created_at,
+    accepted: q.accepted_at,
+    draft: q.status === "Brouillon" || s.missingCompanyFields.length > 0,
+    ...q,
+  };
+  const pdf = () => downloadDocument(quoteDoc, s.company);
   async function acceptQuote() {
     let proofPath = "";
     setProofBusy(true);
@@ -776,6 +780,18 @@ function QuoteDetail({ q, close, edit, toDraft }: { q: Quote; close: () => void;
               <Send size={14} /> {q.sent_at ? "Renvoyer avec PDF" : "Envoyer avec PDF"}
             </button>
           )}
+          <PdfPreviewButton label="Aperçu et impression du devis" build={() => documentBlob(quoteDoc, s.company)} />
+          {invoice && (
+            <PdfPreviewButton
+              label="Aperçu de la facture"
+              build={() =>
+                documentBlob(
+                  { type: "Facture", date: invoice.issued_at, quoteNumber: q.number, quoteDate: q.created_at, ...invoice },
+                  invoice.issuer ?? s.company,
+                )
+              }
+            />
+          )}
           {invoice && (
             <button
               className="button primary small"
@@ -900,6 +916,10 @@ function DraftDetail({ d, close, edit }: { d: DraftRow; close: () => void; edit:
           </div>
         )}
         <div className="quote-actions">
+          <PdfPreviewButton
+            label="Aperçu et impression"
+            build={() => documentBlob({ type: "Facture", number: "BROUILLON", date: d.updated_at, draft: true, quoteNumber: d.quote_number, ...d }, s.company)}
+          />
           <button
             className="button secondary small"
             onClick={() =>
@@ -971,6 +991,7 @@ function QuoteForm({
   initialCase,
   kind = "quote",
   onSaved,
+  assistant,
 }: {
   row: Quote | InvoiceDraft | null;
   close: () => void;
@@ -978,6 +999,7 @@ function QuoteForm({
   /** « invoice » : le même formulaire enregistre une facture brouillon au lieu d’un devis. */
   kind?: "quote" | "invoice";
   onSaved?: (id: string) => void;
+  assistant?: string | undefined;
 }) {
   const w = useWorkshop(),
     s = useQuotes(),
@@ -1012,6 +1034,7 @@ function QuoteForm({
   // Tant que la ligne proposée n’a pas été touchée, un assistant la remplace au lieu de s’y ajouter.
   const [pristine, setPristine] = useState(!row);
   const [ins, setIns] = useState(() => readInsurance(row?.insurance));
+  const [template, setTemplate] = useState(row?.template ?? "");
   const set = (i: number, p: Partial<QuoteLine>) => {
     setPristine(false);
     setLines((ls) => ls.map((l, j) => (j === i ? { ...l, ...p } : l)));
@@ -1054,6 +1077,7 @@ function QuoteForm({
               vat_rate: vat,
               lines,
               insurance: ins,
+              template,
             };
             if (invoice) {
               const id = await s.actDraft("save", row?.id ?? null, payload);
@@ -1109,8 +1133,29 @@ function QuoteForm({
                 ))}
               </select>
             </label>
+            <label className="form-field">
+              <span>Modèle du document PDF</span>
+              <select value={template} onChange={(e) => setTemplate(e.target.value)}>
+                <option value="">Automatique · {documentModelLabels[documentModel(lines)]}</option>
+                {documentModels.map((m) => (
+                  <option key={m} value={m}>
+                    {documentModelLabels[m]}
+                  </option>
+                ))}
+              </select>
+            </label>
           </div>
-          <QuoteAssistants caseId={caseId} offered={offered} audience={audience === "Tous" ? "" : audience} today={today} onAdd={addLines} />
+          <QuoteAssistants
+            caseId={caseId}
+            offered={offered}
+            audience={audience === "Tous" ? "" : audience}
+            today={today}
+            onAdd={addLines}
+            onInsurance={(p) => setIns((i) => ({ ...i, ...p }))}
+            vat={vat}
+            target={invoice ? "à la facture" : "au devis"}
+            initialMode={row ? undefined : assistant}
+          />
           <div className="form-section-title">Lignes</div>
           <div className="quote-line-edit quote-line-head" aria-hidden="true">
             <span>Prestation</span>
