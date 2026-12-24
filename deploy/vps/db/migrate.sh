@@ -19,3 +19,5 @@ for tag in $(python3 -I -c 'import json,sys;print("\n".join(e["tag"] for e in js
   { echo "BEGIN;"; sed 's/--> statement-breakpoint//' "$f"; echo ";"; echo "INSERT INTO cdv_ops.applied_migrations(name,sha256) VALUES('$tag','$sum');"; echo "COMMIT;"; } | psqlc >/dev/null
   echo "appliquée: $tag"
 done
+# Les tables créées par une migration héritent de TRUNCATE pour anon/authenticated (privilèges par défaut) : on le retire.
+[[ $DRY == 1 ]] || echo "revoke truncate, trigger, references on all tables in schema public from anon, authenticated;" | psqlc

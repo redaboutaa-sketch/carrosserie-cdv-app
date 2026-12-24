@@ -15,3 +15,5 @@ GRANT USAGE, SELECT ON ALL SEQUENCES IN SCHEMA public TO service_role;
 
 -- Moindre privilège : TRUNCATE ignore la RLS ; ni l'anonyme ni les comptes connectés n'en ont l'usage.
 revoke truncate, trigger, references on all tables in schema public from anon, authenticated;
+-- Journal des comptes : en ajout seul, y compris pour service_role (migration 0024).
+do $$ begin if to_regclass('public.role_changes') is not null then revoke update, delete, truncate on public.role_changes from service_role; end if; end $$;
