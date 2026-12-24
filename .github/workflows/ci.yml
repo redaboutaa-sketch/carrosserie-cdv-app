@@ -1,0 +1,61 @@
+name: CI
+# Aucun secret requis : clés factices et instance Supabase jetable créée dans le runner.
+on:
+  pull_request:
+  push:
+    branches: [main]
+permissions:
+  contents: read
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  qualite:
+    name: Types, tests unitaires, build, accès anonyme
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false }
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with: { bun-version: 1.5.0 }
+      - run: bun install --frozen-lockfile
+      - run: bunx tsc --noEmit -p .
+      - run: bun run test
+      - name: Build
+        run: |
+          printf 'VITE_SUPABASE_URL=http://127.0.0.1:9\nVITE_SUPABASE_PUBLISHABLE_KEY=cle-factice\n' > .env.production.local
+          NITRO_PRESET=node-server bun run build
+      - name: Aucune route privée accessible sans session
+        run: |
+          printf 'SUPABASE_URL=http://127.0.0.1:9\nSUPABASE_PUBLISHABLE_KEY=cle-factice\n' > "$RUNNER_TEMP/ci.env"
+          deploy/vps/scripts/smoke-release.sh "$PWD" "$RUNNER_TEMP/ci.env"
+      - name: Scripts d'exploitation
+        run: for f in deploy/vps/db/*.sh deploy/vps/scripts/*.sh; do bash -n "$f"; done
+  integration:
+    name: Migrations, permissions et sécurité sur Supabase jetable
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false }
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with: { bun-version: 1.5.0 }
+      - run: bun install --frozen-lockfile
+      - name: Distribution Supabase officielle (commit épinglé) et surcharge du dépôt
+        run: |
+          APP=/opt/carrosserie-cdv-app
+          sudo install -d -o "$USER" $APP
+          git clone -q --filter=blob:none --no-checkout https://github.com/supabase/supabase.git "$RUNNER_TEMP/supabase"
+          git -C "$RUNNER_TEMP/supabase" sparse-checkout set docker
+          git -C "$RUNNER_TEMP/supabase" checkout -q "$(cat deploy/vps/supabase/UPSTREAM_COMMIT)"
+          cp -a "$RUNNER_TEMP/supabase/docker" $APP/supabase
+          cp -a deploy/vps/supabase/. $APP/supabase/
+          mkdir -p $APP/supabase/volumes/mail-templates
+          cp deploy/vps/supabase/mail-templates/* $APP/supabase/volumes/mail-templates/
+          bash $APP/supabase/make-kong-cdv.sh
+          cp -a deploy/vps/db $APP/db
+      - name: Migrations et tests d'intégration
+        run: KEEP=1 bash /opt/carrosserie-cdv-app/db/integration-test.sh "$PWD"
+      - if: failure()
+        run: docker ps -a

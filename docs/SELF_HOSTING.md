@@ -146,7 +146,14 @@ RAM ≈ 760 Mio pour la pile Supabase (plafonds : db 2 Gio, studio 768 Mio, kong
 
 - Build : `@lovable.dev/vite-tanstack-config` (outil de build, aucune exécution en production).
 - `src/integrations/lovable` et `@lovable.dev/cloud-auth-js` : fichiers générés, plus importés, absents du build (contrôlé par `smoke-release.sh`).
-- `@lovable.dev/ai-gateway` : plus appelé ; conservé car `src/generated/ai-gateway/*.d.ts` (généré) l'importe.
+- Import d'expertise : la lecture automatique appelait `@lovable.dev/ai-gateway` (modèle `openai/gpt-6-astra`, clé `LOVABLE_API_KEY`
+  absente du VPS). Appel et paquet retirés : l'original est joint au dossier et les lignes se saisissent à la main.
+  Consignes et schéma d'extraction réutilisables : `git show c75c4ab:src/lib/expertise.server.ts`.
+- Remplacement étudié (décision du propriétaire requise, un rapport contient des données personnelles) :
+  1. DeepSeek, déjà configuré : lit PDF et images d'après sa documentation, mais mêmes réserves RGPD qu'au §5 ;
+  2. Mistral OCR, point d'accès européen, champs extraits selon un schéma JSON : nouveau service payant, environ 5 $ les
+     1 000 pages (tarif public de décembre 2026), accord de sous-traitance à vérifier ;
+  3. OCR local : pas de transfert de données, mais ni outil ni modèle installé et qualité non évaluée.
 - Images du logo : CDN Lovable contacté uniquement au déploiement si le cache local `shared/assets` est vide.
 - `previewAuthStorage.ts` / `lovable-error-reporting.ts` : inactifs hors domaines Lovable.
 
@@ -209,3 +216,9 @@ Rubrique **Utilisateurs** (`/utilisateurs`), visible des administrateurs. Un com
 
 Retour arrière : `scripts/rollback.sh previous`, puis `db/rollback-rbac.sql` (les anciennes versions ne connaissent que trois rôles).
 Les migrations ne sont pas annulées ; les comptes désactivés le restent.
+
+## 13. Intégration continue
+
+`.github/workflows/ci.yml`, sur chaque PR et sur `main` : types, tests unitaires, build, accès anonyme fermé, puis migrations et
+tests de permissions sur un Supabase jetable. Aucun secret GitHub. La CI ne déploie pas : la mise en production reste
+`scripts/deploy.sh main` sur le VPS, après accord du propriétaire.

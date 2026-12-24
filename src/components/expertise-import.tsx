@@ -1,11 +1,9 @@
 import { DEMO_BUILD } from "@/lib/demo";
 import { useRef, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
-import { useServerFn } from "@tanstack/react-start";
-import { AlertTriangle, FileUp, Plus, Trash2 } from "lucide-react";
+import { AlertTriangle, ExternalLink, FileUp, Plus, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 import { supabase } from "@/lib/supabase";
-import { importExpertise } from "@/lib/expertise.functions";
 import {
   compareReports,
   compareWithRates,
@@ -32,7 +30,7 @@ const read = (v: string) => (v.trim() === "" || !Number.isFinite(Number(v.replac
 const shown = (n: number | null) => (n === null ? "" : String(n));
 const lineName = (l: ExpertiseLine) => [l.operation, l.label, l.reference && `réf. ${l.reference}`].filter(Boolean).join(" · ");
 
-/** Import d’un rapport d’expertise : lecture proposée par l’IA, tableau modifiable, comparaison, puis ajout au document. */
+/** Import d’un rapport d’expertise : original joint au dossier, saisie des lignes, comparaison, puis ajout au document. */
 export function ExpertisePanel({
   caseId,
   offered,
@@ -51,7 +49,6 @@ export function ExpertisePanel({
   const w = useWorkshop(),
     s = useQuotes(),
     qc = useQueryClient();
-  const run = useServerFn(importExpertise);
   const input = useRef<HTMLInputElement>(null);
   const [report, setReport] = useState<ExpertiseReport | null>(null);
   const [file, setFile] = useState({ path: "", name: "" });
@@ -63,6 +60,8 @@ export function ExpertisePanel({
   const setLine = (i: number, p: Partial<ExpertiseLine>) =>
     setReport((r) => (r ? { ...r, lines: r.lines.map((l, j) => (j === i ? { ...l, ...p, uncertain: false } : l)) } : r));
 
+  /** Rapport vide avec une première ligne prête à remplir. */
+  const manualReport = (): ExpertiseReport => ({ ...expertiseSchema.parse({}), lines: [{ ...emptyExpertiseLine }] });
   async function upload(f: File) {
     if (f.size > 10 * 1024 * 1024) return void toast.error("Le fichier dépasse 10 Mo");
     const ext = f.name.split(".").pop()?.toLowerCase() ?? "";
@@ -72,16 +71,9 @@ export function ExpertisePanel({
       const path = `${caseId}/expertises/${Date.now()}-${crypto.randomUUID().slice(0, 8)}.${ext}`;
       const up = await supabase.storage.from("dossiers").upload(path, f, { contentType: f.type || undefined });
       if (up.error) throw Error("Le fichier n’a pas pu être déposé dans le dossier");
-      const result = await run({ data: { caseId, path } });
       setFile({ path, name: f.name });
-      if (result.report) {
-        setReport(result.report);
-        toast.success("Rapport lu · vérifiez chaque ligne avant de valider");
-      } else {
-        // Le fichier reste rattaché au dossier : la saisie manuelle est proposée à la place.
-        setReport(expertiseSchema.parse({}));
-        toast.warning(result.error ?? "Lecture impossible : saisissez les lignes à la main.");
-      }
+      setReport(manualReport());
+      toast.success("Rapport joint au dossier · recopiez les lignes chiffrées");
     } catch (e) {
       toast.error(e instanceof Error ? e.message : "L’import a échoué");
     }
@@ -154,7 +146,7 @@ export function ExpertisePanel({
           <p className="form-hint">
             {reports.length
               ? "Importez un rapport complémentaire : ses modifications seront comparées au rapport initial."
-              : "Importez le rapport de l’expert (PDF ou photo). L’IA propose une lecture ; rien n’est ajouté sans votre validation, et aucun montant n’est inventé."}
+              : "Joignez le rapport de l’expert (PDF ou photo), puis recopiez ses lignes. Rien n’est ajouté au document sans votre validation."}
           </p>
           <input
             ref={input}
@@ -174,18 +166,25 @@ export function ExpertisePanel({
               </button>
             ) : (
               <button type="button" className="button primary small" disabled={busy || !caseId} onClick={() => input.current?.click()}>
-                <FileUp size={14} /> {busy ? "Lecture du rapport…" : "Choisir le rapport (PDF ou image)"}
+                <FileUp size={14} /> {busy ? "Envoi du rapport…" : "Joindre le rapport (PDF ou image)"}
               </button>
             )}
-            <button type="button" className="button secondary small" disabled={busy} onClick={() => setReport(expertiseSchema.parse({}))}>
-              Saisir le rapport à la main
+            <button type="button" className="button secondary small" disabled={busy} onClick={() => setReport(manualReport())}>
+              Saisir sans joindre de fichier
             </button>
           </div>
-          {DEMO_BUILD && <p className="form-hint">Démonstration : la lecture d’un vrai document se fait une fois connecté, avec le compte administrateur.</p>}
+          <p className="form-hint" role="note">
+            L’analyse automatique par IA n’est pas disponible pour le moment : les montants se saisissent à la main.
+          </p>
         </>
       )}
       {report && (
         <>
+          {file.path && (
+            <button type="button" className="button secondary small" onClick={() => void openExpertiseOriginal(file.path)}>
+              <ExternalLink size={14} /> Ouvrir {file.name || "le rapport joint"}
+            </button>
+          )}
           <div className="form-grid">
             <label className="form-field">
               <span>Assurance</span>
@@ -338,7 +337,7 @@ export function ExpertisePanel({
             <button type="button" className="button primary small" disabled={busy} onClick={() => void validate()}>
               Valider le rapport et l’ajouter {target}
             </button>
-            <button type="button" className="button secondary small" disabled={busy} onClick={() => setReport(null)}>
+            <button type="button" className="button secondary small" disabled={busy} onClick={() => { setReport(null); setFile({ path: "", name: "" }); }}>
               Abandonner
             </button>
           </div>

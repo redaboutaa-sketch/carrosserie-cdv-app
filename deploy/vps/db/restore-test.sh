@@ -25,7 +25,7 @@ docker exec cdvapp-it-db psql -U postgres -h localhost -d postgres -X -q -c "sel
 SRV=$(it_env SERVICE_ROLE_KEY)
 uid=$(api -X POST -H "apikey: $SRV" -H "Authorization: Bearer $SRV" -H 'content-type: application/json' \
   -d "{\"email\":\"$EMAIL\",\"password\":\"$PASS\",\"email_confirm\":true}" http://127.0.0.1:3111/auth/v1/admin/users | python3 -I -c 'import json,sys;print(json.load(sys.stdin)["id"])')
-docker exec cdvapp-it-db psql -U postgres -h localhost -d postgres -X -q -c "insert into public.user_roles(user_id,role) values('$uid','accueil')"
+docker exec cdvapp-it-db psql -U postgres -h localhost -d postgres -X -q -c "insert into public.user_roles(user_id,role) values('$uid','responsable')"
 objects(){ docker exec cdvapp-it-db psql -U postgres -h localhost -d postgres -X -tA -c "select bucket_id||'/'||name from storage.objects order by 1" | while read -r o; do
   printf '%s %s\n' "$(api -H "apikey: $1" -H "Authorization: Bearer $1" "http://127.0.0.1:3111/storage/v1/object/$o" | sha256sum | cut -d' ' -f1)" "$o"; done; }
 objects "$SRV" > "$WORK/objects-source.txt"

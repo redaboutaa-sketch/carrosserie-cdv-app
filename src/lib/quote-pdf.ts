@@ -74,7 +74,7 @@ function loadLogoBytes(): Promise<Uint8Array | null> {
       const url =
         typeof window !== "undefined"
           ? logoAsset.url
-          : `https://carrosserie-parcours-client.lovable.app${logoAsset.url}`;
+          : `https://app.carrosserie-cdv.fr${logoAsset.url}`;
       const res = await fetch(url);
       if (!res.ok) return null;
       return new Uint8Array(await res.arrayBuffer());
