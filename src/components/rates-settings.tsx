@@ -10,6 +10,8 @@ import {
   isoDay,
   rateAudiences,
   ratePricings,
+  rateCategories,
+  pricingUnit,
   upcomingVersions,
   type RateInput,
   type ServiceRate,
@@ -17,7 +19,7 @@ import {
 
 const eur = (n: number) => n.toLocaleString("fr-FR", { style: "currency", currency: "EUR" });
 const day = (s: string) => new Date(`${s}T12:00:00`).toLocaleDateString("fr-FR");
-const unit = (r: Pick<ServiceRate, "pricing">) => (r.pricing === "Horaire" ? "par heure" : "forfait");
+const unit = (r: Pick<ServiceRate, "pricing">) => pricingUnit(r.pricing);
 
 export function RatesSettings() {
   const w = useWorkshop();
@@ -38,6 +40,7 @@ export function RatesSettings() {
     service_key: r.service_key,
     label: r.label,
     pricing: r.pricing,
+    category: r.category ?? "Carrosserie",
     price: r.price,
     vat_rate: r.vat_rate,
     audience: r.audience,
@@ -66,6 +69,7 @@ export function RatesSettings() {
                   service_key: null,
                   label: "",
                   pricing: "Horaire",
+                  category: "Carrosserie",
                   price: 0,
                   vat_rate: 20,
                   audience: "Tous",
@@ -106,7 +110,9 @@ export function RatesSettings() {
               <tbody>
                 {current.map((r) => (
                   <tr key={r.id}>
-                    <td>{r.label}</td>
+                    <td>
+                      {r.label} <span className="muted">· {r.category ?? "Carrosserie"}</span>
+                    </td>
                     <td>{audienceLabels[r.audience]}</td>
                     <td>
                       {eur(r.price)} <span className="muted">{unit(r)}</span>
@@ -222,8 +228,16 @@ export function RatesSettings() {
                   <select value={form.pricing} onChange={(e) => setForm({ ...form, pricing: e.target.value as RateInput["pricing"] })}>
                     {ratePricings.map((p) => (
                       <option key={p} value={p}>
-                        {p === "Horaire" ? "Horaire (par heure)" : "Forfaitaire"}
+                        {p === "Horaire" ? "Horaire (par heure)" : p === "Unitaire" ? "Unitaire (à l’unité)" : "Forfaitaire"}
                       </option>
+                    ))}
+                  </select>
+                </label>
+                <label className="form-field">
+                  <span>Activité</span>
+                  <select value={form.category} onChange={(e) => setForm({ ...form, category: e.target.value as RateInput["category"] })}>
+                    {rateCategories.map((c) => (
+                      <option key={c}>{c}</option>
                     ))}
                   </select>
                 </label>

@@ -39,7 +39,7 @@ use the editor.
 
 - Keep customer/vehicle schemas and demo registry rules in `src/lib/registry.ts`, and shared registry state in `src/components/registry-provider.tsx`, so navigation preserves ephemeral demo edits.
 - Registry records are office-only, written through role-checked RPCs; case links are explicit and never rewrite historical reception fields.
-- Quote/invoice rules, rates and legal mentions live in `src/lib/quotes.ts` (PDF in `src/lib/quote-pdf.ts`); Cloud writes go through `quote_action` RPC only; invoices are immutable snapshots with chronological numbering.
+- Quote/invoice rules, rates and legal mentions live in `src/lib/quotes.ts` (PDF in `src/lib/quote-pdf.ts`); Cloud writes go through the `quote_action` and `invoice_draft_action` RPCs only; invoices are immutable snapshots with chronological numbering, created by issuing an editable `invoice_drafts` row (from an accepted quote or directly from a case, `quote_id` nullable) so numbers are never consumed by drafts.
 - Brand visuals: the real logo is the CDN asset `src/assets/logo-carrosserie-vendeville.png.asset.json`, shown unframed on dark zones whose colour matches its background; accent blue = `--primary`, taupe = `--border`/`--secondary`; status colours stay semantic.
 - AI quote review (`src/lib/quote-review.functions.ts`) is advisory only; invoicing requires an explicit human confirmation checkbox in the quote detail.
 - Every route is private by default: the root `beforeLoad` (`src/routes/__root.tsx`) checks session and role on the server; public paths are listed in `src/lib/auth/access.ts`. Every business server function uses `requireStaff`. Import the client from `@/lib/supabase` (cookie session), never `@/integrations/supabase/client`.
@@ -53,3 +53,8 @@ use the editor.
 - Quote/invoice lines carry their own `vat_rate` (fallback: the document rate); per-rate totals come from `totals()` in `src/lib/quotes.ts` and SQL `document_ttc`, which must stay identical.
 - Sent quotes and issued invoices are archived as original PDFs in the private office-only `archives` bucket (insert/read only, never replaced or deleted).
 - Vehicle return requires a quality check validated by a responsable, enforced in `case_action` (`quality` before `return`, reset when a task reopens) and mirrored in the demo reducer.
+- Quote assistants (mécanique, carrosserie, pare-brise) only build lines through pure functions in `src/lib/quote-builders.ts`; lines stay editable, discounts are `Remise` lines with a negative price, and insurance cover lowers the customer balance, never the document total.
+- Commercial document writes (quote save/accept/refuse/send/invoice, archive upload) are responsable-only in the RPCs and in `canWrite`; accueil keeps read access.
+- Expertise import rules (missing/uncertain data, expert vs internal rates, report comparison) live in `src/lib/expertise.ts`; the AI reading (`expertise.server.ts`) is a proposal only, never fills a missing amount, and reports are saved through the admin-only `save_expertise_report` RPC with files under `<case>/expertises/` in `dossiers`.
+- PDF model (mécanique / carrosserie / pare-brise) is the stored `template` or derived by `documentModel`; sections come from `documentSections` in `src/lib/quotes.ts`, so totals never depend on the model.
+- Role changes go only through `set_staff_role` and `transfer_admin` (primary admin in `admin_settings`, log in `role_changes`); the mirrored rules stay in `src/lib/team.ts`.

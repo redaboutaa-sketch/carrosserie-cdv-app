@@ -6,7 +6,68 @@ export const quoteStatuses = ["Brouillon", "Envoyé", "Accepté", "Refusé", "Fa
 export type QuoteStatus = (typeof quoteStatuses)[number];
 export const acceptMethods = ["Signature", "E-mail", "Courrier"] as const;
 /** `vat_rate` : taux de TVA propre à la ligne ; absent sur les anciens documents, qui gardent le taux du document. */
-export type QuoteLine = { kind: string; label: string; qty: number; unit_price: number; vat_rate?: number };
+export type QuoteLine = {
+  kind: string;
+  label: string;
+  qty: number;
+  unit_price: number;
+  vat_rate?: number;
+  /** Prix d’achat unitaire HT : information interne, jamais imprimée sur un document client. */
+  cost?: number;
+};
+/** Assurance d’un devis ou d’une facture : la prise en charge réduit le reste à payer par le client, jamais le total. */
+export type QuoteInsurance = { name: string; claim_number: string; deductible: number; covered: number };
+export const emptyInsurance: QuoteInsurance = { name: "", claim_number: "", deductible: 0, covered: 0 };
+export function readInsurance(raw: unknown): QuoteInsurance {
+  const r = (raw && typeof raw === "object" ? raw : {}) as Record<string, unknown>;
+  const num = (v: unknown) => (typeof v === "number" && Number.isFinite(v) && v > 0 ? v : 0);
+  const text = (v: unknown) => (typeof v === "string" ? v : "");
+  return { name: text(r["name"]), claim_number: text(r["claim_number"]), deductible: num(r["deductible"]), covered: num(r["covered"]) };
+}
+export const hasInsurance = (i: QuoteInsurance) => !!(i.name.trim() || i.claim_number.trim() || i.deductible > 0 || i.covered > 0);
+/** Répartition du total TTC : part réglée par l’assurance et reste à payer par le client. */
+export function insuranceSplit(ttc: number, raw: unknown) {
+  const i = readInsurance(raw);
+  const covered = Math.min(i.covered, Math.max(ttc, 0));
+  return { insurance: i, covered, customer: Math.round((ttc - covered) * 100) / 100 };
+}
+
+/** Modèle de document PDF ; une valeur vide laisse l’application choisir selon les lignes. */
+export const documentModels = ["mecanique", "carrosserie", "pare-brise"] as const;
+export type DocumentModel = (typeof documentModels)[number];
+export const documentModelLabels: Record<DocumentModel, string> = { mecanique: "Mécanique", carrosserie: "Carrosserie", "pare-brise": "Pare-brise" };
+const bodyKinds = ["T1", "T2", "T3", "Peinture", "Ingrédients"];
+export function documentModel(lines: Pick<QuoteLine, "kind" | "label">[], template?: string | null): DocumentModel {
+  if (documentModels.includes(template as DocumentModel)) return template as DocumentModel;
+  if (lines.some((l) => /pare-brise|vitrage|lunette arrière|vitre |toit vitré|calibrage adas|impact/i.test(l.label))) return "pare-brise";
+  if (lines.some((l) => bodyKinds.includes(l.kind) || /carrosserie|peinture|débosselage/i.test(l.label))) return "carrosserie";
+  return "mecanique";
+}
+const sectionOrder: Record<DocumentModel, string[]> = {
+  mecanique: ["Main-d’œuvre et prestations", "Pièces", "Fournitures et divers", "Remise"],
+  carrosserie: ["Main-d’œuvre carrosserie", "Peinture", "Pièces", "Autres prestations", "Remise"],
+  "pare-brise": ["Vitrage et fournitures", "Main-d’œuvre et prestations", "Compléments", "Remise"],
+};
+function sectionOf(l: Pick<QuoteLine, "kind">, model: DocumentModel): string {
+  const names = sectionOrder[model];
+  if (l.kind === "Remise") return "Remise";
+  if (model === "carrosserie") {
+    if (["T1", "T2", "T3"].includes(l.kind)) return names[0]!;
+    if (l.kind === "Peinture" || l.kind === "Ingrédients") return names[1]!;
+    return l.kind === "Pièce" ? names[2]! : names[3]!;
+  }
+  if (model === "pare-brise") return l.kind === "Pièce" ? names[0]! : l.kind === "Autre" ? names[2]! : names[1]!;
+  return l.kind === "Pièce" ? names[1]! : l.kind === "Autre" ? names[2]! : names[0]!;
+}
+/** Lignes regroupées par rubrique selon le modèle ; l’ordre de saisie est conservé dans chaque rubrique. */
+export function documentSections<L extends QuoteLine>(lines: L[], model: DocumentModel): { title: string; lines: L[]; ht: number }[] {
+  return sectionOrder[model]
+    .map((title) => {
+      const own = lines.filter((l) => sectionOf(l, model) === title);
+      return { title, lines: own, ht: own.reduce((s, l) => s + cents(l.qty * l.unit_price), 0) / 100 };
+    })
+    .filter((x) => x.lines.length > 0);
+}
 
 export const companySchema = z.object({
   company_name: z.string(),
@@ -64,11 +125,14 @@ export type Quote = {
   send_attempt_id: string | null;
   send_origin: string;
   created_at: string;
+  insurance?: Partial<QuoteInsurance>;
+  template?: string;
 };
 export type Invoice = {
   id: string;
   number: string;
-  quote_id: string;
+  /** Absent pour une facture émise directement depuis le dossier, sans devis. */
+  quote_id: string | null;
   case_id: string;
   customer_name: string;
   customer_email: string;
@@ -78,6 +142,24 @@ export type Invoice = {
   vat_rate: number;
   issued_at: string;
   issuer?: CompanyInfo;
+  insurance?: Partial<QuoteInsurance>;
+  template?: string;
+};
+/** Facture brouillon : sans numéro, entièrement modifiable ; son émission crée la facture définitive. */
+export type InvoiceDraft = {
+  id: string;
+  case_id: string;
+  quote_id: string | null;
+  customer_name: string;
+  customer_email: string;
+  customer_address: string;
+  vehicle: string;
+  lines: QuoteLine[];
+  vat_rate: number;
+  insurance?: Partial<QuoteInsurance>;
+  template?: string;
+  created_at: string;
+  updated_at: string;
 };
 export type QuoteInput = {
   case_id: string;
@@ -86,10 +168,12 @@ export type QuoteInput = {
   customer_address: string;
   lines: QuoteLine[];
   vat_rate: number;
+  insurance?: QuoteInsurance;
+  template?: string;
 };
 
 /** Lignes libres toujours disponibles ; les prestations tarifées viennent de la grille (src/lib/rates.ts). */
-export const freeLineKinds = ["Pièce", "Autre"] as const;
+export const freeLineKinds = ["Pièce", "Autre", "Remise"] as const;
 
 export const quoteMentions = [
   "Devis gratuit, valable 30 jours à compter de sa date d’émission.",
@@ -147,12 +231,21 @@ export function validateQuote(p: QuoteInput) {
   if (!p.case_id) throw Error("Choisissez le dossier du véhicule");
   if (!p.customer_name.trim()) throw Error("Renseignez le client");
   if (!p.lines.length) throw Error("Ajoutez au moins une ligne");
+  // Seule une ligne « Remise » porte un montant négatif.
   for (const l of p.lines)
-    if (!l.label.trim() || !(l.qty > 0) || !(l.unit_price >= 0))
+    if (!l.label.trim() || !(l.qty > 0) || !(l.kind === "Remise" ? l.unit_price <= 0 : l.unit_price >= 0))
       throw Error("Ligne de devis invalide");
+  for (const l of p.lines) if (l.cost !== undefined && !(l.cost >= 0)) throw Error("Prix d’achat invalide");
   if (!(p.vat_rate >= 0)) throw Error("Taux de TVA invalide");
   for (const l of p.lines)
     if (l.vat_rate !== undefined && !(l.vat_rate >= 0 && l.vat_rate <= 100)) throw Error("Taux de TVA invalide");
+  const t = totals(p.lines, p.vat_rate);
+  if (t.ht < 0) throw Error("Le total du devis ne peut pas être négatif");
+  if (p.template && !documentModels.includes(p.template as DocumentModel)) throw Error("Modèle de document invalide");
+  if (p.insurance) {
+    if (!(p.insurance.deductible >= 0) || !(p.insurance.covered >= 0)) throw Error("Montant d’assurance invalide");
+    if (p.insurance.covered > t.ttc) throw Error("La prise en charge de l’assurance dépasse le total du devis");
+  }
 }
 export function quoteSendLabel(q: Pick<Quote, "send_status" | "sent_at">) {
   if (q.send_status) return q.send_status;
@@ -162,7 +255,8 @@ export function quoteSendLabel(q: Pick<Quote, "send_status" | "sent_at">) {
 export type QuoteState = {
   quotes: Quote[];
   invoices: Invoice[];
-  seq: { quote: number; invoice: number };
+  seq: { quote: number; invoice: number; draft?: number };
+  drafts?: InvoiceDraft[];
 };
 const year = (now: string) => now.slice(0, 4);
 const pad = (n: number) => String(n).padStart(4, "0");
@@ -193,6 +287,8 @@ export function quoteDemo(
         vehicle: `${c.brand} ${c.model} · ${c.plate}`,
         lines: input.lines,
         vat_rate: input.vat_rate,
+        insurance: input.insurance ?? emptyInsurance,
+        template: input.template ?? "",
         status: "Brouillon",
         accepted_at: null,
         accepted_method: null,
@@ -222,6 +318,8 @@ export function quoteDemo(
       customer_address: input.customer_address,
       lines: input.lines,
       vat_rate: input.vat_rate,
+      insurance: input.insurance ?? emptyInsurance,
+      template: input.template ?? q.template ?? "",
     });
   } else if (action === "accept") {
     if (q.status !== "Brouillon" && q.status !== "Envoyé")
@@ -262,6 +360,8 @@ export function quoteDemo(
       vat_rate: q.vat_rate,
       issued_at: now,
       issuer: structuredClone(company),
+      insurance: readInsurance(q.insurance),
+      template: q.template ?? "",
     });
     q.status = "Facturé";
   }
@@ -292,4 +392,104 @@ export function makeQuoteDemo(cases: Case[]): QuoteState {
       cases,
     );
   return s;
+}
+
+export type DraftAction = "from_quote" | "save" | "delete" | "issue";
+/** Démonstration des factures brouillon ; mêmes règles que la fonction `invoice_draft_action` de Lovable Cloud. */
+export function draftDemo(
+  s: QuoteState,
+  action: DraftAction,
+  id: string | null,
+  p: Partial<QuoteInput>,
+  now: string,
+  cases: Case[] = [],
+): { state: QuoteState; id: string } {
+  const d: QuoteState = structuredClone(s);
+  const drafts = (d.drafts ??= []);
+  const nextId = () => {
+    d.seq.draft = (d.seq.draft ?? 0) + 1;
+    return `draft-${d.seq.draft}`;
+  };
+  if (action === "from_quote") {
+    const q = d.quotes.find((x) => x.id === id);
+    if (!q) throw Error("Devis introuvable");
+    if (d.invoices.some((i) => i.quote_id === q.id)) throw Error("Ce devis est déjà facturé");
+    const existing = drafts.find((x) => x.quote_id === q.id);
+    if (existing) return { state: d, id: existing.id };
+    if (q.status !== "Accepté") throw Error("Seul un devis accepté peut être converti en facture");
+    const draft: InvoiceDraft = {
+      id: nextId(),
+      case_id: q.case_id,
+      quote_id: q.id,
+      customer_name: q.customer_name,
+      customer_email: q.customer_email,
+      customer_address: q.customer_address,
+      vehicle: q.vehicle,
+      lines: structuredClone(q.lines),
+      vat_rate: q.vat_rate,
+      insurance: readInsurance(q.insurance),
+      template: q.template ?? "",
+      created_at: now,
+      updated_at: now,
+    };
+    drafts.unshift(draft);
+    return { state: d, id: draft.id };
+  }
+  if (action === "save") {
+    const input = p as QuoteInput;
+    validateQuote(input);
+    const fields = {
+      customer_name: input.customer_name,
+      customer_email: input.customer_email,
+      customer_address: input.customer_address,
+      lines: input.lines,
+      vat_rate: input.vat_rate,
+      insurance: input.insurance ?? emptyInsurance,
+      updated_at: now,
+      ...(input.template !== undefined ? { template: input.template } : {}),
+    };
+    if (!id) {
+      const c = cases.find((x) => x.id === input.case_id);
+      if (!c) throw Error("Dossier introuvable");
+      const draft: InvoiceDraft = { id: nextId(), case_id: c.id, quote_id: null, vehicle: `${c.brand} ${c.model} · ${c.plate}`, created_at: now, ...fields };
+      drafts.unshift(draft);
+      return { state: d, id: draft.id };
+    }
+    const draft = drafts.find((x) => x.id === id);
+    if (!draft) throw Error("Brouillon de facture introuvable");
+    Object.assign(draft, fields);
+    return { state: d, id: draft.id };
+  }
+  const draft = drafts.find((x) => x.id === id);
+  if (!draft) throw Error("Brouillon de facture introuvable");
+  if (action === "issue") {
+    const q = draft.quote_id ? d.quotes.find((x) => x.id === draft.quote_id) : undefined;
+    if (draft.quote_id) {
+      if (d.invoices.some((i) => i.quote_id === draft.quote_id)) throw Error("Ce devis est déjà facturé");
+      if (q?.status !== "Accepté") throw Error("Seul un devis accepté peut être facturé");
+      q.status = "Facturé";
+    }
+    d.seq.invoice += 1;
+    const invoice: Invoice = {
+      id: `invoice-${d.seq.invoice}`,
+      number: `F-${year(now)}-${pad(d.seq.invoice)}`,
+      quote_id: draft.quote_id,
+      case_id: draft.case_id,
+      customer_name: draft.customer_name,
+      customer_email: draft.customer_email,
+      customer_address: draft.customer_address,
+      vehicle: draft.vehicle,
+      lines: structuredClone(draft.lines),
+      vat_rate: draft.vat_rate,
+      issued_at: now,
+      issuer: structuredClone(company),
+      insurance: readInsurance(draft.insurance),
+      template: draft.template ?? "",
+    };
+    d.invoices.unshift(invoice);
+    d.drafts = drafts.filter((x) => x.id !== draft.id);
+    return { state: d, id: invoice.id };
+  }
+  d.drafts = drafts.filter((x) => x.id !== draft.id);
+  return { state: d, id: draft.id };
 }

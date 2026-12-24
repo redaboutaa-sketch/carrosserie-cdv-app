@@ -4,7 +4,12 @@ import type { QuoteLine } from "./quotes";
 /** Grille « Tarifs et prestations » : chaque modification ajoute une version datée, jamais d’écrasement. */
 export const rateAudiences = ["Tous", "Particulier", "Professionnel", "Assurance"] as const;
 export type RateAudience = (typeof rateAudiences)[number];
-export const ratePricings = ["Horaire", "Forfait"] as const;
+export const ratePricings = ["Horaire", "Forfait", "Unitaire"] as const;
+export type RatePricing = (typeof ratePricings)[number];
+export const pricingUnit = (pricing: string) => (pricing === "Horaire" ? "par heure" : pricing === "Unitaire" ? "l’unité" : "forfait");
+/** Activité de la prestation : sert à proposer le bon tarif dans les assistants de devis. */
+export const rateCategories = ["Carrosserie", "Mécanique", "Pare-brise", "Autre"] as const;
+export type RateCategory = (typeof rateCategories)[number];
 export const audienceLabels: Record<RateAudience, string> = {
   Tous: "Tous les clients",
   Particulier: "Particuliers",
@@ -16,6 +21,7 @@ export const rateSchema = z.object({
   service_key: z.string().nullable(),
   label: z.string().trim().min(1, "Renseignez le nom de la prestation").max(120),
   pricing: z.enum(ratePricings),
+  category: z.enum(rateCategories),
   price: z.number("Tarif HT invalide").min(0, "Tarif HT invalide").max(1000000),
   vat_rate: z.number("Taux de TVA invalide").min(0, "Taux de TVA invalide").max(100, "Taux de TVA invalide"),
   audience: z.enum(rateAudiences),
@@ -102,6 +108,7 @@ export function makeRateDemo(): ServiceRate[] {
     service_key,
     label,
     pricing: "Horaire",
+    category: "Carrosserie",
     price,
     vat_rate: 20,
     audience: "Tous",

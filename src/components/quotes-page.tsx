@@ -30,6 +30,12 @@ import { partSalePrice } from "@/lib/parts";
 import {
   acceptMethods,
   freeLineKinds,
+  hasInsurance,
+  documentModel,
+  documentModelLabels,
+  documentModels,
+  insuranceSplit,
+  readInsurance,
   invoiceArchivePath,
   lineTotal,
   lineVatRate,
@@ -40,6 +46,7 @@ import {
   rateLabel,
   totals,
   type Invoice,
+  type InvoiceDraft,
   type Quote,
   type QuoteLine,
 } from "@/lib/quotes";
@@ -52,7 +59,10 @@ import {
   repriceLines,
   type RateAudience,
 } from "@/lib/rates";
-import { createDocument, downloadDocument } from "@/lib/quote-pdf";
+import { createDocument, documentBlob, downloadDocument } from "@/lib/quote-pdf";
+import { PdfPreviewButton } from "./pdf-preview";
+import { QuoteAssistants } from "./quote-assistants";
+import { partsMargin } from "@/lib/quote-builders";
 
 const eur = (n: number) => n.toLocaleString("fr-FR", { style: "currency", currency: "EUR" });
 const day = (s: string) => new Date(s).toLocaleDateString("fr-FR");
@@ -62,9 +72,18 @@ export type QuotesSearch = {
   q?: string | undefined;
   id?: string | undefined;
   page?: number | undefined;
+  /** Dossier pour lequel ouvrir directement un nouveau devis (bouton « Générer un devis »). */
+  new?: string | undefined;
+  /** Dossier pour lequel ouvrir directement une nouvelle facture brouillon, sans devis. */
+  invoice?: string | undefined;
+  /** Facture brouillon ouverte. */
+  draft?: string | undefined;
+  /** Assistant ouvert d’emblée dans le nouveau devis (« expertise » depuis le dossier). */
+  assistant?: string | undefined;
 };
 const PAGE_SIZE = 25;
 type InvoiceRow = Invoice & { quote_number?: string | undefined };
+type DraftRow = InvoiceDraft & { quote_number?: string | undefined };
 const matches = (text: string, term: string) => text.toLowerCase().includes(term.toLowerCase());
 
 /** Liste paginée : filtrée et découpée par Lovable Cloud en réel, en mémoire pour la démonstration. */
@@ -168,6 +187,32 @@ function useQuote(id: string | undefined) {
   });
   return DEMO_BUILD ? (s.demoQuotes.find((x) => x.id === id) ?? null) : (q.data ?? null);
 }
+/** Factures brouillon : peu nombreuses par nature, relues en une fois (les 200 plus récentes). */
+function useDrafts(): { rows: DraftRow[]; loading: boolean } {
+  const w = useWorkshop(),
+    s = useQuotes();
+  const q = useQuery({
+    queryKey: ["quotes", "drafts", w.user?.id],
+    enabled: !DEMO_BUILD && !!w.user && s.allowed,
+    queryFn: async ({ signal }) => {
+      const r = await supabase
+        .from("invoice_drafts")
+        .select("*, quotes(number)")
+        .order("updated_at", { ascending: false })
+        .order("id")
+        .limit(200)
+        .abortSignal(signal);
+      if (r.error) throw r.error;
+      return r.data.map((row) => ({ ...(row as unknown as InvoiceDraft), quote_number: row.quotes?.number }));
+    },
+  });
+  if (DEMO_BUILD)
+    return {
+      rows: s.demoDrafts.map((d) => ({ ...d, quote_number: s.demoQuotes.find((x) => x.id === d.quote_id)?.number })),
+      loading: false,
+    };
+  return { rows: q.data ?? [], loading: q.isLoading };
+}
 function useInvoiceOf(quoteId: string) {
   const w = useWorkshop(),
     s = useQuotes();
@@ -193,6 +238,9 @@ export function QuotesPage({
   const w = useWorkshop(),
     s = useQuotes();
   const [form, setForm] = useState<Quote | "new" | null>(null);
+  const [invoiceForm, setInvoiceForm] = useState<DraftRow | "new" | null>(null);
+  const drafts = useDrafts();
+  const openDraft = drafts.rows.find((d) => d.id === search.draft);
   const tab = search.tab === "factures" ? "factures" : "devis";
   const list = useQuoteList(search, tab);
   const { quotes, invoices, total, page } = list;
@@ -212,13 +260,17 @@ export function QuotesPage({
               <h1>Devis</h1>
               <p>Chiffrez, faites accepter, envoyez au client puis transformez en facture.</p>
             </div>
-            <button
-              className="button primary"
-              onClick={() => setForm("new")}
-              disabled={!w.data.cases.length}
-            >
-              <Plus size={16} /> Nouveau devis
-            </button>
+            {s.canWrite ? (
+              <button
+                className="button primary"
+                onClick={() => (tab === "factures" ? setInvoiceForm("new") : setForm("new"))}
+                disabled={!w.data.cases.length}
+              >
+                <Plus size={16} /> {tab === "factures" ? "Nouvelle facture" : "Nouveau devis"}
+              </button>
+            ) : (
+              <span className="badge">Consultation seule · documents réservés à l’administrateur</span>
+            )}
           </div>
           {DEMO_BUILD && (
             <p className="registry-demo">
@@ -237,6 +289,48 @@ export function QuotesPage({
               </button>
             ))}
           </div>
+          {tab === "factures" && drafts.rows.length > 0 && (
+            <div className="vehicles-panel draft-panel">
+              <div className="table-toolbar">
+                <b>Factures brouillon ({drafts.rows.length})</b>
+                <span className="table-subtext">Sans numéro, modifiables jusqu’à leur émission</span>
+              </div>
+              <div className="table-scroll">
+                <table className="vehicle-table">
+                  <thead>
+                    <tr>
+                      <th>Client</th>
+                      <th>Véhicule</th>
+                      <th>Modifiée le</th>
+                      <th>Total TTC</th>
+                      <th>Origine</th>
+                      <th />
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {drafts.rows.map((d) => (
+                      <tr key={d.id}>
+                        <td>{d.customer_name}</td>
+                        <td>{d.vehicle}</td>
+                        <td>{day(d.updated_at)}</td>
+                        <td>{eur(totals(d.lines, d.vat_rate).ttc)}</td>
+                        <td>{d.quote_number ? `Devis ${d.quote_number}` : "Sans devis"}</td>
+                        <td>
+                          <button
+                            className="button secondary small"
+                            aria-label={`Ouvrir la facture brouillon de ${d.customer_name}`}
+                            onClick={() => change({ draft: d.id })}
+                          >
+                            <Receipt size={14} /> Ouvrir
+                          </button>
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          )}
           <div className="vehicles-panel">
             <div className="table-toolbar quote-toolbar">
               <input
@@ -302,7 +396,7 @@ export function QuotesPage({
                                   change({ id: q.id });
                                 }}
                               >
-                                <Receipt size={14} /> {q.status === "Facturé" ? "Voir la facture" : "Convertir en facture"}
+                                <Receipt size={14} /> {q.status === "Facturé" ? "Voir la facture" : s.canWrite ? "Convertir en facture" : "Voir le devis"}
                               </button>
                             </td>
                           </tr>
@@ -332,7 +426,7 @@ export function QuotesPage({
                             <td>{i.vehicle}</td>
                             <td>{day(i.issued_at)}</td>
                             <td>{eur(totals(i.lines, i.vat_rate).ttc)}</td>
-                            <td>{i.quote_number}</td>
+                            <td>{i.quote_number ?? "Sans devis"}</td>
                           </tr>
                         ))}
                   </tbody>
@@ -376,9 +470,42 @@ export function QuotesPage({
               q={open}
               close={() => change({ id: undefined })}
               edit={() => setForm(open)}
+              toDraft={(id) => change({ id: undefined, tab: "factures", draft: id, page: undefined })}
             />
           )}
-          {form && <QuoteForm row={form === "new" ? null : form} close={() => setForm(null)} />}
+          {openDraft && (
+            <DraftDetail
+              d={openDraft}
+              close={() => change({ draft: undefined })}
+              edit={() => setInvoiceForm(openDraft)}
+            />
+          )}
+          {s.canWrite && (invoiceForm || search.invoice) && (
+            <QuoteForm
+              kind="invoice"
+              row={invoiceForm && invoiceForm !== "new" ? invoiceForm : null}
+              initialCase={search.invoice}
+              close={() => {
+                setInvoiceForm(null);
+                if (search.invoice) change({ invoice: undefined });
+              }}
+              onSaved={(id) => {
+                setInvoiceForm(null);
+                change({ tab: "factures", invoice: undefined, draft: id });
+              }}
+            />
+          )}
+          {s.canWrite && (form || search.new) && (
+            <QuoteForm
+              row={form && form !== "new" ? form : null}
+              initialCase={search.new}
+              assistant={search.assistant}
+              close={() => {
+                setForm(null);
+                if (search.new) change({ new: undefined, assistant: undefined });
+              }}
+            />
+          )}
         </>
       )}
     </WorkshopShell>
@@ -389,7 +516,7 @@ export function QuotesPage({
  * Originaux PDF archivés (accueil et responsable) : devis tels qu’envoyés et facture émise.
  * La facture étant figée, son original est déposé à la première ouverture s’il manque encore.
  */
-function useArchives(q: Quote, invoice: Invoice | null, issuer: Parameters<typeof createDocument>[1]) {
+function useArchives(q: Quote, invoice: Invoice | null, issuer: Parameters<typeof createDocument>[1], canWrite: boolean) {
   const w = useWorkshop();
   return useQuery({
     queryKey: ["quotes", "archives", w.user?.id, q.id, invoice?.id ?? "", q.send_attempt_id ?? ""],
@@ -408,7 +535,9 @@ function useArchives(q: Quote, invoice: Invoice | null, issuer: Parameters<typeo
         const path = invoiceArchivePath(invoice.number);
         const found = await store.list("factures", { search: `${invoice.number}.pdf` });
         if (found.error) throw found.error;
-        if (!found.data.some((f) => f.name === `${invoice.number}.pdf`)) {
+        const exists = found.data.some((f) => f.name === `${invoice.number}.pdf`);
+        if (!exists && !canWrite) return files;
+        if (!exists) {
           const pdf = await createDocument(
             { type: "Facture", date: invoice.issued_at, quoteNumber: q.number, quoteDate: q.created_at, ...invoice },
             invoice.issuer ?? issuer,
@@ -423,7 +552,7 @@ function useArchives(q: Quote, invoice: Invoice | null, issuer: Parameters<typeo
   });
 }
 
-function QuoteDetail({ q, close, edit }: { q: Quote; close: () => void; edit: () => void }) {
+function QuoteDetail({ q, close, edit, toDraft }: { q: Quote; close: () => void; edit: () => void; toDraft: (id: string) => void }) {
   const s = useQuotes();
   const w = useWorkshop();
   const [method, setMethod] = useState<string>("Signature");
@@ -431,21 +560,18 @@ function QuoteDetail({ q, close, edit }: { q: Quote; close: () => void; edit: ()
   const [proofBusy, setProofBusy] = useState(false);
   const t = totals(q.lines, q.vat_rate);
   const invoice = useInvoiceOf(q.id);
-  const archives = useArchives(q, invoice, s.company);
-  const [checked, setChecked] = useState(false);
+  const archives = useArchives(q, invoice, s.company, s.canWrite);
+  const split = insuranceSplit(t.ttc, q.insurance);
   const review = useServerFn(reviewQuote);
   const ai = useMutation({ mutationFn: () => review({ data: { quoteId: q.id } }) });
-  const pdf = () =>
-    downloadDocument(
-      {
-        type: "Devis",
-        date: q.created_at,
-        accepted: q.accepted_at,
-        draft: q.status === "Brouillon" || s.missingCompanyFields.length > 0,
-        ...q,
-      },
-      s.company,
-    );
+  const quoteDoc = {
+    type: "Devis" as const,
+    date: q.created_at,
+    accepted: q.accepted_at,
+    draft: q.status === "Brouillon" || s.missingCompanyFields.length > 0,
+    ...q,
+  };
+  const pdf = () => downloadDocument(quoteDoc, s.company);
   async function acceptQuote() {
     let proofPath = "";
     setProofBusy(true);
@@ -495,6 +621,20 @@ function QuoteDetail({ q, close, edit }: { q: Quote; close: () => void; edit: ()
           ))}
           <b>Total TTC {eur(t.ttc)}</b>
         </div>
+        {hasInsurance(split.insurance) && (
+          <div className="insurance-summary">
+            <span>
+              Assurance : <b>{split.insurance.name || "non précisée"}</b>
+              {split.insurance.claim_number ? ` · sinistre n° ${split.insurance.claim_number}` : ""}
+              {split.insurance.deductible > 0 ? ` · franchise ${eur(split.insurance.deductible)}` : ""}
+            </span>
+            <span>Prise en charge assurance {eur(split.covered)}</span>
+            <b>Reste à payer par le client {eur(split.customer)}</b>
+          </div>
+        )}
+        {!s.canWrite && (
+          <p className="form-hint">Consultation seule : la modification, l’envoi, l’accord et la facturation sont réservés à l’administrateur.</p>
+        )}
         {q.accepted_at && (
           <div className="alert-box">
             <Check size={18} />
@@ -539,7 +679,7 @@ function QuoteDetail({ q, close, edit }: { q: Quote; close: () => void; edit: ()
             </div>
           </div>
         )}
-        {q.status === "Accepté" && (
+        {s.canWrite && q.status === "Accepté" && (
           <div className="quote-review">
             <div className="quote-review-head">
               <b>Conversion du devis en facture</b>
@@ -559,30 +699,24 @@ function QuoteDetail({ q, close, edit }: { q: Quote; close: () => void; edit: ()
             <p className="form-hint">
               Suggestion générée par IA, à contrôler : elle ne remplace pas votre vérification.
             </p>
-            <label className="quote-review-check">
-              <input
-                type="checkbox"
-                checked={checked}
-                onChange={(e) => setChecked(e.target.checked)}
-              />{" "}
-              J’ai vérifié les montants, le client et les lignes du devis
-            </label>
             <p className="form-hint">
-              La facture reprend les lignes et les montants du devis. Elle reçoit un numéro définitif et ne peut plus être modifiée librement.
+              La conversion crée une facture brouillon reprenant le client, les lignes, les montants et l’assurance du devis. Vous pouvez la modifier librement ; le devis d’origine est conservé et la facture ne reçoit son numéro définitif qu’à l’émission.
             </p>
             <div className="quote-actions">
               <button
                 className="button primary"
-                disabled={s.busy || !checked || s.missingCompanyFields.length > 0}
-                title={!checked ? "Confirmez d’abord la vérification" : s.missingCompanyFields.length ? "Complétez les informations de l’entreprise" : undefined}
-                onClick={() => s.act("invoice", q.id)}
+                disabled={s.busy}
+                onClick={async () => {
+                  const id = await s.actDraft("from_quote", q.id);
+                  toDraft(id);
+                }}
               >
                 <Receipt size={14} /> {s.busy ? "Conversion en cours…" : "Convertir en facture"}
               </button>
             </div>
           </div>
         )}
-        {q.status !== "Accepté" && q.status !== "Facturé" && (
+        {s.canWrite && q.status !== "Accepté" && q.status !== "Facturé" && (
           <div className="quote-review">
             <b>Conversion du devis en facture</b>
             <p className="form-hint">
@@ -597,7 +731,7 @@ function QuoteDetail({ q, close, edit }: { q: Quote; close: () => void; edit: ()
             </div>
           </div>
         )}
-        {(q.status === "Brouillon" || q.status === "Envoyé") && (
+        {s.canWrite && (q.status === "Brouillon" || q.status === "Envoyé") && (
           <div className="quote-review">
             <b>Accord reçu hors de l’application</b>
             <p className="form-hint">L’accord reste enregistrable même sans envoi Brevo. La date et le collaborateur sont ajoutés automatiquement.</p>
@@ -627,10 +761,10 @@ function QuoteDetail({ q, close, edit }: { q: Quote; close: () => void; edit: ()
           <button className="button secondary small" onClick={pdf}>
             <FileText size={14} /> Télécharger le PDF{q.status === "Brouillon" ? " brouillon" : ""}
           </button>
-          {q.status === "Brouillon" && (
+          {s.canWrite && q.status === "Brouillon" && (
             <button className="button secondary small" onClick={edit}>Modifier</button>
           )}
-          {q.status !== "Refusé" && (
+          {s.canWrite && q.status !== "Refusé" && (
             <button
               className="button secondary small"
               disabled={s.busy || s.missingCompanyFields.length > 0 || q.send_status === "En cours" || q.send_status === "Résultat à vérifier"}
@@ -646,6 +780,18 @@ function QuoteDetail({ q, close, edit }: { q: Quote; close: () => void; edit: ()
             >
               <Send size={14} /> {q.sent_at ? "Renvoyer avec PDF" : "Envoyer avec PDF"}
             </button>
+          )}
+          <PdfPreviewButton label="Aperçu et impression du devis" build={() => documentBlob(quoteDoc, s.company)} />
+          {invoice && (
+            <PdfPreviewButton
+              label="Aperçu de la facture"
+              build={() =>
+                documentBlob(
+                  { type: "Facture", date: invoice.issued_at, quoteNumber: q.number, quoteDate: q.created_at, ...invoice },
+                  invoice.issuer ?? s.company,
+                )
+              }
+            />
           )}
           {invoice && (
             <button
@@ -701,15 +847,173 @@ function QuoteDetail({ q, close, edit }: { q: Quote; close: () => void; edit: ()
   );
 }
 
-function QuoteForm({ row, close }: { row: Quote | null; close: () => void }) {
+function DraftDetail({ d, close, edit }: { d: DraftRow; close: () => void; edit: () => void }) {
+  const s = useQuotes(),
+    w = useWorkshop();
+  const [checked, setChecked] = useState(false);
+  const t = totals(d.lines, d.vat_rate);
+  const split = insuranceSplit(t.ttc, d.insurance);
+  const issue = async () => {
+    const invoiceId = await s.actDraft("issue", d.id);
+    if (!DEMO_BUILD) {
+      // L’original de la facture est archivé dès l’émission ; un échec n’annule pas la facture.
+      try {
+        const r = await supabase.from("invoices").select("*").eq("id", invoiceId).single();
+        if (r.error) throw r.error;
+        const invoice = r.data as unknown as Invoice;
+        const pdf = await createDocument(
+          { type: "Facture", date: invoice.issued_at, quoteNumber: d.quote_number, ...invoice },
+          invoice.issuer ?? s.company,
+        );
+        const saved = await supabase.storage
+          .from("archives")
+          .upload(invoiceArchivePath(invoice.number), pdf.output("blob"), { contentType: "application/pdf" });
+        if (saved.error && !/exist/i.test(saved.error.message)) throw saved.error;
+      } catch {
+        toast.warning("Facture émise, mais son original PDF n’a pas pu être archivé. Téléchargez-le depuis la liste des factures.");
+      }
+    }
+    close();
+  };
+  return (
+    <Dialog open onOpenChange={(o) => !o && close()}>
+      <DialogContent className="quote-dialog">
+        <DialogTitle>Facture brouillon</DialogTitle>
+        <DialogDescription>
+          {d.customer_name} · {d.vehicle} · {d.quote_number ? `issue du devis ${d.quote_number}` : "sans devis"}
+        </DialogDescription>
+        <table className="quote-lines">
+          <tbody>
+            {d.lines.map((l, i) => (
+              <tr key={i}>
+                <td>{l.label}</td>
+                <td>{String(l.qty).replace(".", ",")}</td>
+                <td>{eur(l.unit_price)}</td>
+                <td>TVA {rateLabel(lineVatRate(l, d.vat_rate))}</td>
+                <td>{eur(lineTotal(l))}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+        <div className="quote-totals">
+          <span>Total HT {eur(t.ht)}</span>
+          {t.rates.map((r) => (
+            <span key={r.rate}>
+              TVA {rateLabel(r.rate)}
+              {t.rates.length > 1 ? ` sur ${eur(r.ht)}` : ""} {eur(r.vat)}
+            </span>
+          ))}
+          <b>Total TTC {eur(t.ttc)}</b>
+        </div>
+        {hasInsurance(split.insurance) && (
+          <div className="insurance-summary">
+            <span>
+              Assurance : <b>{split.insurance.name || "non précisée"}</b>
+              {split.insurance.claim_number ? ` · sinistre n° ${split.insurance.claim_number}` : ""}
+              {split.insurance.deductible > 0 ? ` · franchise ${eur(split.insurance.deductible)}` : ""}
+            </span>
+            <span>Prise en charge assurance {eur(split.covered)}</span>
+            <b>Reste à payer par le client {eur(split.customer)}</b>
+          </div>
+        )}
+        <div className="quote-actions">
+          <PdfPreviewButton
+            label="Aperçu et impression"
+            build={() => documentBlob({ type: "Facture", number: "BROUILLON", date: d.updated_at, draft: true, quoteNumber: d.quote_number, ...d }, s.company)}
+          />
+          <button
+            className="button secondary small"
+            onClick={() =>
+              downloadDocument(
+                { type: "Facture", number: "BROUILLON", date: d.updated_at, draft: true, quoteNumber: d.quote_number, ...d },
+                s.company,
+              )
+            }
+          >
+            <FileText size={14} /> Télécharger le PDF brouillon
+          </button>
+          {s.canWrite && (
+            <button className="button secondary small" onClick={edit}>
+              Modifier
+            </button>
+          )}
+          {s.canWrite && (
+            <button
+              className="button secondary small"
+              disabled={s.busy}
+              onClick={async () => {
+                if (!window.confirm("Supprimer cette facture brouillon ? Le devis d’origine est conservé.")) return;
+                await s.actDraft("delete", d.id);
+                close();
+              }}
+            >
+              <Trash2 size={14} /> Supprimer le brouillon
+            </button>
+          )}
+        </div>
+        {s.canWrite ? (
+          <div className="quote-review">
+            <b>Émission de la facture</b>
+            {s.missingCompanyFields.length > 0 && (
+              <p className="warning-text">
+                Émission indisponible : complétez {s.missingCompanyFields.join(", ")} dans Paramètres.
+              </p>
+            )}
+            <label className="quote-review-check">
+              <input type="checkbox" checked={checked} onChange={(e) => setChecked(e.target.checked)} /> J’ai vérifié les
+              montants, le client et les lignes de la facture
+            </label>
+            <p className="form-hint">
+              L’émission attribue le numéro définitif. La facture ne pourra plus être modifiée ni supprimée
+              {d.quote_number ? ` et le devis ${d.quote_number} passera à « Facturé »` : ""}.
+            </p>
+            <div className="quote-actions">
+              <button
+                className="button primary"
+                disabled={s.busy || !checked || s.missingCompanyFields.length > 0}
+                title={!checked ? "Confirmez d’abord la vérification" : s.missingCompanyFields.length ? "Complétez les informations de l’entreprise" : undefined}
+                onClick={issue}
+              >
+                <Receipt size={14} /> {s.busy ? "Émission en cours…" : "Émettre la facture"}
+              </button>
+            </div>
+          </div>
+        ) : (
+          <p className="form-hint">Consultation seule : la modification et l’émission sont réservées à l’administrateur.</p>
+        )}
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+function QuoteForm({
+  row,
+  close,
+  initialCase,
+  kind = "quote",
+  onSaved,
+  assistant,
+}: {
+  row: Quote | InvoiceDraft | null;
+  close: () => void;
+  initialCase?: string | undefined;
+  /** « invoice » : le même formulaire enregistre une facture brouillon au lieu d’un devis. */
+  kind?: "quote" | "invoice";
+  onSaved?: (id: string) => void;
+  assistant?: string | undefined;
+}) {
   const w = useWorkshop(),
     s = useQuotes(),
     registry = useRegistry(),
     parts = useParts();
-  const cases = w.data.cases.filter((c) => !c.returned_at);
+  const invoice = kind === "invoice";
+  // Une facture peut concerner un véhicule déjà restitué ; un devis, non.
+  const cases = w.data.cases.filter((c) => invoice || !c.returned_at || c.id === row?.case_id);
   const today = useMemo(() => isoDay(), []);
   const contact = (id: string) => quoteContact(w.data.cases.find((c) => c.id === id), registry.data);
-  const [caseId, setCaseId] = useState(row?.case_id ?? cases[0]?.id ?? "");
+  const [caseId, setCaseId] = useState(
+    row?.case_id ?? cases.find((c) => c.id === initialCase)?.id ?? cases[0]?.id ?? "",
+  );
   const first = contact(caseId);
   const [audience, setAudience] = useState<RateAudience>(() => audienceForCustomerKind(first.kind));
   const offered = applicableRates(s.rates, today, audience);
@@ -728,17 +1032,37 @@ function QuoteForm({ row, close }: { row: Quote | null; close: () => void }) {
       ],
   );
   const vat = lines[0]?.vat_rate ?? row?.vat_rate ?? 20;
-  const set = (i: number, p: Partial<QuoteLine>) =>
+  // Tant que la ligne proposée n’a pas été touchée, un assistant la remplace au lieu de s’y ajouter.
+  const [pristine, setPristine] = useState(!row);
+  const [ins, setIns] = useState(() => readInsurance(row?.insurance));
+  const [template, setTemplate] = useState(row?.template ?? "");
+  const set = (i: number, p: Partial<QuoteLine>) => {
+    setPristine(false);
     setLines((ls) => ls.map((l, j) => (j === i ? { ...l, ...p } : l)));
+  };
+  const addLines = (added: QuoteLine[]) => {
+    setLines((ls) => (pristine ? added : [...ls, ...added]));
+    setPristine(false);
+  };
   const switchAudience = (next: RateAudience) => {
     setLines((ls) => repriceLines(ls, offered, applicableRates(s.rates, today, next)));
     setAudience(next);
   };
   const t = totals(lines, vat);
+  const split = insuranceSplit(t.ttc, ins);
+  const margin = partsMargin(lines);
   return (
     <Dialog open onOpenChange={(o) => !o && close()}>
       <DialogContent className="quote-dialog">
-        <DialogTitle>{row ? `Modifier ${row.number}` : "Nouveau devis"}</DialogTitle>
+        <DialogTitle>
+          {invoice
+            ? row
+              ? "Modifier la facture brouillon"
+              : "Nouvelle facture (brouillon)"
+            : row && "number" in row
+              ? `Modifier ${row.number}`
+              : "Nouveau devis"}
+        </DialogTitle>
         <DialogDescription>
           Coordonnées reprises de la fiche client du véhicule et tarifs proposés depuis la grille en vigueur ;
           tout reste modifiable ligne par ligne.
@@ -746,14 +1070,23 @@ function QuoteForm({ row, close }: { row: Quote | null; close: () => void }) {
         <form
           onSubmit={async (e) => {
             e.preventDefault();
-            await s.act("save", row?.id ?? null, {
+            const payload = {
               case_id: caseId,
               customer_name: name,
               customer_email: email,
               customer_address: address,
               vat_rate: vat,
               lines,
-            });
+              insurance: ins,
+              template,
+            };
+            if (invoice) {
+              const id = await s.actDraft("save", row?.id ?? null, payload);
+              if (onSaved) onSaved(id);
+              else close();
+              return;
+            }
+            await s.act("save", row?.id ?? null, payload);
             close();
           }}
         >
@@ -801,7 +1134,29 @@ function QuoteForm({ row, close }: { row: Quote | null; close: () => void }) {
                 ))}
               </select>
             </label>
+            <label className="form-field">
+              <span>Modèle du document PDF</span>
+              <select value={template} onChange={(e) => setTemplate(e.target.value)}>
+                <option value="">Automatique · {documentModelLabels[documentModel(lines)]}</option>
+                {documentModels.map((m) => (
+                  <option key={m} value={m}>
+                    {documentModelLabels[m]}
+                  </option>
+                ))}
+              </select>
+            </label>
           </div>
+          <QuoteAssistants
+            caseId={caseId}
+            offered={offered}
+            audience={audience === "Tous" ? "" : audience}
+            today={today}
+            onAdd={addLines}
+            onInsurance={(p) => setIns((i) => ({ ...i, ...p }))}
+            vat={vat}
+            target={invoice ? "à la facture" : "au devis"}
+            initialMode={row ? undefined : assistant}
+          />
           <div className="form-section-title">Lignes</div>
           <div className="quote-line-edit quote-line-head" aria-hidden="true">
             <span>Prestation</span>
@@ -818,13 +1173,13 @@ function QuoteForm({ row, close }: { row: Quote | null; close: () => void }) {
                 value={l.kind}
                 onChange={(e) => {
                   const k = offered.find((r) => r.service_key === e.target.value);
-                  if (!k) return set(i, { kind: e.target.value, label: e.target.value, unit_price: 0 });
+                  if (!k) return set(i, { kind: e.target.value, label: e.target.value, unit_price: 0, qty: e.target.value === "Remise" ? 1 : l.qty });
                   set(i, { kind: k.service_key, label: k.label, unit_price: k.price, vat_rate: k.vat_rate });
                 }}
               >
                 {offered.map((k) => (
                   <option key={k.service_key} value={k.service_key}>
-                    {k.label} · {k.pricing === "Horaire" ? "heure" : "forfait"}
+                    {k.label} · {k.pricing === "Horaire" ? "heure" : k.pricing === "Unitaire" ? "unité" : "forfait"}
                   </option>
                 ))}
                 {freeLineKinds.map((k) => (
@@ -847,12 +1202,16 @@ function QuoteForm({ row, close }: { row: Quote | null; close: () => void }) {
                 onChange={(e) => set(i, { qty: Number(e.target.value) })}
               />
               <input
-                aria-label="Prix unitaire HT"
+                aria-label={l.kind === "Remise" ? "Montant de la remise HT" : "Prix unitaire HT"}
+                title={l.kind === "Remise" ? "Montant de la remise HT, déduit du total" : undefined}
                 type="number"
                 step="0.01"
                 min="0"
-                value={l.unit_price}
-                onChange={(e) => set(i, { unit_price: Number(e.target.value) })}
+                value={Math.abs(l.unit_price)}
+                onChange={(e) => {
+                  const v = Math.abs(Number(e.target.value));
+                  set(i, { unit_price: l.kind === "Remise" && v > 0 ? -v : v });
+                }}
               />
               <input
                 aria-label="TVA % de la ligne"
@@ -868,7 +1227,10 @@ function QuoteForm({ row, close }: { row: Quote | null; close: () => void }) {
                 type="button"
                 className="icon-button"
                 aria-label="Supprimer la ligne"
-                onClick={() => setLines((ls) => ls.filter((_, j) => j !== i))}
+                onClick={() => {
+                  setPristine(false);
+                  setLines((ls) => ls.filter((_, j) => j !== i));
+                }}
               >
                 <Trash2 size={14} />
               </button>
@@ -878,11 +1240,19 @@ function QuoteForm({ row, close }: { row: Quote | null; close: () => void }) {
             <button
               type="button"
               className="text-button"
-              onClick={() =>
-                setLines((ls) => [...ls, { kind: "Pièce", label: "Pièce", qty: 1, unit_price: 0, vat_rate: 20 }])
-              }
+              onClick={() => addLines([{ kind: "Pièce", label: "Pièce", qty: 1, unit_price: 0, vat_rate: 20 }])}
             >
               + Ajouter une ligne
+            </button>
+            <button
+              type="button"
+              className="text-button"
+              onClick={() => {
+                setPristine(false);
+                setLines((ls) => [...ls, { kind: "Remise", label: "Remise", qty: 1, unit_price: 0, vat_rate: vat }]);
+              }}
+            >
+              + Remise
             </button>
             {parts.parts.some((part) => part.active) && (
               <select
@@ -892,7 +1262,7 @@ function QuoteForm({ row, close }: { row: Quote | null; close: () => void }) {
                   const part = parts.parts.find((item) => item.id === e.target.value);
                   if (!part) return;
                   const price = partSalePrice(part, parts.rules, audience === "Tous" ? "" : audience, today);
-                  setLines((ls) => [...ls, { kind: "Pièce", label: `${part.sku} · ${part.name}`, qty: 1, unit_price: price, vat_rate: part.vat_rate }]);
+                  addLines([{ kind: "Pièce", label: `${part.sku} · ${part.name}`, qty: 1, unit_price: price, vat_rate: part.vat_rate, cost: part.purchase_price }]);
                   e.target.value = "";
                 }}
               >
@@ -903,6 +1273,40 @@ function QuoteForm({ row, close }: { row: Quote | null; close: () => void }) {
               </select>
             )}
           </div>
+          <div className="form-section-title">Assurance (facultatif)</div>
+          <div className="form-grid">
+            <label className="form-field">
+              <span>Nom de l’assurance</span>
+              <input value={ins.name} maxLength={120} onChange={(e) => setIns({ ...ins, name: e.target.value })} />
+            </label>
+            <label className="form-field">
+              <span>Numéro de sinistre</span>
+              <input value={ins.claim_number} maxLength={80} onChange={(e) => setIns({ ...ins, claim_number: e.target.value })} />
+            </label>
+            <label className="form-field">
+              <span>Franchise TTC (€)</span>
+              <input type="number" step="0.01" min="0" value={ins.deductible || ""} onChange={(e) => setIns({ ...ins, deductible: Math.max(0, Number(e.target.value)) })} />
+            </label>
+            <label className="form-field">
+              <span>Prise en charge par l’assurance TTC (€)</span>
+              <input type="number" step="0.01" min="0" value={ins.covered || ""} onChange={(e) => setIns({ ...ins, covered: Math.max(0, Number(e.target.value)) })} />
+            </label>
+          </div>
+          <div className="quote-actions">
+            <button
+              type="button"
+              className="text-button"
+              onClick={() => setIns({ ...ins, covered: Math.max(0, Math.round((t.ttc - ins.deductible) * 100) / 100) })}
+            >
+              Calculer la prise en charge : total TTC − franchise
+            </button>
+          </div>
+          {ins.covered > t.ttc && <p className="warning-text">La prise en charge dépasse le total du devis.</p>}
+          {margin.known > 0 && (
+            <p className="form-hint">
+              Information interne, jamais imprimée : marge sur les pièces dont le prix d’achat est connu {eur(margin.margin)} ({String(margin.rate).replace(".", ",")} %).
+            </p>
+          )}
           <div className="quote-totals">
             <span>HT {eur(t.ht)}</span>
             {t.rates.map((r) => (
@@ -911,10 +1315,19 @@ function QuoteForm({ row, close }: { row: Quote | null; close: () => void }) {
               </span>
             ))}
             <b>TTC {eur(t.ttc)}</b>
+            {ins.covered > 0 && (
+              <>
+                <span>Prise en charge assurance {eur(split.covered)}</span>
+                <b>Reste à payer par le client {eur(split.customer)}</b>
+              </>
+            )}
           </div>
           <button className="button primary full" disabled={s.busy}>
-            Enregistrer le devis
+            {invoice ? "Enregistrer la facture brouillon" : "Enregistrer le devis"}
           </button>
+          {invoice && (
+            <p className="form-hint">Le brouillon n’a pas de numéro : la facture définitive est créée seulement quand vous l’émettez.</p>
+          )}
         </form>
       </DialogContent>
     </Dialog>

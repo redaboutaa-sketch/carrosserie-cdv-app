@@ -9,7 +9,7 @@ import {
   reviewResponseSchema,
   takeReviewToken,
 } from "@/lib/quote-review.server";
-import { applicableRates, isoDay, type ServiceRate } from "@/lib/rates";
+import { applicableRates, isoDay, pricingUnit, type ServiceRate } from "@/lib/rates";
 import { type QuoteLine } from "@/lib/quotes";
 
 /**
@@ -36,7 +36,7 @@ export const reviewQuote = createServerFn({ method: "POST" })
     ]);
     if (quote.error || rates.error || !quote.data) return fail("Ce devis est introuvable ou inaccessible.");
     const grid = applicableRates(rates.data as unknown as ServiceRate[], isoDay(), "Tous").map(
-      (r) => `${r.label} ${r.price} € HT (${r.pricing === "Horaire" ? "par heure" : "forfait"})`,
+      (r) => `${r.label} ${r.price} € HT (${pricingUnit(r.pricing)})`,
     );
     const payload = buildReviewPayload(
       { ...quote.data, lines: quote.data.lines as unknown as QuoteLine[] },

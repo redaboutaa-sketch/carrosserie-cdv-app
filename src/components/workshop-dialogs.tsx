@@ -19,6 +19,7 @@ import {
   Paperclip,
   Mail,
   PackagePlus,
+  FileSearch,
 } from "lucide-react";
 import { toast } from "sonner";
 import { useServerFn } from "@tanstack/react-start";
@@ -29,6 +30,7 @@ import { Plate, StatusBadge, Category, Progress, dateLabel } from "./workshop-sh
 import { caseStatus, smsStatusLabel, taskCategories, taskStatuses, type Task } from "@/lib/workshop";
 import { PlanForm, planSummary } from "./plan-form";
 import { acceptMethods } from "@/lib/quotes";
+import { ExpertiseReports } from "./expertise-reports";
 export function Modal({
   title,
   description,
@@ -429,6 +431,21 @@ export function VehicleDetail({ id }: { id: string }) {
       </div>
       <p className="detail-reason">{c.reason}</p>
       {c.notes && <p className="internal-note">Note interne · {c.notes}</p>}
+      {(DEMO_BUILD || w.role === "responsable") && !c.returned_at && (
+        <Link className="button primary small generate-quote" to="/devis" search={{ new: c.id }} onClick={() => w.openCase(null)}>
+          <FileText size={14} /> Générer un devis
+        </Link>
+      )}
+      {(DEMO_BUILD || w.role === "responsable") && !c.returned_at && (
+        <Link className="button secondary small generate-quote" to="/devis" search={{ new: c.id, assistant: "expertise" }} onClick={() => w.openCase(null)}>
+          <FileSearch size={14} /> Importer une expertise
+        </Link>
+      )}
+      {(DEMO_BUILD || w.role === "responsable") && (
+        <Link className="button secondary small generate-quote" to="/devis" search={{ tab: "factures", invoice: c.id }} onClick={() => w.openCase(null)}>
+          <FileText size={14} /> Générer une facture
+        </Link>
+      )}
       {office && !c.returned_at && (
         <button className="text-button" onClick={() => setEditReception(!editReception)}>
           Modifier les coordonnées et notes
@@ -480,7 +497,7 @@ export function VehicleDetail({ id }: { id: string }) {
         </div>
       )}
       <div className="detail-tabs" role="tablist">
-        {["Interventions", "Devis", "Documents", "Historique", "SMS"].map((t) => (
+        {["Interventions", "Devis", ...(office ? ["Expertises"] : []), "Documents", "Historique", "SMS"].map((t) => (
           <button
             role="tab"
             aria-selected={tab === t}
@@ -667,6 +684,7 @@ export function VehicleDetail({ id }: { id: string }) {
             <Documents caseId={id} pdfOnly canUpload={office} />
           </>
         )}
+        {tab === "Expertises" && office && <ExpertiseReports key={id} caseId={id} />}
         {tab === "Documents" && <Documents caseId={id} canUpload={office} />}
         {tab === "Historique" && (
           <div className="timeline">

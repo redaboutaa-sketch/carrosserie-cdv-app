@@ -1,5 +1,10 @@
 import {
   company as defaultCompany,
+  documentModel,
+  documentModelLabels,
+  documentSections,
+  hasInsurance,
+  insuranceSplit,
   invoiceMentions,
   lineTotal,
   lineVatRate,
@@ -7,6 +12,7 @@ import {
   rateLabel,
   totals,
   type CompanyInfo,
+  type QuoteInsurance,
   type QuoteLine,
 } from "./quotes";
 import logoAsset from "@/assets/logo-carrosserie-vendeville.png.asset.json";
@@ -38,6 +44,9 @@ export type DocumentData = {
   quoteDate?: string | undefined;
   serviceDate?: string | undefined;
   draft?: boolean | undefined;
+  insurance?: Partial<QuoteInsurance> | undefined;
+  /** Modèle mécanique, carrosserie ou pare-brise ; vide : choisi d’après les lignes. */
+  template?: string | undefined;
 };
 
 const M = 12.4; // marge gauche (35 pt)
@@ -100,6 +109,9 @@ export async function createDocument(doc: DocumentData, issuer: CompanyInfo = de
     pdf.text(clean((issuer.company_name || "Carrosserie de Vendeville").toUpperCase()), M, 30);
   }
 
+  const model = documentModel(doc.lines, doc.template);
+  pdf.setTextColor(...ICE).setFont("helvetica", "bold").setFontSize(8.5);
+  pdf.text(clean(documentModelLabels[model].toUpperCase()), R, 10.5, { align: "right", charSpace: 0.6 });
   pdf.setTextColor(255).setFont("helvetica", "bold").setFontSize(28);
   pdf.text(doc.type.toUpperCase(), R, 22, { align: "right" });
   pdf.setTextColor(...SKY).setFont("helvetica", "bold").setFontSize(18.5);
@@ -220,27 +232,45 @@ export async function createDocument(doc: DocumentData, issuer: CompanyInfo = de
   };
 
   tableHead();
-  doc.lines.forEach((line, idx) => {
-    pdf.setFont("helvetica", "normal").setFontSize(9.5);
-    const rows = wrap(line.label, 86);
-    const rowH = Math.max(8.8, rows.length * 4.2 + 4.2);
-    if (y + rowH > CONTENT_BOTTOM) {
-      newPage();
-      tableHead();
+  // Rubriques propres au modèle ; sans intérêt quand toutes les lignes sont dans la même.
+  const sections = documentSections(doc.lines, model);
+  let idx = 0;
+  for (const section of sections) {
+    if (sections.length > 1) {
+      if (y + 5.6 + 8.4 > CONTENT_BOTTOM) {
+        newPage();
+        tableHead();
+      }
+      pdf.setFillColor(...CARD).rect(M, y, W, 5.6, "F");
+      pdf.setTextColor(...BLUE).setFont("helvetica", "bold").setFontSize(8);
+      pdf.text(clean(section.title.toUpperCase()), M + 4.5, y + 3.9);
+      pdf.setTextColor(...MUTED);
+      pdf.text(num(section.ht), colTotal, y + 3.9, { align: "right" });
+      y += 5.6;
     }
-    if (idx % 2 === 0) {
-      pdf.setFillColor(...ALT).rect(M, y, W, rowH, "F");
+    for (const line of section.lines) {
+      pdf.setFont("helvetica", "normal").setFontSize(9.5);
+      const rows = wrap(line.label, 86);
+      const rowH = Math.max(8.4, rows.length * 4.2 + 4.2);
+      if (y + rowH > CONTENT_BOTTOM) {
+        newPage();
+        tableHead();
+      }
+      if (idx % 2 === 0) {
+        pdf.setFillColor(...ALT).rect(M, y, W, rowH, "F");
+      }
+      const baseline = y + 5.5;
+      pdf.setTextColor(...INK);
+      pdf.text(rows, M + 4.5, baseline);
+      pdf.text(num(line.qty), colQty, baseline, { align: "right" });
+      pdf.text(num(line.unit_price), colPu, baseline, { align: "right" });
+      pdf.text(num(lineTotal(line)), colTotal, baseline, { align: "right" });
+      pdf.text(clean(rateLabel(lineVatRate(line, doc.vat_rate))), colVat, baseline, { align: "right" });
+      y += rowH;
+      idx += 1;
+      pdf.setDrawColor(...BORDER).setLineWidth(0.23).line(M, y, R, y);
     }
-    const baseline = y + 5.7;
-    pdf.setTextColor(...INK);
-    pdf.text(rows, M + 4.5, baseline);
-    pdf.text(num(line.qty), colQty, baseline, { align: "right" });
-    pdf.text(num(line.unit_price), colPu, baseline, { align: "right" });
-    pdf.text(num(lineTotal(line)), colTotal, baseline, { align: "right" });
-    pdf.text(clean(rateLabel(lineVatRate(line, doc.vat_rate))), colVat, baseline, { align: "right" });
-    y += rowH;
-    pdf.setDrawColor(...BORDER).setLineWidth(0.23).line(M, y, R, y);
-  });
+  }
 
   // 5. Bloc inférieur : Règlement / Accord à gauche, Totaux + encadré bleu nuit à droite
   const t = totals(doc.lines, doc.vat_rate);
@@ -255,16 +285,30 @@ export async function createDocument(doc: DocumentData, issuer: CompanyInfo = de
     ...vatRows.map(([label, val]): [string, string, boolean] => [label, val, false]),
     ["Total TTC", eur(t.ttc), true],
   ];
+  // Assurance : la prise en charge est déduite du reste à payer, le total du document ne change pas.
+  const split = insuranceSplit(t.ttc, doc.insurance);
+  const insured = hasInsurance(split.insurance);
+  if (split.covered > 0) summaryRows.push(["Prise en charge assurance", `- ${eur(split.covered)}`, false]);
+  const insuranceNotes = insured
+    ? [
+        split.insurance.name.trim() && `Assurance : ${split.insurance.name.trim()}`,
+        split.insurance.claim_number.trim() && `Sinistre n° ${split.insurance.claim_number.trim()}`,
+        split.insurance.deductible > 0 && `Franchise : ${eur(split.insurance.deductible)}`,
+      ].filter((x): x is string => !!x)
+    : [];
   const rowStep = 8.2;
   const boxH = 17.5;
   const totalsH = summaryRows.length * rowStep + boxH + 1;
-  const leftCardH = 35;
+  // Assurance, sinistre et franchise sur une ligne compacte, pour garder le document sur une page.
+  const leftCardW = 87;
+  pdf.setFont("helvetica", "normal").setFontSize(8.5);
+  const insuranceRows = insuranceNotes.length ? wrap(insuranceNotes.join(" · "), leftCardW - 10.4) : [];
+  const leftCardH = 33 + (insuranceRows.length ? insuranceRows.length * 4.2 + 1.5 : 0);
   const summaryH = Math.max(totalsH, leftCardH);
-  if (y + 6 + summaryH > CONTENT_BOTTOM) newPage();
-  const sumTop = y + 6;
+  if (y + 5 + summaryH > CONTENT_BOTTOM) newPage();
+  const sumTop = y + 5;
 
   // Carte gauche (Règlement pour facture, Accord client pour devis)
-  const leftCardW = 87;
   pdf.setFillColor(...CARD).roundedRect(M, sumTop, leftCardW, leftCardH, 3, 3, "F");
   if (doc.type === "Facture") {
     pdf.setTextColor(...BLUE).setFont("helvetica", "bold").setFontSize(9.5);
@@ -292,6 +336,11 @@ export async function createDocument(doc: DocumentData, issuer: CompanyInfo = de
     }
   }
 
+  if (insuranceNotes.length) {
+    pdf.setTextColor(...INK).setFont("helvetica", "normal").setFontSize(8.5);
+    pdf.text(insuranceRows, M + 5.2, sumTop + 33.5);
+  }
+
   // Colonne droite : Total HT, TVA, Total TTC + encadré NET À PAYER / MONTANT DU DEVIS
   const totX = 106.8;
   let totY = sumTop + 5;
@@ -315,12 +364,16 @@ export async function createDocument(doc: DocumentData, issuer: CompanyInfo = de
   const boxY = totY - 2.6;
   pdf.setFillColor(...NAVY).roundedRect(boxX, boxY, boxW, boxH, 3, 3, "F");
   pdf.setTextColor(...ICE).setFont("helvetica", "bold").setFontSize(8.5);
-  pdf.text(doc.type === "Facture" ? "NET À PAYER" : "MONTANT DU DEVIS", boxX + 5.2, boxY + 6.1);
+  pdf.text(
+    split.covered > 0 ? "RESTE À PAYER PAR LE CLIENT" : doc.type === "Facture" ? "NET À PAYER" : "MONTANT DU DEVIS",
+    boxX + 5.2,
+    boxY + 6.1,
+  );
   pdf.setTextColor(255).setFont("helvetica", "bold").setFontSize(20.5);
-  pdf.text(clean(eur(t.ttc)), R - 5.2, boxY + 13.4, { align: "right" });
+  pdf.text(clean(eur(split.covered > 0 ? split.customer : t.ttc)), R - 5.2, boxY + 13.4, { align: "right" });
 
   // 6. Mentions légales au-dessus du pied de page
-  y = Math.max(sumTop + leftCardH, boxY + boxH) + 4.5;
+  y = Math.max(sumTop + leftCardH, boxY + boxH) + 3.5;
   pdf.setFont("helvetica", "normal").setFontSize(6.6).setTextColor(...MUTED);
   const mentions = [
     ...(doc.type === "Devis" ? quoteMentions : invoiceMentions),
@@ -363,4 +416,10 @@ export async function createDocument(doc: DocumentData, issuer: CompanyInfo = de
 export async function downloadDocument(doc: DocumentData, issuer: CompanyInfo = defaultCompany) {
   const pdf = await createDocument(doc, issuer);
   pdf.save(`${doc.type}-${doc.number}.pdf`);
+}
+
+/** Fichier PDF en mémoire, pour l’aperçu et l’impression avant téléchargement. */
+export async function documentBlob(doc: DocumentData, issuer: CompanyInfo = defaultCompany) {
+  const pdf = await createDocument(doc, issuer);
+  return { blob: pdf.output("blob") as Blob, name: `${doc.type}-${doc.number}.pdf` };
 }

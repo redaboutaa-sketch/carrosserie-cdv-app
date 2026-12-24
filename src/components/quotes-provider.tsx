@@ -10,15 +10,19 @@ import {
   company as demoLegalCompany,
   companyMissingFields,
   companySchema,
+  draftDemo,
   makeQuoteDemo,
   quoteDemo,
   validateQuote,
   type CompanyInfo,
+  type DraftAction,
+  type InvoiceDraft,
   type Invoice,
   type Quote,
   type QuoteInput,
   type QuoteState,
 } from "@/lib/quotes";
+import type { ExpertiseReport, SavedExpertise } from "@/lib/expertise";
 import { makeRateDemo, rateDemo, validateRate, type RateInput, type ServiceRate } from "@/lib/rates";
 
 const fictitiousDemoCompany: CompanyInfo = {
@@ -35,12 +39,20 @@ const Ctx = createContext<null | {
   /** Démonstration uniquement : les listes réelles sont paginées côté serveur par la page Devis. */
   demoQuotes: Quote[];
   demoInvoices: Invoice[];
+  demoDrafts: InvoiceDraft[];
+  /** Rapports d’expertise validés pendant la démonstration (jamais enregistrés). */
+  demoExpertises: SavedExpertise[];
+  addDemoExpertise: (caseId: string, fileName: string, data: ExpertiseReport) => void;
+  /** Factures brouillon : renvoie l’identifiant du brouillon, ou de la facture après émission. */
+  actDraft: (a: DraftAction, id: string | null, p?: Partial<QuoteInput>) => Promise<string>;
   rates: ServiceRate[];
   saveRate: (input: RateInput) => Promise<void>;
   savingRate: boolean;
   loading: boolean;
   error: boolean;
   allowed: boolean;
+  /** Création, modification, envoi, accord et facturation : administrateur (responsable) uniquement. */
+  canWrite: boolean;
   busy: boolean;
   company: CompanyInfo;
   missingCompanyFields: string[];
@@ -56,6 +68,7 @@ export function QuotesProvider({ children }: { children: ReactNode }) {
   const [demo, setDemo] = useState<QuoteState>(() =>
     DEMO_BUILD ? makeQuoteDemo(w.data.cases) : { quotes: [], invoices: [], seq: { quote: 0, invoice: 0 } },
   );
+  const [demoExpertises, setDemoExpertises] = useState<SavedExpertise[]>([]);
   const [demoRates, setDemoRates] = useState<ServiceRate[]>(() => (DEMO_BUILD ? makeRateDemo() : []));
   const allowed = DEMO_BUILD || w.role === "accueil" || w.role === "responsable";
   const q = useQuery({
@@ -126,6 +139,33 @@ export function QuotesProvider({ children }: { children: ReactNode }) {
     },
     onError: (e) => toast.error(e instanceof Error ? e.message : "L’action a échoué"),
   });
+  const draftMutation = useMutation({
+    mutationFn: async ({ a, id, p }: { a: DraftAction; id: string | null; p: Partial<QuoteInput> }) => {
+      if (a === "save") validateQuote(p as QuoteInput);
+      if (DEMO_BUILD) {
+        const next = draftDemo(demo, a, id, p, new Date().toISOString(), w.data.cases);
+        setDemo(next.state);
+        return next.id;
+      }
+      const { data, error } = await supabase.rpc("invoice_draft_action", { p_action: a, p_id: id as string, p_data: p as never });
+      if (error) throw Error(error.message);
+      await qc.invalidateQueries({ queryKey: ["quotes"] });
+      await qc.invalidateQueries({ queryKey: ["atelier"] });
+      await qc.invalidateQueries({ queryKey: ["case-search"] });
+      if (a === "issue") await qc.invalidateQueries({ queryKey: ["profit"] });
+      return data as string;
+    },
+    onSuccess: (_id, { a }) =>
+      toast.success(
+        {
+          from_quote: "Facture brouillon prête · modifiable avant émission",
+          save: "Brouillon de facture enregistré",
+          delete: "Brouillon de facture supprimé",
+          issue: "Facture émise · elle n’est plus modifiable",
+        }[a],
+      ),
+    onError: (e) => toast.error(e instanceof Error ? e.message : "L’action a échoué"),
+  });
   const companyMutation = useMutation({
     mutationFn: async (info: CompanyInfo) => {
       const parsed = companySchema.parse(info);
@@ -159,13 +199,30 @@ export function QuotesProvider({ children }: { children: ReactNode }) {
       value={{
         demoQuotes: demo.quotes,
         demoInvoices: demo.invoices,
+        demoDrafts: demo.drafts ?? [],
+        demoExpertises,
+        addDemoExpertise: (caseId, fileName, data) =>
+          setDemoExpertises((rows) => [
+            ...rows,
+            {
+              id: `expertise-${rows.length + 1}`,
+              case_id: caseId,
+              kind: rows.some((r) => r.case_id === caseId) ? "Complémentaire" : "Initial",
+              file_path: "",
+              file_name: fileName,
+              data,
+              created_at: new Date().toISOString(),
+            },
+          ]),
+        actDraft: (a, id, p = {}) => draftMutation.mutateAsync({ a, id, p }),
         rates: DEMO_BUILD ? demoRates : (q.data?.rates ?? []),
         saveRate: (input) => rateMutation.mutateAsync(input),
         savingRate: rateMutation.isPending,
         loading: !DEMO_BUILD && q.isLoading,
         error: !DEMO_BUILD && q.isError,
         allowed,
-        busy: m.isPending,
+        canWrite: DEMO_BUILD || w.role === "responsable",
+        busy: m.isPending || draftMutation.isPending,
         company: currentCompany,
         missingCompanyFields: companyMissingFields(currentCompany),
         saveCompany: (info) => companyMutation.mutateAsync(info),

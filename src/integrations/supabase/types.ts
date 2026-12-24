@@ -56,6 +56,25 @@ export type Database = {
           },
         ]
       }
+      admin_settings: {
+        Row: {
+          id: number
+          primary_admin_id: string | null
+          updated_at: string
+        }
+        ComputedFields: never
+        Insert: {
+          id?: number
+          primary_admin_id?: string | null
+          updated_at?: string
+        }
+        Update: {
+          id?: number
+          primary_admin_id?: string | null
+          updated_at?: string
+        }
+        Relationships: []
+      }
       cases: {
         Row: {
           brand: string
@@ -295,6 +314,48 @@ export type Database = {
           },
         ]
       }
+      expertise_reports: {
+        Row: {
+          case_id: string
+          created_at: string
+          created_by: string | null
+          data: NonNullable<Json>
+          file_name: string
+          file_path: string
+          id: string
+          kind: string
+        }
+        ComputedFields: never
+        Insert: {
+          case_id: string
+          created_at?: string
+          created_by?: string | null
+          data: NonNullable<Json>
+          file_name?: string
+          file_path?: string
+          id?: string
+          kind: string
+        }
+        Update: {
+          case_id?: string
+          created_at?: string
+          created_by?: string | null
+          data?: NonNullable<Json>
+          file_name?: string
+          file_path?: string
+          id?: string
+          kind?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "expertise_reports_case_id_fkey"
+            columns: ["case_id"]
+            isOneToOne: false
+            referencedRelation: "cases"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       fixed_costs: {
         Row: {
           created_at: string
@@ -325,6 +386,76 @@ export type Database = {
           start_month?: string
         }
         Relationships: []
+      }
+      invoice_drafts: {
+        Row: {
+          case_id: string
+          created_at: string
+          created_by: string | null
+          customer_address: string
+          customer_email: string
+          customer_name: string
+          id: string
+          insurance: NonNullable<Json>
+          lines: NonNullable<Json>
+          quote_id: string | null
+          template: string
+          updated_at: string
+          updated_by: string | null
+          vat_rate: number
+          vehicle: string
+        }
+        ComputedFields: never
+        Insert: {
+          case_id: string
+          created_at?: string
+          created_by?: string | null
+          customer_address?: string
+          customer_email?: string
+          customer_name: string
+          id?: string
+          insurance?: NonNullable<Json>
+          lines: NonNullable<Json>
+          quote_id?: string | null
+          template?: string
+          updated_at?: string
+          updated_by?: string | null
+          vat_rate?: number
+          vehicle?: string
+        }
+        Update: {
+          case_id?: string
+          created_at?: string
+          created_by?: string | null
+          customer_address?: string
+          customer_email?: string
+          customer_name?: string
+          id?: string
+          insurance?: NonNullable<Json>
+          lines?: NonNullable<Json>
+          quote_id?: string | null
+          template?: string
+          updated_at?: string
+          updated_by?: string | null
+          vat_rate?: number
+          vehicle?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "invoice_drafts_case_id_fkey"
+            columns: ["case_id"]
+            isOneToOne: false
+            referencedRelation: "cases"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "invoice_drafts_quote_id_fkey"
+            columns: ["quote_id"]
+            isOneToOne: false
+            referencedRelation: "quotes"
+            referencedColumns: ["id"]
+          },
+        ]
       }
       invoice_payments: {
         Row: {
@@ -375,12 +506,14 @@ export type Database = {
           customer_email: string
           customer_name: string
           id: string
+          insurance: NonNullable<Json>
           issued_at: string
           issued_by: string | null
           issuer: NonNullable<Json>
           lines: NonNullable<Json>
           number: string
-          quote_id: string
+          quote_id: string | null
+          template: string
           vat_rate: number
           vehicle: string
         }
@@ -391,12 +524,14 @@ export type Database = {
           customer_email?: string
           customer_name: string
           id?: string
+          insurance?: NonNullable<Json>
           issued_at?: string
           issued_by?: string | null
           issuer?: NonNullable<Json>
           lines: NonNullable<Json>
           number?: string
-          quote_id: string
+          quote_id?: string | null
+          template?: string
           vat_rate: number
           vehicle?: string
         }
@@ -406,12 +541,14 @@ export type Database = {
           customer_email?: string
           customer_name?: string
           id?: string
+          insurance?: NonNullable<Json>
           issued_at?: string
           issued_by?: string | null
           issuer?: NonNullable<Json>
           lines?: NonNullable<Json>
           number?: string
-          quote_id?: string
+          quote_id?: string | null
+          template?: string
           vat_rate?: number
           vehicle?: string
         }
@@ -940,6 +1077,7 @@ export type Database = {
           customer_email: string
           customer_name: string
           id: string
+          insurance: NonNullable<Json>
           lines: NonNullable<Json>
           number: string
           send_attempt_id: string | null
@@ -951,6 +1089,7 @@ export type Database = {
           sent_at: string | null
           sent_by: string | null
           status: string
+          template: string
           vat_rate: number
           vehicle: string
         }
@@ -967,6 +1106,7 @@ export type Database = {
           customer_email?: string
           customer_name: string
           id?: string
+          insurance?: NonNullable<Json>
           lines?: NonNullable<Json>
           number?: string
           send_attempt_id?: string | null
@@ -978,6 +1118,7 @@ export type Database = {
           sent_at?: string | null
           sent_by?: string | null
           status?: string
+          template?: string
           vat_rate?: number
           vehicle?: string
         }
@@ -993,6 +1134,7 @@ export type Database = {
           customer_email?: string
           customer_name?: string
           id?: string
+          insurance?: NonNullable<Json>
           lines?: NonNullable<Json>
           number?: string
           send_attempt_id?: string | null
@@ -1004,6 +1146,7 @@ export type Database = {
           sent_at?: string | null
           sent_by?: string | null
           status?: string
+          template?: string
           vat_rate?: number
           vehicle?: string
         }
@@ -1060,10 +1203,42 @@ export type Database = {
           },
         ]
       }
+      role_changes: {
+        Row: {
+          actor_id: string | null
+          created_at: string
+          id: string
+          new_role: string
+          note: string
+          old_role: string
+          user_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          actor_id?: string | null
+          created_at?: string
+          id?: string
+          new_role?: string
+          note?: string
+          old_role?: string
+          user_id: string
+        }
+        Update: {
+          actor_id?: string | null
+          created_at?: string
+          id?: string
+          new_role?: string
+          note?: string
+          old_role?: string
+          user_id?: string
+        }
+        Relationships: []
+      }
       service_rates: {
         Row: {
           active: boolean
           audience: string
+          category: string
           created_at: string
           created_by: string | null
           effective_from: string
@@ -1078,6 +1253,7 @@ export type Database = {
         Insert: {
           active?: boolean
           audience?: string
+          category?: string
           created_at?: string
           created_by?: string | null
           effective_from?: string
@@ -1091,6 +1267,7 @@ export type Database = {
         Update: {
           active?: boolean
           audience?: string
+          category?: string
           created_at?: string
           created_by?: string | null
           effective_from?: string
@@ -1515,6 +1692,10 @@ export type Database = {
         Args: { r: Database["public"]["Enums"]["app_role"]; u: string }
         Returns: boolean
       }
+      invoice_draft_action: {
+        Args: { p_action: string; p_data: Json; p_id: string }
+        Returns: string
+      }
       is_office: { Args: Record<PropertyKey, never>; Returns: boolean }
       is_staff: { Args: Record<PropertyKey, never>; Returns: boolean }
       link_case_vehicle: {
@@ -1546,6 +1727,7 @@ export type Database = {
       save_absence: { Args: { p_data: Json }; Returns: string }
       save_company_settings: { Args: { p_data: Json }; Returns: undefined }
       save_customer: { Args: { p_data: Json; p_id?: string }; Returns: string }
+      save_expertise_report: { Args: { p_data: Json }; Returns: string }
       save_fixed_cost: { Args: { p_data: Json; p_id: string }; Returns: string }
       save_invoice_payment: { Args: { p_data: Json }; Returns: string }
       save_labor_cost: { Args: { p_data: Json }; Returns: string }
@@ -1578,6 +1760,10 @@ export type Database = {
       }
       task_timer: {
         Args: { p_action: string; p_id: string }
+        Returns: undefined
+      }
+      transfer_admin: {
+        Args: { p_keep: boolean; p_user: string }
         Returns: undefined
       }
       update_purchase_order: {
