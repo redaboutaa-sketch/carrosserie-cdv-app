@@ -215,7 +215,9 @@ Rubrique **Utilisateurs** (`/utilisateurs`), visible des administrateurs. Un com
 1. `db/backup.sh` ; 2. `db/migrate.sh --dry-run <dépôt>` puis `db/migrate.sh <dépôt>` ; 3. `scripts/deploy.sh <ref>`.
 
 Retour arrière : `scripts/rollback.sh previous`, puis `db/rollback-rbac.sql` (les anciennes versions ne connaissent que trois rôles).
-Les migrations ne sont pas annulées ; les comptes désactivés le restent.
+Les migrations ne sont pas annulées ; les comptes désactivés le restent. En revenant ensuite à une version RBAC, la migration 0024 n'est
+pas rejouée : redonner leur rôle aux Super Admin avec `db/grant-role.sh <email> super_admin`.
+Entre la migration et la mise en service, garder `scripts/maintenance.sh on` : l'ancienne version ne connaît pas `super_admin`.
 
 ## 13. Intégration continue
 

@@ -237,6 +237,10 @@ export function QuotesPage({
 }) {
   const w = useWorkshop(),
     s = useQuotes();
+  // Le formulaire fige dossier, client et tarifs à son ouverture : attendre leur premier chargement (lien direct, page rechargée).
+  const registry = useRegistry();
+  const [formReady, setFormReady] = useState(false);
+  if (!formReady && s.canWrite && !w.loading && !registry.loading && !s.loading) setFormReady(true);
   const [form, setForm] = useState<Quote | "new" | null>(null);
   const [invoiceForm, setInvoiceForm] = useState<DraftRow | "new" | null>(null);
   const drafts = useDrafts();
@@ -480,7 +484,7 @@ export function QuotesPage({
               edit={() => setInvoiceForm(openDraft)}
             />
           )}
-          {s.canWrite && (invoiceForm || search.invoice) && (
+          {s.canWrite && formReady && (invoiceForm || search.invoice) && (
             <QuoteForm
               kind="invoice"
               row={invoiceForm && invoiceForm !== "new" ? invoiceForm : null}
@@ -495,7 +499,7 @@ export function QuotesPage({
               }}
             />
           )}
-          {s.canWrite && (form || search.new) && (
+          {s.canWrite && formReady && (form || search.new) && (
             <QuoteForm
               row={form && form !== "new" ? form : null}
               initialCase={search.new}

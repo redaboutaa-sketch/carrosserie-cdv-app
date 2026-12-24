@@ -791,7 +791,8 @@ function Documents({
         }
         const list = await Promise.all(
           (data ?? [])
-            .filter((f) => !pdfOnly || f.name.endsWith(".pdf"))
+            // `id` est nul pour un sous-dossier (expertises, pièces).
+            .filter((f) => f.id && (!pdfOnly || f.name.endsWith(".pdf")))
             .map(async (f) => {
               const { data } = await supabase.storage
                 .from("dossiers")

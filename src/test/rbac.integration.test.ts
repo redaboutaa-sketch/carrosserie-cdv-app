@@ -111,6 +111,15 @@ describe.skipIf(!(URL && ANON && SERVICE))("RBAC : droits réels de chaque rôle
     expect(await allowed((a) => a.client.rpc("profitability_report", { p_from: "2026-01-01", p_to: "2026-12-31" }))).toEqual(["super_admin", "responsable"]);
   });
 
+  it("originaux d’expertise : administration et accueil ; les photos restent visibles des personnes affectées", async () => {
+    const pdf = new TextEncoder().encode("%PDF-1.4 fictif");
+    const files = [`${caseId}/expertises/${run}.pdf`, `${caseId}/${run}.pdf`];
+    for (const f of files) expect((await by.responsable.client.storage.from("dossiers").upload(f, pdf, { contentType: "application/pdf" })).error).toBeNull();
+    const open = (f: string) => allowed((a) => a.client.storage.from("dossiers").createSignedUrl(f, 60));
+    expect(await open(files[0]!)).toEqual(["super_admin", "responsable", "accueil"]);
+    expect(await open(files[1]!)).toEqual(["super_admin", "responsable", "accueil", "chef_atelier", "peintre"]);
+  });
+
   it("comptes : seuls les administrateurs les listent ; le journal leur est réservé", async () => {
     expect(await allowed((a) => a.client.rpc("list_staff"))).toEqual(["super_admin", "responsable"]);
     for (const role of ["accueil", "chef_atelier", ...technicians] as Role[]) {
@@ -210,6 +219,18 @@ describe.skipIf(!(URL && ANON && SERVICE))("RBAC : droits réels de chaque rôle
       { action: "desactivation", actor_id: by.responsable.id },
       { action: "reactivation", actor_id: by.responsable.id },
     ]);
+  });
+
+  it("désactivation : le chronomètre en cours s’arrête et le temps passé est conservé", async () => {
+    const mecano = await account("chrono", "technicien");
+    const task = await admin().from("tasks").insert({ case_id: caseId, title: "Chrono fictif", category: "Mécanique", assignee_id: mecano.id }).select("id").single();
+    expect(task.error).toBeNull();
+    const started = await admin().from("tasks").update({ timer_started_at: new Date(Date.now() - 600_000).toISOString() }).eq("id", task.data!.id);
+    expect(started.error).toBeNull();
+    expect((await by.responsable.client.rpc("set_staff_active", { p_user: mecano.id, p_active: false })).error).toBeNull();
+    const after = await admin().from("tasks").select("timer_started_at,worked_seconds").eq("id", task.data!.id).single();
+    expect(after.data?.timer_started_at).toBeNull();
+    expect(after.data?.worked_seconds).toBeGreaterThanOrEqual(595);
   });
 
   it("le dernier Super Admin actif est protégé, même hors de l’application", async () => {

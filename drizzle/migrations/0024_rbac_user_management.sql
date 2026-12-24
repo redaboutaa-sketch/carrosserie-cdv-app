@@ -116,6 +116,10 @@ ALTER POLICY profiles_update ON public.profiles
   USING (id = (SELECT auth.uid()) AND (SELECT public.is_staff())) WITH CHECK (id = (SELECT auth.uid()) AND (SELECT public.is_staff()));
 
 -- 5. Le Super Admin remplace l'« administrateur principal » unique ; le journal des rôles devient celui des comptes.
+-- Originaux d'expertise (montants, assurance) : même règle de lecture que la table expertise_reports
+ALTER POLICY files_read ON storage.objects USING (bucket_id='dossiers' AND public.can_read_case((storage.foldername(name))[1]::uuid)
+  AND ((storage.foldername(name))[2] IS DISTINCT FROM 'expertises' OR (SELECT public.is_office())));
+
 DROP FUNCTION public.transfer_admin(uuid, boolean);
 DROP TABLE public.admin_settings;
 ALTER TABLE public.role_changes ADD COLUMN action text NOT NULL DEFAULT 'role'
@@ -200,6 +204,8 @@ BEGIN
   IF NOT p_active THEN
     DELETE FROM auth.sessions WHERE user_id = p_user;
     DELETE FROM auth.one_time_tokens WHERE user_id = p_user;
+    -- Le chronomètre en cours s'arrête (temps déjà passé conservé par le trigger de tasks) : plus personne ne pourrait l'arrêter.
+    UPDATE public.tasks SET timer_started_at = NULL WHERE assignee_id = p_user AND timer_started_at IS NOT NULL;
   END IF;
   INSERT INTO public.role_changes(user_id, actor_id, old_role, new_role, action)
   VALUES (p_user, auth.uid(), r.role::text, r.role::text, CASE WHEN p_active THEN 'reactivation' ELSE 'desactivation' END);
