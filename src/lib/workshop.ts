@@ -13,7 +13,7 @@ export const taskCategories = [
   "Mécanique",
   "Service rapide",
 ] as const;
-export type Role = "accueil" | "technicien" | "responsable";
+export type Role = "accueil" | "technicien" | "responsable" | "super_admin" | "chef_atelier" | "carrossier" | "peintre";
 export type Task = {
   id: string;
   case_id: string;
@@ -108,7 +108,15 @@ export type SMS = {
   automatic: boolean;
   created_at: string;
 };
-export type Person = { id: string; display_name: string };
+export type Person = {
+  id: string;
+  display_name: string;
+  /** Peut recevoir une intervention : compte actif de mécanicien, carrossier ou peintre. */
+  assignable?: boolean;
+};
+/** Personnes proposées à l’affectation ; `keep` conserve la personne déjà affectée. */
+export const assignablePeople = (people: Person[], keep?: string | null) =>
+  people.filter((p) => p.assignable !== false || p.id === keep);
 export type WorkshopData = {
   cases: Case[];
   tasks: Task[];

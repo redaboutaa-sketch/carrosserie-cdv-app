@@ -32,7 +32,7 @@ use the editor.
 ## Workshop architecture
 - Keep workshop business types, readiness calculation and demo reducer in `src/lib/workshop.ts`; shared rules must stay testable independently of the interface.
 - Cloud writes use role-checked atomic PostgreSQL RPCs; never grant direct task/status writes or derive live SMS readiness solely in the browser.
-- Demo mode contains only fictitious ephemeral data and never sends SMS; authenticated real records are stored in Lovable Cloud under RLS.
+- Demo mode is a compile-time constant (`DEMO_BUILD`, `src/lib/demo.ts`), only available in local development; it must never be reachable in production. Authenticated real records are stored in Supabase under RLS.
 - Keep roles in `user_roles`, never editable profile metadata; new signups get no workshop role automatically.
 - Private documents use the `dossiers` bucket with case-scoped access and short-lived signed URLs.
 - Shared navigation and workshop state are in `src/components`; each main section has a TanStack file route, and filters use URL search parameters.
@@ -42,6 +42,7 @@ use the editor.
 - Quote/invoice rules, rates and legal mentions live in `src/lib/quotes.ts` (PDF in `src/lib/quote-pdf.ts`); Cloud writes go through the `quote_action` and `invoice_draft_action` RPCs only; invoices are immutable snapshots with chronological numbering, created by issuing an editable `invoice_drafts` row (from an accepted quote or directly from a case, `quote_id` nullable) so numbers are never consumed by drafts.
 - Brand visuals: the real logo is the CDN asset `src/assets/logo-carrosserie-vendeville.png.asset.json`, shown unframed on dark zones whose colour matches its background; accent blue = `--primary`, taupe = `--border`/`--secondary`; status colours stay semantic.
 - AI quote review (`src/lib/quote-review.functions.ts`) is advisory only; invoicing requires an explicit human confirmation checkbox in the quote detail.
+- Every route is private by default: the root `beforeLoad` (`src/routes/__root.tsx`) checks session and role on the server; public paths are listed in `src/lib/auth/access.ts`. Every business server function uses `requireStaff`. Import the client from `@/lib/supabase` (cookie session), never `@/integrations/supabase/client`.
 - Server functions receive the user session through `src/lib/supabase-auth-attacher.ts`, which must pass the bearer token as request `headers` (not `sendContext`); otherwise every `requireSupabaseAuth` call fails as unauthorized.
 - The technician role renders `src/components/technician-workspace.tsx` on `/` and `/interventions` with a reduced menu; keep it limited to assigned tasks and to the existing `task_status` path.
 - Service prices live in the `service_rates` table as append-only dated versions (written only through the `save_service_rate` RPC); resolution rules stay in `src/lib/rates.ts` and quote lines copy the price, so rate changes never touch saved quotes or invoices.
@@ -56,4 +57,5 @@ use the editor.
 - Commercial document writes (quote save/accept/refuse/send/invoice, archive upload) are responsable-only in the RPCs and in `canWrite`; accueil keeps read access.
 - Expertise import rules (missing/uncertain data, expert vs internal rates, report comparison) live in `src/lib/expertise.ts`; the AI reading (`expertise.server.ts`) is a proposal only, never fills a missing amount, and reports are saved through the admin-only `save_expertise_report` RPC with files under `<case>/expertises/` in `dossiers`.
 - PDF model (mécanique / carrosserie / pare-brise) is the stored `template` or derived by `documentModel`; sections come from `documentSections` in `src/lib/quotes.ts`, so totals never depend on the model.
-- Role changes go only through `set_staff_role` and `transfer_admin` (primary admin in `admin_settings`, log in `role_changes`); the mirrored rules stay in `src/lib/team.ts`.
+- Roles: seven values in `app_role`, one row per account in `user_roles` (`disabled_at` = account disabled). Database checks go through `has_role` (super_admin includes responsable; technicien includes carrossier and peintre), `is_office`, `is_lead`, `is_supervisor`; the UI mirrors them only through `src/lib/roles.ts`, never by comparing role strings.
+- Account management: `/utilisateurs`, RPCs `set_staff_role`, `set_staff_active`, `rename_staff`, `list_staff`; server functions in `src/lib/users.functions.ts` must call `check_staff_action` with the caller token before using `accountAdmin()` (service_role, server only). Log in `role_changes`; a trigger protects the last active super_admin.

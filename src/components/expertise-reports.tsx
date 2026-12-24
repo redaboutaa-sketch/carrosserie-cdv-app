@@ -1,8 +1,10 @@
+import { isOffice } from "@/lib/roles";
+import { DEMO_BUILD } from "@/lib/demo";
 import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { AlertTriangle, ChevronDown, ChevronUp, ExternalLink, FileSearch, FileText, LockKeyhole } from "lucide-react";
 import { toast } from "sonner";
-import { supabase } from "@/integrations/supabase/client";
+import { supabase } from "@/lib/supabase";
 import { expertiseAmount, expertiseIssues, expertiseSchema, isLabor, type SavedExpertise } from "@/lib/expertise";
 import { useWorkshop } from "./workshop-provider";
 import { useQuotes } from "./quotes-provider";
@@ -17,10 +19,10 @@ const number = (value: number | null) => (value === null ? "—" : value.toLocal
 export function useExpertiseReports(caseId: string) {
   const w = useWorkshop();
   const s = useQuotes();
-  const office = w.role === "accueil" || w.role === "responsable";
+  const office = isOffice(w.role);
   const query = useQuery({
     queryKey: ["quotes", "expertises", w.user?.id, caseId],
-    enabled: !w.demo && !!w.user && office && !!caseId,
+    enabled: !DEMO_BUILD && !!w.user && office && !!caseId,
     queryFn: async ({ signal }): Promise<SavedExpertise[]> => {
       const rows: SavedExpertise[] = [];
       for (let offset = 0; ; offset += 100) {
@@ -41,9 +43,9 @@ export function useExpertiseReports(caseId: string) {
     },
   });
   return {
-    reports: w.demo ? s.demoExpertises.filter((report) => report.case_id === caseId) : (query.data ?? []),
-    loading: !w.demo && query.isLoading,
-    error: !w.demo && query.isError,
+    reports: DEMO_BUILD ? s.demoExpertises.filter((report) => report.case_id === caseId) : (query.data ?? []),
+    loading: !DEMO_BUILD && query.isLoading,
+    error: !DEMO_BUILD && query.isError,
     retry: query.refetch,
   };
 }

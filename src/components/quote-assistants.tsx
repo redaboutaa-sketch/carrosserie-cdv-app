@@ -1,9 +1,10 @@
+import { DEMO_BUILD } from "@/lib/demo";
 import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Wrench, Car, GlassWater, Trash2, FileSearch } from "lucide-react";
 import { ExpertisePanel } from "./expertise-import";
 import { toast } from "sonner";
-import { supabase } from "@/integrations/supabase/client";
+import { supabase } from "@/lib/supabase";
 import { useWorkshop } from "./workshop-provider";
 import { useParts } from "./parts-provider";
 import { partSalePrice, type PartRequest } from "@/lib/parts";
@@ -37,14 +38,14 @@ function useCaseParts(caseId: string, audience: string, today: string): PartEntr
   const taskIds = w.data.tasks.filter((t) => t.case_id === caseId).map((t) => t.id);
   const q = useQuery({
     queryKey: ["pieces", "case-requests", w.user?.id, caseId, taskIds.join(",")],
-    enabled: !w.demo && !!w.user && taskIds.length > 0,
+    enabled: !DEMO_BUILD && !!w.user && taskIds.length > 0,
     queryFn: async ({ signal }) => {
       const r = await supabase.from("part_requests").select("*").in("task_id", taskIds).order("created_at").limit(200).abortSignal(signal);
       if (r.error) throw r.error;
       return r.data as unknown as PartRequest[];
     },
   });
-  const requests = w.demo ? parts.demoData.requests.filter((r) => taskIds.includes(r.task_id)) : (q.data ?? []);
+  const requests = DEMO_BUILD ? parts.demoData.requests.filter((r) => taskIds.includes(r.task_id)) : (q.data ?? []);
   return requests
     .filter((r) => r.status !== "Refusée" && r.status !== "Annulée")
     .map((r) => {

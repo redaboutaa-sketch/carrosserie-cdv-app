@@ -3,7 +3,6 @@ import { compareReports, compareWithRates, demoExpertise, expertiseIssues, exper
 import { documentModel, documentSections } from "@/lib/quotes";
 import { createDocument } from "@/lib/quote-pdf";
 import { makeRateDemo } from "@/lib/rates";
-import { roleChangeRefusal, transferAdmin } from "@/lib/team";
 
 const rates = makeRateDemo();
 const complete = () => {
@@ -101,27 +100,5 @@ describe("modèles de document", () => {
     // Trois rubriques, l’assurance et les mentions tiennent sur une seule page.
     const insured = await createDocument({ type: "Devis", number: "D-TEST", date: "2026-12-23T10:00:00Z", customer_name: "Client fictif", customer_address: "", customer_email: "", vehicle: "Test · TEST-123", lines: [...body, ...body.slice(0, 2)], vat_rate: 20, insurance: { name: "Assurance fictive", claim_number: "SIN-TEST", deductible: 150, covered: 0 } });
     expect(insured.getNumberOfPages()).toBe(1);
-  });
-});
-
-describe("changement d’administrateur", () => {
-  const base = { actor: "b", actorRole: "responsable" as const, primary: "a" };
-  it("protège l’administrateur principal et le rôle Responsable", () => {
-    expect(roleChangeRefusal({ ...base, target: "a", targetRole: "responsable", next: "accueil" })).toContain("administrateur principal");
-    expect(roleChangeRefusal({ ...base, target: "c", targetRole: "accueil", next: "responsable" })).toContain("Seul l’administrateur principal");
-    expect(roleChangeRefusal({ ...base, target: "c", targetRole: "accueil", next: "technicien" })).toBeNull();
-    expect(roleChangeRefusal({ ...base, actor: "a", target: "a", targetRole: "responsable", next: "accueil" })).toContain("votre propre rôle");
-    expect(roleChangeRefusal({ ...base, actor: "a", target: "b", targetRole: "responsable", next: "accueil" })).toBeNull();
-  });
-  it("transmet l’administration sans jamais laisser l’atelier sans administrateur", () => {
-    const roles = { a: "responsable", c: "accueil" } as const;
-    const kept = transferAdmin(roles, { actor: "a", target: "c", keep: true, primary: "a", confirmed: true });
-    expect(kept).toEqual({ roles: { a: "responsable", c: "responsable" }, primary: "c" });
-    const left = transferAdmin(roles, { actor: "a", target: "c", keep: false, primary: "a", confirmed: true });
-    expect(left.roles).toEqual({ a: "accueil", c: "responsable" });
-    expect(Object.values(left.roles)).toContain("responsable");
-    expect(() => transferAdmin(roles, { actor: "a", target: "c", keep: false, primary: "a", confirmed: false })).toThrow("confirmer son adresse e-mail");
-    expect(() => transferAdmin(roles, { actor: "a", target: "a", keep: true, primary: "a", confirmed: true })).toThrow("autre collaborateur");
-    expect(() => transferAdmin({ ...roles, b: "responsable" }, { actor: "b", target: "c", keep: true, primary: "a", confirmed: true })).toThrow("administrateur principal");
   });
 });

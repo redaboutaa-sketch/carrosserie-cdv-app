@@ -1,3 +1,5 @@
+import { isAdmin } from "@/lib/roles";
+import { DEMO_BUILD } from "@/lib/demo";
 import { useMemo, useState } from "react";
 import { History, Plus, Tags } from "lucide-react";
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
@@ -25,7 +27,7 @@ export function RatesSettings() {
   const s = useQuotes();
   const today = useMemo(() => isoDay(), []);
   const [form, setForm] = useState<RateInput | null>(null);
-  const canEdit = w.demo || w.role === "responsable";
+  const canEdit = DEMO_BUILD || isAdmin(w.role);
   const current = currentVersions(s.rates, today);
   const upcoming = upcomingVersions(s.rates, today);
   const history = [...s.rates].sort((a, b) => b.created_at.localeCompare(a.created_at));
@@ -86,7 +88,7 @@ export function RatesSettings() {
         <p>
           Ces tarifs HT sont proposés automatiquement dans les nouveaux devis. Une modification ne change jamais un
           devis déjà enregistré ni une facture émise.
-          {w.demo && " Démonstration : les changements disparaissent après une actualisation."}
+          {DEMO_BUILD && " Démonstration : les changements disparaissent après une actualisation."}
         </p>
         {s.loading ? (
           <div className="empty-small">Chargement…</div>

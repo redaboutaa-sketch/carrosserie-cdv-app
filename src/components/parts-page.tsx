@@ -1,3 +1,5 @@
+import { isAdmin, isOffice } from "@/lib/roles";
+import { DEMO_BUILD } from "@/lib/demo";
 import { useEffect, useState } from "react";
 import { ClientOnly, getRouteApi } from "@tanstack/react-router";
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
@@ -7,7 +9,7 @@ import {
   Scale, Search, ShoppingCart, SlidersHorizontal, Truck, Warehouse, X,
 } from "lucide-react";
 import { toast } from "sonner";
-import { supabase } from "@/integrations/supabase/client";
+import { supabase } from "@/lib/supabase";
 import { WorkshopShell } from "./workshop-shell";
 import { useWorkshop } from "./workshop-provider";
 import { useParts } from "./parts-provider";
@@ -65,7 +67,7 @@ function usePartsList(tab: Tab, term: string, status: string, page: number) {
   const from = (page - 1) * PAGE_SIZE;
   const q = useQuery({
     queryKey: ["parts", "list", w.user?.id, w.role, tab, term, status, page],
-    enabled: !w.demo && !!w.user && p.allowed,
+    enabled: !DEMO_BUILD && !!w.user && p.allowed,
     placeholderData: keepPreviousData,
     queryFn: async ({ signal }): Promise<ListResult> => {
       const safe = safeTerm(term);
@@ -136,7 +138,7 @@ function usePartsList(tab: Tab, term: string, status: string, page: number) {
     },
   });
 
-  if (w.demo) {
+  if (DEMO_BUILD) {
     const d = p.demoData;
     const match = (...values: string[]) => values.join(" ").toLocaleLowerCase("fr-FR").includes(term.toLocaleLowerCase("fr-FR"));
     if (tab === "demandes") {
@@ -176,7 +178,7 @@ function usePartsList(tab: Tab, term: string, status: string, page: number) {
 function PrivateFile({ path, label }: { path: string; label: string }) {
   const w = useWorkshop();
   if (!path) return null;
-  if (w.demo || path.startsWith("Démonstration")) return <span className="table-subtext">{path}</span>;
+  if (DEMO_BUILD || path.startsWith("Démonstration")) return <span className="table-subtext">{path}</span>;
   const bucket = path.startsWith("receptions/") ? "achats" : "dossiers";
   return <button type="button" className="text-button" onClick={async () => {
     const r = await supabase.storage.from(bucket).createSignedUrl(path, 60);
@@ -198,7 +200,7 @@ export function PartsPage() {
   const quotes = useQuotes();
   const search = route.useSearch();
   const navigate = route.useNavigate();
-  const technician = !w.demo && w.role === "technicien";
+  const technician = !DEMO_BUILD && !isOffice(w.role);
   const tab: Tab = technician ? "demandes" : (tabs.some(([key]) => key === search.tab) ? search.tab as Tab : "demandes");
   const term = search.q ?? "";
   const status = search.status ?? "";
@@ -224,8 +226,8 @@ export function PartsPage() {
   const caseFor = (request: PartRequest) => w.data.cases.find((c) => c.id === taskFor(request)?.case_id);
   const supplierFor = (id: string) => p.suppliers.find((s) => s.id === id);
   const partFor = (id: string | null) => p.parts.find((part) => part.id === id);
-  const stock = stockRows(p.parts, w.demo ? p.demoData.movements : [], w.demo ? p.demoData.orders : [], w.demo ? p.demoData.lines : []);
-  const allStock = w.demo ? stock : Object.fromEntries(p.catalog.map((item) => [item.id, { part_id: item.id, on_hand: item.on_hand, reserved: item.reserved, available: item.available, ordered: 0, value: 0 }]));
+  const stock = stockRows(p.parts, DEMO_BUILD ? p.demoData.movements : [], DEMO_BUILD ? p.demoData.orders : [], DEMO_BUILD ? p.demoData.lines : []);
+  const allStock = DEMO_BUILD ? stock : Object.fromEntries(p.catalog.map((item) => [item.id, { part_id: item.id, on_hand: item.on_hand, reserved: item.reserved, available: item.available, ordered: 0, value: 0 }]));
   const lowStock = p.parts.filter((part) => part.stock_min > 0 && (allStock[part.id]?.available ?? 0) <= part.stock_min).length;
 
   async function requestAction(request: PartRequest, action: string) {
@@ -250,8 +252,8 @@ export function PartsPage() {
 
   return <WorkshopShell>
     <div className="page-heading"><div><div className="eyebrow">APPROVISIONNEMENT DE L’ATELIER</div><h1>{technician ? "Mes demandes de pièces" : "Pièces et fournisseurs"}</h1><p>{technician ? "Demandez une pièce depuis votre intervention et suivez sa validation, sans accès aux prix d’achat." : "De la demande du salarié à la consommation sur le dossier, sans double comptabilisation."}</p></div>{newButton}</div>
-    {w.demo && <div className="demo-notice"><Package size={16} /><span>Fournisseurs, prix et références entièrement fictifs. Aucune commande réelle ni notification client.</span></div>}
-    {!technician && <div className="parts-stats"><div className="stat-card"><span>Demandes à valider</span><b>{w.demo ? p.demoData.requests.filter((r) => r.status === "En validation").length : tab === "demandes" && !status ? list.data.requests.filter((r) => r.status === "En validation").length : "Voir"}</b></div><div className="stat-card"><span>Alertes de stock</span><b className={lowStock ? "warning-text" : ""}>{lowStock}</b></div><div className="stat-card"><span>Commandes en retard</span><b>{w.demo ? p.demoData.orders.filter((o) => effectiveOrderStatus(o) === "En retard").length : "Filtrer"}</b></div></div>}
+    {DEMO_BUILD && <div className="demo-notice"><Package size={16} /><span>Fournisseurs, prix et références entièrement fictifs. Aucune commande réelle ni notification client.</span></div>}
+    {!technician && <div className="parts-stats"><div className="stat-card"><span>Demandes à valider</span><b>{DEMO_BUILD ? p.demoData.requests.filter((r) => r.status === "En validation").length : tab === "demandes" && !status ? list.data.requests.filter((r) => r.status === "En validation").length : "Voir"}</b></div><div className="stat-card"><span>Alertes de stock</span><b className={lowStock ? "warning-text" : ""}>{lowStock}</b></div><div className="stat-card"><span>Commandes en retard</span><b>{DEMO_BUILD ? p.demoData.orders.filter((o) => effectiveOrderStatus(o) === "En retard").length : "Filtrer"}</b></div></div>}
     {!technician && <div className="quote-tabs parts-tabs" role="tablist" aria-label="Rubriques pièces et fournisseurs">{tabs.map(([key, label]) => <button key={key} role="tab" aria-selected={tab === key} className={tab === key ? "selected" : ""} onClick={() => changeTab(key)}>{label}</button>)}</div>}
     <section className="vehicles-panel parts-panel">
       <div className="table-toolbar"><label className="search-box"><Search size={15} /><ClientOnly fallback={<span className="search-placeholder">Référence, désignation, numéro…</span>}><input aria-label="Rechercher dans les pièces et fournisseurs" value={term} onChange={(e) => go({ q: e.target.value, page: 1 })} placeholder="Référence, désignation, numéro…" /></ClientOnly></label><div className="filter-controls">
@@ -266,13 +268,13 @@ export function PartsPage() {
           {tab === "demandes" && <Requests list={list.data.requests} technician={technician} taskFor={taskFor} caseFor={caseFor} partFor={partFor} stock={allStock} requestAction={requestAction} order={(request) => setOrderRequest(request)} plan={(task) => setPlanTask(task)} />}
           {(tab === "commandes" || tab === "retours") && <Orders orders={list.data.orders} returns={tab === "retours"} supplierFor={supplierFor} updateOrder={updateOrder} pdf={pdf} returnLine={setReturnLine} />}
           {tab === "receptions" && <Receipts rows={list.data.receipts} supplierFor={supplierFor} receive={setReceiptLine} returnLine={setReturnLine} />}
-          {tab === "stock" && <Stock parts={list.data.parts} data={p.demoData} demo={w.demo} edit={setPartEditor} adjust={setAdjustPart} compare={(part) => { setComparePart(part); setCompareReference(part.oem_reference || part.aftermarket_reference || part.sku); }} />}
+          {tab === "stock" && <Stock parts={list.data.parts} data={p.demoData} demo={DEMO_BUILD} edit={setPartEditor} adjust={setAdjustPart} compare={(part) => { setComparePart(part); setCompareReference(part.oem_reference || part.aftermarket_reference || part.sku); }} />}
           {tab === "fournisseurs" && <Suppliers suppliers={list.data.suppliers} edit={setSupplierEditor} />}
           {tab === "historique" && <HistoryList rows={list.data.movements} casePlate={(id) => w.data.cases.find((c) => c.id === id)?.plate} />}
           <Pagination page={page} total={list.data.total} change={(next) => go({ page: next })} />
         </>}
     </section>
-    {tab === "stock" && !technician && <section className="section-card"><div className="section-row"><h2><SlidersHorizontal size={17} /> Règles de prix par catégorie, fournisseur et client</h2>{(w.demo || w.role === "responsable") && <button className="button secondary small" onClick={() => setRuleOpen(true)}><Plus size={14} /> Nouvelle règle</button>}</div><p>La règle la plus précise et la plus récente est proposée. Les documents déjà enregistrés ne changent pas.</p>{p.rules.length ? <div className="table-scroll"><table className="rates-table"><thead><tr><th>Règle</th><th>Cible</th><th>Méthode</th><th>Effet</th></tr></thead><tbody>{p.rules.map((rule) => <tr key={rule.id}><td>{rule.label}</td><td>{[rule.category, supplierFor(rule.supplier_id ?? "")?.name, rule.audience].filter(Boolean).join(" · ") || "Toutes les pièces"}</td><td>{rule.method === "margin" ? `Taux de marque ${rule.value} %` : `Coefficient ${rule.value}`}</td><td>{day(rule.effective_from)}</td></tr>)}</tbody></table></div> : <div className="empty-small">Aucune règle additionnelle : le prix de chaque fiche pièce est utilisé.</div>}</section>}
+    {tab === "stock" && !technician && <section className="section-card"><div className="section-row"><h2><SlidersHorizontal size={17} /> Règles de prix par catégorie, fournisseur et client</h2>{(DEMO_BUILD || isAdmin(w.role)) && <button className="button secondary small" onClick={() => setRuleOpen(true)}><Plus size={14} /> Nouvelle règle</button>}</div><p>La règle la plus précise et la plus récente est proposée. Les documents déjà enregistrés ne changent pas.</p>{p.rules.length ? <div className="table-scroll"><table className="rates-table"><thead><tr><th>Règle</th><th>Cible</th><th>Méthode</th><th>Effet</th></tr></thead><tbody>{p.rules.map((rule) => <tr key={rule.id}><td>{rule.label}</td><td>{[rule.category, supplierFor(rule.supplier_id ?? "")?.name, rule.audience].filter(Boolean).join(" · ") || "Toutes les pièces"}</td><td>{rule.method === "margin" ? `Taux de marque ${rule.value} %` : `Coefficient ${rule.value}`}</td><td>{day(rule.effective_from)}</td></tr>)}</tbody></table></div> : <div className="empty-small">Aucune règle additionnelle : le prix de chaque fiche pièce est utilisé.</div>}</section>}
 
     {requestOpen && <PartRequestForm taskId={search.task} close={() => {
       setRequestOpen(false);

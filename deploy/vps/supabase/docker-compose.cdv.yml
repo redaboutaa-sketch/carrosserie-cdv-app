@@ -1,0 +1,148 @@
+# Carrosserie CDV App — surcharge locale de la distribution officielle Supabase (voir UPSTREAM_COMMIT).
+# Projet Compose : cdv-app-supabase. Ne pas modifier docker-compose.yml (fichier officiel) : tout passe ici.
+#  - noms de conteneurs dédiés (pas de collision avec d'autres projets du VPS)
+#  - services inutilisés désactivés (profil "disabled") : realtime, functions, imgproxy, supavisor
+#  - passerelle Kong (docker-compose.kong.yml officiel) : Envoy exige des instances inotify, épuisées sur ce VPS
+#  - aucune base ni service exposé sur Internet ; passerelle API uniquement sur 127.0.0.1:3110 (Studio via tunnel SSH)
+#  - publication HTTPS par Traefik (labels) limitée à /auth/v1, /rest/v1, /storage/v1 sur supabase.carrosserie-cdv.fr
+name: cdv-app-supabase
+
+services:
+  db:
+    container_name: cdvapp-sb-db
+    mem_limit: 2g
+    shm_size: 256m
+
+  auth:
+    container_name: cdvapp-sb-auth
+    mem_limit: 256m
+    environment:
+      GOTRUE_SITE_URL: ${SITE_URL}
+      GOTRUE_URI_ALLOW_LIST: ${ADDITIONAL_REDIRECT_URLS}
+      # Aucune inscription publique (e-mail comme Google) : seuls les comptes invités existent
+      GOTRUE_DISABLE_SIGNUP: "true"
+      # Mots de passe : 8 caractères minimum
+      GOTRUE_PASSWORD_MIN_LENGTH: "8"
+      # Google OAuth (désactivé tant que les identifiants Google ne sont pas fournis)
+      GOTRUE_EXTERNAL_GOOGLE_ENABLED: ${GOOGLE_ENABLED:-false}
+      GOTRUE_EXTERNAL_GOOGLE_CLIENT_ID: ${GOOGLE_CLIENT_ID:-}
+      GOTRUE_EXTERNAL_GOOGLE_SECRET: ${GOOGLE_SECRET:-}
+      GOTRUE_EXTERNAL_GOOGLE_REDIRECT_URI: ${API_EXTERNAL_URL}/callback
+      GOTRUE_SECURITY_REFRESH_TOKEN_ROTATION_ENABLED: "true"
+      GOTRUE_RATE_LIMIT_EMAIL_SENT: "30"
+      # E-mails d'authentification en français (modèles servis par mail-templates, réseau interne uniquement)
+      GOTRUE_MAILER_SUBJECTS_CONFIRMATION: "Confirmez votre adresse e-mail – Carrosserie de Vendeville"
+      GOTRUE_MAILER_SUBJECTS_MAGIC_LINK: "Votre lien de connexion – Carrosserie de Vendeville"
+      GOTRUE_MAILER_SUBJECTS_RECOVERY: "Réinitialisation de votre mot de passe – Carrosserie de Vendeville"
+      GOTRUE_MAILER_SUBJECTS_INVITE: "Invitation – Carrosserie de Vendeville"
+      GOTRUE_MAILER_SUBJECTS_EMAIL_CHANGE: "Confirmez votre nouvelle adresse e-mail – Carrosserie de Vendeville"
+      GOTRUE_MAILER_SUBJECTS_REAUTHENTICATION: "Votre code de vérification – Carrosserie de Vendeville"
+      GOTRUE_MAILER_TEMPLATES_CONFIRMATION: http://mail-templates:8080/confirmation.html
+      GOTRUE_MAILER_TEMPLATES_MAGIC_LINK: http://mail-templates:8080/magic_link.html
+      GOTRUE_MAILER_TEMPLATES_RECOVERY: http://mail-templates:8080/recovery.html
+      GOTRUE_MAILER_TEMPLATES_INVITE: http://mail-templates:8080/invite.html
+      GOTRUE_MAILER_TEMPLATES_EMAIL_CHANGE: http://mail-templates:8080/email_change.html
+      GOTRUE_MAILER_TEMPLATES_REAUTHENTICATION: http://mail-templates:8080/reauthentication.html
+    depends_on:
+      mail-templates:
+        condition: service_healthy
+
+  rest:
+    container_name: cdvapp-sb-rest
+    mem_limit: 256m
+
+  storage:
+    container_name: cdvapp-sb-storage
+    mem_limit: 512m
+    depends_on: !override
+      db:
+        condition: service_healthy
+      rest:
+        condition: service_started
+    environment:
+      ENABLE_IMAGE_TRANSFORMATION: "false"
+      IMGPROXY_URL: ""
+
+  meta:
+    container_name: cdvapp-sb-meta
+    mem_limit: 256m
+
+  studio:
+    container_name: cdvapp-sb-studio
+    mem_limit: 768m
+
+  api-gw:
+    container_name: cdvapp-sb-gateway
+    mem_limit: 512m
+    environment:
+      # 8 workers (1 par CPU) par défaut : inutile ici et coûteux en RAM
+      KONG_NGINX_WORKER_PROCESSES: "2"
+    ports: !override
+      - "127.0.0.1:3110:8000/tcp"
+    # kong.cdv.yml = kong.yml officiel avec CORS limité à l'application (généré par make-kong-cdv.sh)
+    volumes: !override
+      - ./volumes/api/kong.cdv.yml:/home/kong/temp.yml:ro,z
+      - ./volumes/api/kong-entrypoint.sh:/home/kong/kong-entrypoint.sh:ro,z
+    networks:
+      default:
+        aliases: [envoy, kong]
+      traefik-public: {}
+    labels:
+      traefik.enable: "${CDV_PUBLISH:-false}"
+      traefik.docker.network: traefik-public
+      traefik.http.routers.cdvapp-supabase.rule: >-
+        Host(`supabase.carrosserie-cdv.fr`) && (PathPrefix(`/auth/v1/`) || PathPrefix(`/rest/v1/`) || PathPrefix(`/storage/v1/`))
+        && !PathPrefix(`/auth/v1/admin`) && !PathPrefix(`/auth/v1/invite`)
+      traefik.http.routers.cdvapp-supabase.entrypoints: websecure
+      traefik.http.routers.cdvapp-supabase.tls.certresolver: letsencrypt
+      traefik.http.routers.cdvapp-supabase.middlewares: cdvapp-supabase-headers,cdvapp-supabase-body
+      traefik.http.routers.cdvapp-supabase.service: cdvapp-supabase
+      traefik.http.services.cdvapp-supabase.loadbalancer.server.port: "8000"
+      traefik.http.middlewares.cdvapp-supabase-headers.headers.stsSeconds: "31536000"
+      traefik.http.middlewares.cdvapp-supabase-headers.headers.contentTypeNosniff: "true"
+      traefik.http.middlewares.cdvapp-supabase-headers.headers.referrerPolicy: strict-origin-when-cross-origin
+      traefik.http.middlewares.cdvapp-supabase-headers.headers.customResponseHeaders.X-Robots-Tag: "noindex, nofollow"
+      traefik.http.middlewares.cdvapp-supabase-headers.headers.accessControlAllowOriginList: "https://app.carrosserie-cdv.fr"
+      traefik.http.middlewares.cdvapp-supabase-headers.headers.accessControlAllowMethods: "GET,HEAD,POST,PUT,PATCH,DELETE,OPTIONS"
+      traefik.http.middlewares.cdvapp-supabase-headers.headers.accessControlAllowHeaders: "authorization,apikey,content-type,x-client-info,x-upsert,prefer,range,accept-profile,content-profile,cache-control,x-supabase-api-version"
+      traefik.http.middlewares.cdvapp-supabase-headers.headers.accessControlExposeHeaders: "content-range,content-length,etag,x-supabase-api-version"
+      traefik.http.middlewares.cdvapp-supabase-headers.headers.accessControlAllowCredentials: "true"
+      traefik.http.middlewares.cdvapp-supabase-headers.headers.accessControlMaxAge: "3600"
+      traefik.http.middlewares.cdvapp-supabase-headers.headers.addVaryHeader: "true"
+      traefik.http.middlewares.cdvapp-supabase-body.buffering.maxRequestBodyBytes: "52428800"
+
+  # Modèles d'e-mails d'authentification (fichiers statiques, aucun port publié)
+  mail-templates:
+    container_name: cdvapp-sb-mail-templates
+    image: busybox:1.37.0
+    restart: unless-stopped
+    mem_limit: 32m
+    read_only: true
+    user: "65534:65534"
+    command: ["httpd", "-f", "-p", "8080", "-h", "/www"]
+    volumes:
+      - ./volumes/mail-templates:/www:ro,z
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:8080/confirmation.html"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+
+  # Non utilisés par l'application (pas de Realtime, pas d'Edge Functions, pas de transformation d'images, pas de pooler)
+  realtime:
+    profiles: [disabled]
+  functions:
+    profiles: [disabled]
+  imgproxy:
+    profiles: [disabled]
+  supavisor:
+    profiles: [disabled]
+
+networks:
+  # Réseau privé du projet (pools Docker par défaut épuisés sur ce VPS) : sous-réseau dédié
+  default:
+    ipam:
+      config:
+        - subnet: 10.248.141.0/27
+  traefik-public:
+    external: true

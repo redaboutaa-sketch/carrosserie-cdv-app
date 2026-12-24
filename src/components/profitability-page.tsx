@@ -1,10 +1,12 @@
+import { isAdmin } from "@/lib/roles";
+import { DEMO_BUILD } from "@/lib/demo";
 import { useState, type FormEvent } from "react";
 import { ClientOnly, getRouteApi } from "@tanstack/react-router";
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { AlertTriangle, ChevronLeft, ChevronRight, Download, FileSpreadsheet, Lock, Plus, Search, TrendingUp } from "lucide-react";
 import { Bar, BarChart, CartesianGrid, Legend, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 import { toast } from "sonner";
-import { supabase } from "@/integrations/supabase/client";
+import { supabase } from "@/lib/supabase";
 import { WorkshopShell } from "./workshop-shell";
 import { useWorkshop } from "./workshop-provider";
 import { useProfit, useProfitReport } from "./profit-provider";
@@ -60,7 +62,7 @@ function useInvoicePayments(page: number, enabled: boolean) {
   const p = useProfit();
   const q = useQuery({
     queryKey: ["profit", "invoices", w.user?.id, page],
-    enabled: enabled && !w.demo && !!w.user && w.role === "responsable",
+    enabled: enabled && !DEMO_BUILD && !!w.user && isAdmin(w.role),
     placeholderData: keepPreviousData,
     queryFn: async ({ signal }) => {
       const from = (page - 1) * PAGE_SIZE;
@@ -76,7 +78,7 @@ function useInvoicePayments(page: number, enabled: boolean) {
       return { invoices, payments, total: r.count ?? 0 };
     },
   });
-  if (w.demo) {
+  if (DEMO_BUILD) {
     const all = [...p.demoInvoices].sort((a, b) => b.issued_at.localeCompare(a.issued_at));
     return { invoices: all.slice((page - 1) * PAGE_SIZE, page * PAGE_SIZE), payments: p.demoPayments, total: all.length, loading: false, error: false };
   }
@@ -119,12 +121,12 @@ export function ProfitabilityPage() {
   });
   const withoutCost = w.data.people.filter((person) => report.people.some((x) => x.person_id === person.id && x.uncosted_seconds > 0));
   const sheets = () => reportSheets(period, summary, report.cases, people, series);
-  const fileBase = `rentabilite-${from}_${to}${w.demo ? "-demonstration" : ""}`;
+  const fileBase = `rentabilite-${from}_${to}${DEMO_BUILD ? "-demonstration" : ""}`;
   async function exportFile(kind: "pdf" | "excel") {
     try {
       if (kind === "pdf")
         await downloadProfitPdf(`${fileBase}.pdf`, "Rentabilité · Carrosserie de Vendeville", period, sheets(),
-          `${w.demo ? "DONNÉES FICTIVES DE DÉMONSTRATION. " : ""}Marge directe = chiffre d’affaires facturé HT − coût de main-d’œuvre réel − coût d’achat des pièces consommées. Le prévisionnel (devis acceptés non facturés) n’est pas inclus dans le réalisé.`);
+          `${DEMO_BUILD ? "DONNÉES FICTIVES DE DÉMONSTRATION. " : ""}Marge directe = chiffre d’affaires facturé HT − coût de main-d’œuvre réel − coût d’achat des pièces consommées. Le prévisionnel (devis acceptés non facturés) n’est pas inclus dans le réalisé.`);
       else await downloadProfitExcel(`${fileBase}.xlsx`, sheets());
     } catch {
       toast.error("L’export n’a pas pu être créé");
@@ -155,7 +157,7 @@ export function ProfitabilityPage() {
           <button className="button secondary" onClick={() => void exportFile("excel")}><FileSpreadsheet size={15} /> Exporter en Excel</button>
         </div>
       </div>
-      {w.demo && <div className="demo-notice"><TrendingUp size={16} /><span>Chiffres, coûts et règlements entièrement fictifs. Connectez-vous avec le compte responsable pour vos données réelles.</span></div>}
+      {DEMO_BUILD && <div className="demo-notice"><TrendingUp size={16} /><span>Chiffres, coûts et règlements entièrement fictifs. Connectez-vous avec le compte responsable pour vos données réelles.</span></div>}
       <div className="profit-period">
         <label className="form-field"><span>Du mois</span><input type="month" value={from} max={to} onChange={(e) => e.target.value && go({ from: e.target.value, page: 1 })} /></label>
         <label className="form-field"><span>Au mois</span><input type="month" value={to} min={from} onChange={(e) => e.target.value && go({ to: e.target.value, page: 1 })} /></label>

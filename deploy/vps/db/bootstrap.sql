@@ -1,0 +1,17 @@
+-- Objets créés par Lovable Cloud hors migrations Drizzle : buckets Storage (tous privés).
+-- Rejouable. Les politiques d'accès (storage.objects) viennent des migrations 0000-0018.
+INSERT INTO storage.buckets (id, name, public, file_size_limit)
+VALUES ('dossiers','dossiers',false,52428800), ('achats','achats',false,52428800), ('archives','archives',false,52428800)
+ON CONFLICT (id) DO UPDATE SET public = false;
+
+-- Compatibilité avec les privilèges par défaut de Lovable Cloud / Supabase hébergé :
+-- la migration 0004 crée quotes/invoices sans GRANT explicite (elle s'appuie sur les ALTER DEFAULT PRIVILEGES
+-- de l'hébergé), alors que la distribution self-hosted officielle (volumes/db/privileges.sql) les révoque.
+-- Accès lecture seule ; la RLS (quotes_office_read / invoices_office_read) reste la règle d'accès.
+-- NB : lors d'une restauration pg_dump de la source, les ACL réelles de la source sont reprises telles quelles.
+GRANT SELECT ON public.quotes, public.invoices TO authenticated;
+GRANT ALL ON ALL TABLES IN SCHEMA public TO service_role;
+GRANT USAGE, SELECT ON ALL SEQUENCES IN SCHEMA public TO service_role;
+
+-- Moindre privilège : TRUNCATE ignore la RLS ; ni l'anonyme ni les comptes connectés n'en ont l'usage.
+revoke truncate, trigger, references on all tables in schema public from anon, authenticated;

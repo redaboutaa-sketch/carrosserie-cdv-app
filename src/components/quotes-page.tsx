@@ -1,7 +1,8 @@
+import { DEMO_BUILD } from "@/lib/demo";
 import { useMemo, useState } from "react";
 import { Link } from "@tanstack/react-router";
 import { toast } from "sonner";
-import { supabase } from "@/integrations/supabase/client";
+import { supabase } from "@/lib/supabase";
 import { keepPreviousData, useMutation, useQuery } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
 import { reviewQuote } from "@/lib/quote-review.functions";
@@ -93,7 +94,7 @@ function useQuoteList(search: QuotesSearch, tab: "devis" | "factures") {
   const term = (search.q ?? "").trim();
   const status = search.status ?? "";
   const from = (page - 1) * PAGE_SIZE;
-  const enabled = !w.demo && !!w.user && s.allowed;
+  const enabled = !DEMO_BUILD && !!w.user && s.allowed;
   const list = useQuery({
     queryKey: ["quotes", "list", w.user?.id, tab, term, status, page],
     enabled,
@@ -144,7 +145,7 @@ function useQuoteList(search: QuotesSearch, tab: "devis" | "factures") {
       return { quotes: a.count ?? 0, invoices: b.count ?? 0 };
     },
   });
-  if (w.demo) {
+  if (DEMO_BUILD) {
     const quotes = s.demoQuotes.filter(
       (q) => (!status || q.status === status) && matches(`${q.number} ${q.customer_name} ${q.vehicle}`, term),
     );
@@ -177,14 +178,14 @@ function useQuote(id: string | undefined) {
     s = useQuotes();
   const q = useQuery({
     queryKey: ["quotes", "one", w.user?.id, id],
-    enabled: !w.demo && !!w.user && s.allowed && !!id,
+    enabled: !DEMO_BUILD && !!w.user && s.allowed && !!id,
     queryFn: async ({ signal }) => {
       const r = await supabase.from("quotes").select("*").eq("id", id!).abortSignal(signal).maybeSingle();
       if (r.error) throw r.error;
       return r.data as unknown as Quote | null;
     },
   });
-  return w.demo ? (s.demoQuotes.find((x) => x.id === id) ?? null) : (q.data ?? null);
+  return DEMO_BUILD ? (s.demoQuotes.find((x) => x.id === id) ?? null) : (q.data ?? null);
 }
 /** Factures brouillon : peu nombreuses par nature, relues en une fois (les 200 plus récentes). */
 function useDrafts(): { rows: DraftRow[]; loading: boolean } {
@@ -192,7 +193,7 @@ function useDrafts(): { rows: DraftRow[]; loading: boolean } {
     s = useQuotes();
   const q = useQuery({
     queryKey: ["quotes", "drafts", w.user?.id],
-    enabled: !w.demo && !!w.user && s.allowed,
+    enabled: !DEMO_BUILD && !!w.user && s.allowed,
     queryFn: async ({ signal }) => {
       const r = await supabase
         .from("invoice_drafts")
@@ -205,7 +206,7 @@ function useDrafts(): { rows: DraftRow[]; loading: boolean } {
       return r.data.map((row) => ({ ...(row as unknown as InvoiceDraft), quote_number: row.quotes?.number }));
     },
   });
-  if (w.demo)
+  if (DEMO_BUILD)
     return {
       rows: s.demoDrafts.map((d) => ({ ...d, quote_number: s.demoQuotes.find((x) => x.id === d.quote_id)?.number })),
       loading: false,
@@ -217,14 +218,14 @@ function useInvoiceOf(quoteId: string) {
     s = useQuotes();
   const q = useQuery({
     queryKey: ["quotes", "invoice", w.user?.id, quoteId],
-    enabled: !w.demo && !!w.user && s.allowed,
+    enabled: !DEMO_BUILD && !!w.user && s.allowed,
     queryFn: async ({ signal }) => {
       const r = await supabase.from("invoices").select("*").eq("quote_id", quoteId).abortSignal(signal).maybeSingle();
       if (r.error) throw r.error;
       return r.data as unknown as Invoice | null;
     },
   });
-  return w.demo ? (s.demoInvoices.find((i) => i.quote_id === quoteId) ?? null) : (q.data ?? null);
+  return DEMO_BUILD ? (s.demoInvoices.find((i) => i.quote_id === quoteId) ?? null) : (q.data ?? null);
 }
 
 export function QuotesPage({
@@ -236,6 +237,10 @@ export function QuotesPage({
 }) {
   const w = useWorkshop(),
     s = useQuotes();
+  // Le formulaire fige dossier, client et tarifs à son ouverture : attendre leur premier chargement (lien direct, page rechargée).
+  const registry = useRegistry();
+  const [formReady, setFormReady] = useState(false);
+  if (!formReady && s.canWrite && !w.loading && !registry.loading && !s.loading) setFormReady(true);
   const [form, setForm] = useState<Quote | "new" | null>(null);
   const [invoiceForm, setInvoiceForm] = useState<DraftRow | "new" | null>(null);
   const drafts = useDrafts();
@@ -271,7 +276,7 @@ export function QuotesPage({
               <span className="badge">Consultation seule · documents réservés à l’administrateur</span>
             )}
           </div>
-          {w.demo && (
+          {DEMO_BUILD && (
             <p className="registry-demo">
               Démonstration · devis fictifs, aucun e-mail réel envoyé.
             </p>
@@ -479,7 +484,7 @@ export function QuotesPage({
               edit={() => setInvoiceForm(openDraft)}
             />
           )}
-          {s.canWrite && (invoiceForm || search.invoice) && (
+          {s.canWrite && formReady && (invoiceForm || search.invoice) && (
             <QuoteForm
               kind="invoice"
               row={invoiceForm && invoiceForm !== "new" ? invoiceForm : null}
@@ -494,7 +499,7 @@ export function QuotesPage({
               }}
             />
           )}
-          {s.canWrite && (form || search.new) && (
+          {s.canWrite && formReady && (form || search.new) && (
             <QuoteForm
               row={form && form !== "new" ? form : null}
               initialCase={search.new}
@@ -519,7 +524,7 @@ function useArchives(q: Quote, invoice: Invoice | null, issuer: Parameters<typeo
   const w = useWorkshop();
   return useQuery({
     queryKey: ["quotes", "archives", w.user?.id, q.id, invoice?.id ?? "", q.send_attempt_id ?? ""],
-    enabled: !w.demo && !!w.user,
+    enabled: !DEMO_BUILD && !!w.user,
     queryFn: async () => {
       const store = supabase.storage.from("archives");
       const files: { label: string; path: string }[] = [];
@@ -575,7 +580,7 @@ function QuoteDetail({ q, close, edit, toDraft }: { q: Quote; close: () => void;
     let proofPath = "";
     setProofBusy(true);
     try {
-      if (proof && !w.demo) {
+      if (proof && !DEMO_BUILD) {
         if (proof.size > 10 * 1024 * 1024 || proof.type !== "application/pdf")
           throw Error("Le justificatif doit être un PDF de moins de 10 Mo");
         proofPath = `${q.case_id}/accord-${q.id}-${Date.now()}.pdf`;
@@ -644,7 +649,7 @@ function QuoteDetail({ q, close, edit, toDraft }: { q: Quote; close: () => void;
                 {w.data.people.find((p) => p.id === q.accepted_by)?.display_name ?? "Collaborateur"}
                 · démarrage des travaux synchronisé avec le dossier.
               </p>
-              {q.accepted_proof_path && !w.demo && (
+              {q.accepted_proof_path && !DEMO_BUILD && (
                 <button
                   className="text-button"
                   onClick={async () => {
@@ -684,8 +689,8 @@ function QuoteDetail({ q, close, edit, toDraft }: { q: Quote; close: () => void;
               <b>Conversion du devis en facture</b>
               <button
                 className="button secondary small"
-                disabled={ai.isPending || w.demo}
-                title={w.demo ? "Résumé IA disponible uniquement sur les dossiers réels" : undefined}
+                disabled={ai.isPending || DEMO_BUILD}
+                title={DEMO_BUILD ? "Résumé IA disponible uniquement sur les dossiers réels" : undefined}
                 onClick={() => ai.mutate()}
               >
                 <Sparkles size={14} />{" "}
@@ -806,7 +811,7 @@ function QuoteDetail({ q, close, edit, toDraft }: { q: Quote; close: () => void;
             </button>
           )}
         </div>
-        {!w.demo && (
+        {!DEMO_BUILD && (
           <div className="quote-review">
             <b>Originaux archivés</b>
             {archives.isLoading ? (
@@ -837,7 +842,7 @@ function QuoteDetail({ q, close, edit, toDraft }: { q: Quote; close: () => void;
           </div>
         )}
         <p className="form-hint">
-          {w.demo
+          {DEMO_BUILD
             ? "Démonstration : l’envoi est marqué « Mode test » et aucun e-mail réel n’est envoyé."
             : "Le statut « Envoyé » apparaît uniquement après acceptation de la demande par Brevo. Le téléchargement du PDF est une action distincte."}
         </p>
@@ -854,7 +859,7 @@ function DraftDetail({ d, close, edit }: { d: DraftRow; close: () => void; edit:
   const split = insuranceSplit(t.ttc, d.insurance);
   const issue = async () => {
     const invoiceId = await s.actDraft("issue", d.id);
-    if (!w.demo) {
+    if (!DEMO_BUILD) {
       // L’original de la facture est archivé dès l’émission ; un échec n’annule pas la facture.
       try {
         const r = await supabase.from("invoices").select("*").eq("id", invoiceId).single();

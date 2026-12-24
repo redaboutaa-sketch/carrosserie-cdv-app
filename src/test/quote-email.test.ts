@@ -56,7 +56,6 @@ function mockSupabase(finished: string[]) {
 
 describe("envoi Brevo du devis", () => {
   beforeEach(() => {
-    vi.stubEnv("LOVABLE_API_KEY", "cle-de-test");
     vi.stubEnv("BREVO_API_KEY", "cle-brevo-de-test");
     vi.spyOn(console, "error").mockImplementation(() => undefined);
   });
@@ -68,7 +67,11 @@ describe("envoi Brevo du devis", () => {
 
   it("joint un vrai PDF et marque Envoyé seulement après acceptation de Brevo", async () => {
     let requestBody: { to: { email: string }[]; attachment: { name: string; content: string }[] } | undefined;
-    const fetchMock = vi.fn(async (_url: string, init: RequestInit) => {
+    let requestUrl = "";
+    let requestHeaders: Record<string, string> = {};
+    const fetchMock = vi.fn(async (url: string, init: RequestInit) => {
+      requestUrl = url;
+      requestHeaders = init.headers as Record<string, string>;
       requestBody = JSON.parse(String(init.body));
       return new Response(JSON.stringify({ messageId: "brevo-test" }), { status: 201 });
     });
@@ -76,10 +79,34 @@ describe("envoi Brevo du devis", () => {
     const finished: string[] = [];
     const result = await sendQuoteEmailForId(mockSupabase(finished), quoteId);
     expect(result.status).toBe("sent");
+    expect(requestUrl).toBe("https://api.brevo.com/v3/smtp/email");
+    expect(requestHeaders["api-key"]).toBe("cle-brevo-de-test");
+    expect(requestHeaders["Authorization"]).toBeUndefined();
+    expect(requestHeaders["X-Sib-Sandbox"]).toBeUndefined();
     expect(requestBody?.to[0]?.email).toBe("client.fictif@example.fr");
     expect(requestBody?.attachment[0]?.name).toBe("Devis-D-2026-TEST.pdf");
     expect(requestBody?.attachment[0]?.content.length).toBeGreaterThan(500);
     expect(finished).toEqual(["Envoyé"]);
+  });
+
+  it("en recette, redirige vers l’adresse de test et active le mode sandbox Brevo", async () => {
+    vi.stubEnv("BREVO_SANDBOX", "true");
+    vi.stubEnv("BREVO_TEST_RECIPIENT", "recette@example.org");
+    let body: { to: { email: string }[] } | undefined;
+    let sentHeaders: Record<string, string> = {};
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (_url: string, init: RequestInit) => {
+        body = JSON.parse(String(init.body));
+        sentHeaders = init.headers as Record<string, string>;
+        return new Response(JSON.stringify({ messageId: "brevo-sandbox" }), { status: 201 });
+      }),
+    );
+    const result = await sendQuoteEmailForId(mockSupabase([]), quoteId);
+    expect(result.status).toBe("sent");
+    expect(body?.to).toHaveLength(1);
+    expect(body?.to[0]?.email).toBe("recette@example.org");
+    expect(sentHeaders["X-Sib-Sandbox"]).toBe("drop");
   });
 
   it("enregistre un échec explicite quand Brevo refuse la demande", async () => {

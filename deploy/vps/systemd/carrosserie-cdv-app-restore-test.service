@@ -1,0 +1,8 @@
+[Unit]
+Description=Carrosserie CDV App - test mensuel de restauration (instance jetable)
+After=docker.service
+[Service]
+Type=oneshot
+ExecStart=/opt/carrosserie-cdv-app/db/restore-test.sh
+Nice=10
+IOSchedulingClass=idle

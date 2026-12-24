@@ -1,3 +1,5 @@
+import { isAdmin, isLead, isTechnician } from "@/lib/roles";
+import { DEMO_BUILD } from "@/lib/demo";
 import { useEffect, useRef, useState, type DragEvent } from "react";
 import { getRouteApi } from "@tanstack/react-router";
 import { AlertTriangle, CalendarDays, ChevronLeft, ChevronRight, Package, Plus, Trash2, Zap } from "lucide-react";
@@ -40,7 +42,7 @@ const dayLabel = (key: string, long = false) =>
 
 export function PlanningPage() {
   const w = useWorkshop();
-  if (!w.demo && w.role === "technicien") return <TechnicianWorkspace />;
+  if (!DEMO_BUILD && isTechnician(w.role)) return <TechnicianWorkspace />;
   return (
     <WorkshopShell>
       <Planning />
@@ -69,7 +71,7 @@ function Planning() {
   const open = minutesOf(settings.opening_start);
   const close = minutesOf(settings.opening_end);
   const scale = view === "jour" ? 1.6 : 1.1;
-  const canAbsence = w.demo || w.role === "responsable";
+  const canAbsence = DEMO_BUILD || isAdmin(w.role);
   const go = (next: { view?: string; date?: string; group?: string; person?: string }) =>
     void navigate({ to: ".", search: (prev) => ({ ...prev, ...next }) });
 
@@ -89,7 +91,9 @@ function Planning() {
   const name = (id: string | null) => w.data.people.find((p) => p.id === id)?.display_name ?? "Non assignée";
   const editingTask = tasks.find((t) => t.id === editing);
 
-  function plan(id: string, patch: Record<string, string>) {
+  function plan(id: string, { assignee_id, ...patch }: Record<string, string>) {
+    // Déplacer un rendez-vous ne change l’affectation que pour l’encadrement.
+    if (assignee_id !== undefined && (DEMO_BUILD || isLead(w.role))) patch["assignee_id"] = assignee_id;
     void w.action("task_plan", id, patch).catch(() => undefined);
   }
   function startDrag(e: DragEvent<HTMLElement>, id: string, fromGrid: boolean) {
@@ -213,7 +217,7 @@ function Planning() {
             patch: { workstation: station } as Record<string, string>,
             items: visible.filter((t) => t.workstation === station || (!station && !settings.workstations.includes(t.workstation))),
           }))
-        : [...w.data.people.map((p) => p.id), ""].map((id) => {
+        : [...w.data.people.filter((p) => p.assignable !== false || visible.some((t) => t.assignee_id === p.id)).map((p) => p.id), ""].map((id) => {
             const absence = absenceOn(id, date, w.data.absences);
             const free = id ? freeSlots(id, date, tasks, w.data.absences, settings) : [];
             return {

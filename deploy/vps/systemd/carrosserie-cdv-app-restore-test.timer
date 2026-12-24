@@ -1,0 +1,8 @@
+[Unit]
+Description=Carrosserie CDV App - test mensuel de restauration (instance jetable) (planification)
+[Timer]
+OnCalendar=*-*-02 05:10:00
+Persistent=true
+RandomizedDelaySec=300
+[Install]
+WantedBy=timers.target

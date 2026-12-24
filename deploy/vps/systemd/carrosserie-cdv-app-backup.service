@@ -1,0 +1,8 @@
+[Unit]
+Description=Carrosserie CDV App - sauvegarde Supabase self-hosted
+After=docker.service
+[Service]
+Type=oneshot
+ExecStart=/opt/carrosserie-cdv-app/db/backup.sh
+Nice=10
+IOSchedulingClass=idle

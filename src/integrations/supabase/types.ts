@@ -56,25 +56,6 @@ export type Database = {
           },
         ]
       }
-      admin_settings: {
-        Row: {
-          id: number
-          primary_admin_id: string | null
-          updated_at: string
-        }
-        ComputedFields: never
-        Insert: {
-          id?: number
-          primary_admin_id?: string | null
-          updated_at?: string
-        }
-        Update: {
-          id?: number
-          primary_admin_id?: string | null
-          updated_at?: string
-        }
-        Relationships: []
-      }
       cases: {
         Row: {
           brand: string
@@ -1205,6 +1186,7 @@ export type Database = {
       }
       role_changes: {
         Row: {
+          action: string
           actor_id: string | null
           created_at: string
           id: string
@@ -1215,6 +1197,7 @@ export type Database = {
         }
         ComputedFields: never
         Insert: {
+          action?: string
           actor_id?: string | null
           created_at?: string
           id?: string
@@ -1224,6 +1207,7 @@ export type Database = {
           user_id: string
         }
         Update: {
+          action?: string
           actor_id?: string | null
           created_at?: string
           id?: string
@@ -1538,17 +1522,23 @@ export type Database = {
       }
       user_roles: {
         Row: {
+          disabled_at: string | null
+          disabled_by: string | null
           id: string
           role: Database["public"]["Enums"]["app_role"]
           user_id: string
         }
         ComputedFields: never
         Insert: {
+          disabled_at?: string | null
+          disabled_by?: string | null
           id?: string
           role: Database["public"]["Enums"]["app_role"]
           user_id: string
         }
         Update: {
+          disabled_at?: string | null
+          disabled_by?: string | null
           id?: string
           role?: Database["public"]["Enums"]["app_role"]
           user_id?: string
@@ -1751,6 +1741,24 @@ export type Database = {
         }
         Returns: Json
       }
+      assignable_staff: { Args: never; Returns: string[] }
+      check_staff_action: { Args: { p_role?: Database["public"]["Enums"]["app_role"]; p_user?: string }; Returns: undefined }
+      list_staff: {
+        Args: never
+        Returns: {
+          created_at: string
+          display_name: string
+          email: string
+          id: string
+          invited_at: string | null
+          last_sign_in_at: string | null
+          manageable: boolean
+          role: Database["public"]["Enums"]["app_role"] | null
+          status: string
+        }[]
+      }
+      rename_staff: { Args: { p_name: string; p_user: string }; Returns: undefined }
+      set_staff_active: { Args: { p_active: boolean; p_user: string }; Returns: undefined }
       set_staff_role: {
         Args: {
           p_role: Database["public"]["Enums"]["app_role"]
@@ -1762,17 +1770,13 @@ export type Database = {
         Args: { p_action: string; p_id: string }
         Returns: undefined
       }
-      transfer_admin: {
-        Args: { p_keep: boolean; p_user: string }
-        Returns: undefined
-      }
       update_purchase_order: {
         Args: { p_data: Json; p_id: string }
         Returns: string
       }
     }
     Enums: {
-      app_role: "accueil" | "technicien" | "responsable"
+      app_role: "accueil" | "technicien" | "responsable" | "super_admin" | "chef_atelier" | "carrossier" | "peintre"
     }
     CompositeTypes: {
       [_ in never]: never
@@ -1900,7 +1904,7 @@ export type CompositeTypes<
 export const Constants = {
   public: {
     Enums: {
-      app_role: ["accueil", "technicien", "responsable"],
+      app_role: ["accueil", "technicien", "responsable", "super_admin", "chef_atelier", "carrossier", "peintre"],
     },
   },
 } as const

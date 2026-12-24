@@ -3,6 +3,7 @@ import {
   Outlet,
   Link,
   createRootRouteWithContext,
+  redirect,
   useRouter,
   HeadContent,
   Scripts,
@@ -14,6 +15,10 @@ import { QuotesProvider } from "@/components/quotes-provider";
 import { WorkshopProvider } from "@/components/workshop-provider";
 import { PartsProvider } from "@/components/parts-provider";
 import { ProfitProvider } from "@/components/profit-provider";
+import { getAccess } from "@/lib/auth/access.functions";
+import { isPublicPath, reasonFor, safeNext, type Access } from "@/lib/auth/access";
+import { DEMO_BUILD } from "@/lib/demo";
+import type { Role } from "@/lib/workshop";
 import { Toaster } from "@/components/ui/sonner";
 
 import appCss from "../styles.css?url";
@@ -80,6 +85,19 @@ function ErrorComponent({ error, reset }: ErrorComponentProps) {
 }
 
 export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()({
+  // Protection centralisée, refus par défaut : exécutée par le serveur avant le rendu, puis à chaque navigation.
+  beforeLoad: async ({ location }): Promise<{ authorized: boolean; role?: Role }> => {
+    if (DEMO_BUILD) return { authorized: true };
+    if (isPublicPath(location.pathname)) return { authorized: false };
+    const access: Access = await getAccess().catch(() => ({ status: "unavailable" as const }));
+    if (access.status === "ok") return { authorized: true, role: access.role };
+    const motif = reasonFor(access.status);
+    const suite = safeNext(location.href);
+    throw redirect({
+      to: "/connexion",
+      search: { ...(motif ? { motif } : {}), ...(suite !== "/" ? { suite } : {}) },
+    });
+  },
   head: () => ({
     // Replace these placeholders with the app's name and description when first building the app.
     // Each content route, / included, must still set its own head(). Never add og:image or
@@ -92,7 +110,7 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
         name: "description",
         content: "Suivi sécurisé des véhicules et des interventions de votre atelier.",
       },
-      { name: "author", content: "Lovable" },
+      { name: "author", content: "Carrosserie de Vendeville" },
       { property: "og:title", content: "Carrosserie de Vendeville" },
       {
         property: "og:description",
@@ -100,7 +118,6 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
       },
       { property: "og:type", content: "website" },
       { name: "twitter:card", content: "summary_large_image" },
-      { name: "twitter:site", content: "@Lovable" },
     ],
     links: [
       {
@@ -135,7 +152,17 @@ function RootShell({ children }: { children: ReactNode }) {
 }
 
 function RootComponent() {
-  const { queryClient } = Route.useRouteContext();
+  const { queryClient, authorized } = Route.useRouteContext();
+
+  // Pages publiques (ou accès non confirmé) : aucun fournisseur de données métier n'est monté.
+  if (!authorized) {
+    return (
+      <QueryClientProvider client={queryClient}>
+        <Outlet />
+        <Toaster />
+      </QueryClientProvider>
+    );
+  }
 
   return (
     <QueryClientProvider client={queryClient}>
