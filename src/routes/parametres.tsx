@@ -1,3 +1,4 @@
+import { isAdmin } from "@/lib/roles";
 import { DEMO_BUILD } from "@/lib/demo";
 import { createFileRoute } from "@tanstack/react-router";
 import { z } from "zod";
@@ -30,7 +31,7 @@ function CompanySettings() {
   const s = useQuotes();
   const [form, setForm] = useState<CompanyInfo>(s.company);
   useEffect(() => setForm(s.company), [s.company]);
-  const canEdit = !DEMO_BUILD && w.role === "responsable";
+  const canEdit = !DEMO_BUILD && isAdmin(w.role);
   const fields: { key: keyof CompanyInfo; label: string; help?: string }[] = [
     { key: "company_name", label: "Société" },
     { key: "address", label: "Adresse de l’émetteur" },

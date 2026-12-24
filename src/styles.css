@@ -111,3 +111,10 @@
 @media(max-width:640px){.expertise-report-head{flex-direction:column}.expertise-report-head>.button{width:100%}.expertise-no-file{max-width:100%;text-align:left}.expertise-report-facts{grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}.expertise-private-note{align-items:flex-start}}
 .team-transfer{display:grid;gap:10px;max-width:520px;margin-top:10px}.team-transfer label.check{display:flex;gap:8px;align-items:flex-start;font-size:12px}.person-card .badge{margin-top:10px}
 @media (max-width:760px){.expertise-lines{grid-template-columns:1fr 1fr}.expertise-head{display:none}}
+
+/* Gestion des utilisateurs */
+.users-panel{padding-top:17px}.users-list{list-style:none;margin:0;padding:0}.users-list li{display:grid;grid-template-columns:minmax(180px,1.3fr) minmax(170px,1fr) minmax(170px,1fr) minmax(200px,1.6fr);gap:14px;align-items:center;padding:14px 21px;border-top:1px solid var(--border)}.users-list li.empty-small{display:block}.users-list li.disabled .users-identity{opacity:.6}
+.users-identity,.users-dates{display:grid;gap:4px;min-width:0;font-size:12px}.users-identity span,.users-dates span{font-size:10px;color:var(--muted-foreground);overflow-wrap:anywhere}.users-state,.users-actions{display:flex;flex-wrap:wrap;gap:6px}.users-state .badge{margin-left:0}.users-actions{justify-content:flex-end}
+.users-roles{display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:14px;margin:12px 0 0}.users-roles dt{font-size:12px;font-weight:600}.users-roles dd{margin:4px 0 0;font-size:11px;line-height:1.6;color:var(--muted-foreground)}
+@media (max-width:1000px){.users-list li{grid-template-columns:1fr 1fr}.users-actions{grid-column:1/-1;justify-content:flex-start}}
+@media (max-width:640px){.users-list li{grid-template-columns:1fr;padding:14px 16px}.users-actions .button{flex:1 1 auto}}

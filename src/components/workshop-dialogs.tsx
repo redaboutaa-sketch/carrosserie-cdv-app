@@ -1,3 +1,5 @@
+import { assignablePeople } from "@/lib/workshop";
+import { isAdmin, isLead, isOffice, isSupervisor } from "@/lib/roles";
 import { DEMO_BUILD } from "@/lib/demo";
 import { useState, useEffect, type ReactNode, type FormEvent } from "react";
 import { Link } from "@tanstack/react-router";
@@ -162,7 +164,8 @@ function TaskCard({ task, canEdit }: { task: Task; canEdit: boolean }) {
   const [editing, setEditing] = useState(false);
   const [assigning, setAssigning] = useState(false);
   const [planning, setPlanning] = useState(false);
-  const office = DEMO_BUILD || w.role === "accueil" || w.role === "responsable";
+  const lead = DEMO_BUILD || isLead(w.role);
+  const canUpdate = lead || task.assignee_id === w.user?.id;
   return (
     <div className="task-card">
       <div className="task-title-row">
@@ -187,17 +190,17 @@ function TaskCard({ task, canEdit }: { task: Task; canEdit: boolean }) {
             {task.delivery_date ? ` · livraison ${dateLabel(task.delivery_date)}` : ""}
           </span>
         )}
-        {canEdit && (
+        {canEdit && canUpdate && (
           <button className="text-button" onClick={() => setEditing(!editing)}>
             {editing ? "Fermer" : "Mettre à jour"}
           </button>
         )}
-        {canEdit && office && (
+        {canEdit && lead && (
           <button className="text-button" onClick={() => setAssigning(!assigning)}>
             Modifier l’affectation
           </button>
         )}
-        {canEdit && office && (
+        {canEdit && (DEMO_BUILD || isSupervisor(w.role)) && (
           <button className="text-button" onClick={() => setPlanning(!planning)}>
             <Calendar size={13} /> {planning ? "Fermer le planning" : task.planned_start ? "Modifier le rendez-vous" : "Planifier"}
           </button>
@@ -231,7 +234,7 @@ function TaskCard({ task, canEdit }: { task: Task; canEdit: boolean }) {
             <span>Technicien assigné</span>
             <select name="assignee_id" defaultValue={task.assignee_id ?? ""}>
               <option value="">Non assignée</option>
-              {w.data.people.map((p) => (
+              {assignablePeople(w.data.people, task.assignee_id).map((p) => (
                 <option key={p.id} value={p.id}>
                   {p.display_name}
                 </option>
@@ -397,7 +400,9 @@ export function VehicleDetail({ id }: { id: string }) {
     );
   const ts = w.data.tasks.filter((t) => t.case_id === id);
   const status = caseStatus(c, w.data.tasks);
-  const office = DEMO_BUILD || w.role === "accueil" || w.role === "responsable";
+  const office = DEMO_BUILD || isOffice(w.role);
+  const lead = DEMO_BUILD || isLead(w.role);
+  const supervisor = office || lead;
   const previous = w.data.cases.filter(
     (v) =>
       v.plate.replace(/[^a-z0-9]/gi, "").toLowerCase() ===
@@ -431,22 +436,22 @@ export function VehicleDetail({ id }: { id: string }) {
       </div>
       <p className="detail-reason">{c.reason}</p>
       {c.notes && <p className="internal-note">Note interne · {c.notes}</p>}
-      {(DEMO_BUILD || w.role === "responsable") && !c.returned_at && (
+      {(DEMO_BUILD || isAdmin(w.role)) && !c.returned_at && (
         <Link className="button primary small generate-quote" to="/devis" search={{ new: c.id }} onClick={() => w.openCase(null)}>
           <FileText size={14} /> Générer un devis
         </Link>
       )}
-      {(DEMO_BUILD || w.role === "responsable") && !c.returned_at && (
+      {(DEMO_BUILD || isAdmin(w.role)) && !c.returned_at && (
         <Link className="button secondary small generate-quote" to="/devis" search={{ new: c.id, assistant: "expertise" }} onClick={() => w.openCase(null)}>
           <FileSearch size={14} /> Importer une expertise
         </Link>
       )}
-      {(DEMO_BUILD || w.role === "responsable") && (
+      {(DEMO_BUILD || isAdmin(w.role)) && (
         <Link className="button secondary small generate-quote" to="/devis" search={{ tab: "factures", invoice: c.id }} onClick={() => w.openCase(null)}>
           <FileText size={14} /> Générer une facture
         </Link>
       )}
-      {office && !c.returned_at && (
+      {supervisor && !c.returned_at && (
         <button className="text-button" onClick={() => setEditReception(!editReception)}>
           Modifier les coordonnées et notes
         </button>
@@ -535,7 +540,7 @@ export function VehicleDetail({ id }: { id: string }) {
               <TaskCard
                 key={t.id}
                 task={t}
-                canEdit={!c.returned_at && (office || t.assignee_id === w.user?.id)}
+                canEdit={!c.returned_at && (supervisor || t.assignee_id === w.user?.id)}
               />
             ))}
             {ts.length === 0 && c.quote_validated_at && (
@@ -543,7 +548,7 @@ export function VehicleDetail({ id }: { id: string }) {
                 Aucune intervention. Ajoutez les travaux prévus au devis.
               </div>
             )}
-            {office && c.quote_validated_at && !c.returned_at && (
+            {supervisor && c.quote_validated_at && !c.returned_at && (
               <button className="button secondary dashed" onClick={() => setAdd(!add)}>
                 <Plus size={16} /> Ajouter une intervention
               </button>
@@ -575,17 +580,19 @@ export function VehicleDetail({ id }: { id: string }) {
                       ))}
                     </select>
                   </label>
-                  <label className="form-field">
-                    <span>Technicien assigné</span>
-                    <select name="assignee_id">
-                      <option value="">Non assignée</option>
-                      {w.data.people.map((p) => (
-                        <option key={p.id} value={p.id}>
-                          {p.display_name}
-                        </option>
-                      ))}
-                    </select>
-                  </label>
+                  {lead && (
+                    <label className="form-field">
+                      <span>Technicien assigné</span>
+                      <select name="assignee_id">
+                        <option value="">Non assignée</option>
+                        {assignablePeople(w.data.people).map((p) => (
+                          <option key={p.id} value={p.id}>
+                            {p.display_name}
+                          </option>
+                        ))}
+                      </select>
+                    </label>
+                  )}
                 </div>
                 <button className="button primary" disabled={w.busy}>
                   Ajouter l’intervention
@@ -598,7 +605,7 @@ export function VehicleDetail({ id }: { id: string }) {
             {(status === "Prêt à restituer" || status === "Restitué") && (
               <QualityControl caseId={id} />
             )}
-            {status === "Prêt à restituer" && office && (
+            {status === "Prêt à restituer" && supervisor && (
               <div className="ready-box">
                 <Check size={20} />
                 <div>
@@ -876,7 +883,7 @@ function QualityControl({ caseId }: { caseId: string }) {
   const [notes, setNotes] = useState("");
   const c = w.data.cases.find((x) => x.id === caseId);
   if (!c) return null;
-  const canValidate = DEMO_BUILD || w.role === "responsable";
+  const canValidate = DEMO_BUILD || isAdmin(w.role);
   if (c.quality_checked_at)
     return (
       <div className="ready-box quality-box">

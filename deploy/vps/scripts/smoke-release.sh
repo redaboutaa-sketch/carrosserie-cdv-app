@@ -19,7 +19,7 @@ for _ in $(seq 1 40); do curl -s -o /dev/null -m 2 $B/connexion && break; sleep 
 kill -0 $pid 2>/dev/null || fail "le serveur ne démarre pas : $(head -c 300 "$ERR" | tr '\n' ' ')"
 # 3. Page de connexion rendue, routes métier redirigées, HTML sans contenu métier
 [[ $(curl -s -m 15 -o /dev/null -w '%{http_code}' $B/connexion) == 200 ]] || fail "/connexion ne répond pas 200"
-for p in / /planning /clients /vehicules /devis /interventions /pieces /rentabilite /objectifs /notifications /equipe /parametres "/?demo=1"; do
+for p in / /planning /clients /vehicules /devis /interventions /pieces /rentabilite /objectifs /notifications /equipe /utilisateurs /parametres "/?demo=1"; do
   r=$(curl -s -m 15 -D - -w '\n%{http_code}' "$B$p"); code=${r##*$'\n'}
   [[ $code == 307 || $code == 302 || $code == 303 ]] || fail "$p répond $code sans session (redirection attendue)"
   grep -qiE '^location: [^ ]*/connexion' <<<"$r" || fail "$p ne redirige pas vers /connexion"

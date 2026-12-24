@@ -1,3 +1,4 @@
+import { isOffice, isSupervisor } from "@/lib/roles";
 import { DEMO_BUILD } from "@/lib/demo";
 import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
@@ -90,7 +91,9 @@ export function RegistryPage({
     setOwner(ownerId);
     setForm(kind);
   }
-  const allowed = DEMO_BUILD || w.role === "accueil" || w.role === "responsable";
+  const allowed = DEMO_BUILD || isSupervisor(w.role);
+  // Le chef d’atelier consulte les clients et gère les véhicules.
+  const editCustomers = DEMO_BUILD || isOffice(w.role);
   return (
     <WorkshopShell>
       {!allowed ? (
@@ -111,14 +114,16 @@ export function RegistryPage({
                   : "Une fiche par véhicule, un dossier distinct à chaque entrée."}
               </p>
             </div>
-            <button
-              className="button primary"
-              onClick={() => newForm(mode === "clients" ? "customer" : "vehicle")}
-              disabled={r.loading || r.error || (mode === "vehicules" && !r.data.customers.length)}
-            >
-              <Plus size={16} />
-              {mode === "clients" ? "Ajouter un client" : "Ajouter un véhicule"}
-            </button>
+            {(mode === "vehicules" || editCustomers) && (
+              <button
+                className="button primary"
+                onClick={() => newForm(mode === "clients" ? "customer" : "vehicle")}
+                disabled={r.loading || r.error || (mode === "vehicules" && !r.data.customers.length)}
+              >
+                <Plus size={16} />
+                {mode === "clients" ? "Ajouter un client" : "Ajouter un véhicule"}
+              </button>
+            )}
           </div>
           {DEMO_BUILD && (
             <p className="registry-demo">
@@ -147,13 +152,15 @@ export function RegistryPage({
                 <section className="section-card registry-profile">
                   <div className="section-heading">
                     <h2>{customer ? customer.name : <Plate value={vehicle!.plate} />}</h2>
-                    <button
-                      className="button secondary small"
-                      onClick={() => newForm(customer ? "customer" : "vehicle", selected)}
-                    >
-                      <Pencil size={14} />
-                      Modifier
-                    </button>
+                    {(!customer || editCustomers) && (
+                      <button
+                        className="button secondary small"
+                        onClick={() => newForm(customer ? "customer" : "vehicle", selected)}
+                      >
+                        <Pencil size={14} />
+                        Modifier
+                      </button>
+                    )}
                   </div>
                   {customer ? (
                     <>
@@ -384,7 +391,7 @@ export function RegistryPage({
                     ? "Modifier le véhicule"
                     : "Ajouter un véhicule"
               }
-              description="Les fiches sont réservées à l’accueil et au responsable."
+              description="Les fiches sont réservées à l’accueil et à l’encadrement."
               close={() => setForm(null)}
             >
               <form

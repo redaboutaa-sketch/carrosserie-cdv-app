@@ -1,3 +1,4 @@
+import { isAdmin } from "@/lib/roles";
 import { DEMO_BUILD } from "@/lib/demo";
 import { useEffect, useState } from "react";
 import { Clock } from "lucide-react";
@@ -6,7 +7,7 @@ import { useWorkshop } from "./workshop-provider";
 export function PlanningSettingsForm() {
   const w = useWorkshop();
   const s = w.data.planning;
-  const canEdit = DEMO_BUILD || w.role === "responsable";
+  const canEdit = DEMO_BUILD || isAdmin(w.role);
   const [form, setForm] = useState({
     opening_start: s.opening_start,
     opening_end: s.opening_end,

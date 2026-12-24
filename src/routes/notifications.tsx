@@ -1,3 +1,4 @@
+import { isOffice } from "@/lib/roles";
 import { DEMO_BUILD } from "@/lib/demo";
 import { createFileRoute } from "@tanstack/react-router";
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
@@ -74,7 +75,7 @@ function Notifications() {
   const w = useWorkshop();
   const search = Route.useSearch();
   const navigate = Route.useNavigate();
-  const office = DEMO_BUILD || w.role !== "technicien";
+  const office = DEMO_BUILD || isOffice(w.role);
   const notices = useHistory<Notice>("notifications", w.data.notifications, search.page ?? 1, true);
   const sms = useHistory<SMS>("sms_logs", w.data.sms, search.sms ?? 1, office);
   const plate = (caseId: string) => w.data.cases.find((c) => c.id === caseId)?.plate ?? "Dossier";

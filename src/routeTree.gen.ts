@@ -22,6 +22,7 @@ import { Route as PiecesRouteImport } from './routes/pieces'
 import { Route as PlanningRouteImport } from './routes/planning'
 import { Route as RentabiliteRouteImport } from './routes/rentabilite'
 import { Route as ResetPasswordRouteImport } from './routes/reset-password'
+import { Route as UtilisateursRouteImport } from './routes/utilisateurs'
 import { Route as VehiculesRouteImport } from './routes/vehicules'
 import { Route as AuthCallbackRouteImport } from './routes/auth.callback'
 
@@ -90,6 +91,11 @@ const ResetPasswordRoute = ResetPasswordRouteImport.update({
   path: '/reset-password',
   getParentRoute: () => rootRouteImport,
 } as any)
+const UtilisateursRoute = UtilisateursRouteImport.update({
+  id: '/utilisateurs',
+  path: '/utilisateurs',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const VehiculesRoute = VehiculesRouteImport.update({
   id: '/vehicules',
   path: '/vehicules',
@@ -115,6 +121,7 @@ export interface FileRoutesByFullPath {
   '/planning': typeof PlanningRoute
   '/rentabilite': typeof RentabiliteRoute
   '/reset-password': typeof ResetPasswordRoute
+  '/utilisateurs': typeof UtilisateursRoute
   '/vehicules': typeof VehiculesRoute
   '/auth/callback': typeof AuthCallbackRoute
 }
@@ -132,6 +139,7 @@ export interface FileRoutesByTo {
   '/planning': typeof PlanningRoute
   '/rentabilite': typeof RentabiliteRoute
   '/reset-password': typeof ResetPasswordRoute
+  '/utilisateurs': typeof UtilisateursRoute
   '/vehicules': typeof VehiculesRoute
   '/auth/callback': typeof AuthCallbackRoute
 }
@@ -150,6 +158,7 @@ export interface FileRoutesById {
   '/planning': typeof PlanningRoute
   '/rentabilite': typeof RentabiliteRoute
   '/reset-password': typeof ResetPasswordRoute
+  '/utilisateurs': typeof UtilisateursRoute
   '/vehicules': typeof VehiculesRoute
   '/auth/callback': typeof AuthCallbackRoute
 }
@@ -169,6 +178,7 @@ export interface FileRouteTypes {
     | '/planning'
     | '/rentabilite'
     | '/reset-password'
+    | '/utilisateurs'
     | '/vehicules'
     | '/auth/callback'
   fileRoutesByTo: FileRoutesByTo
@@ -186,6 +196,7 @@ export interface FileRouteTypes {
     | '/planning'
     | '/rentabilite'
     | '/reset-password'
+    | '/utilisateurs'
     | '/vehicules'
     | '/auth/callback'
   id:
@@ -203,6 +214,7 @@ export interface FileRouteTypes {
     | '/planning'
     | '/rentabilite'
     | '/reset-password'
+    | '/utilisateurs'
     | '/vehicules'
     | '/auth/callback'
   fileRoutesById: FileRoutesById
@@ -221,6 +233,7 @@ export interface RootRouteChildren {
   PlanningRoute: typeof PlanningRoute
   RentabiliteRoute: typeof RentabiliteRoute
   ResetPasswordRoute: typeof ResetPasswordRoute
+  UtilisateursRoute: typeof UtilisateursRoute
   VehiculesRoute: typeof VehiculesRoute
   AuthCallbackRoute: typeof AuthCallbackRoute
 }
@@ -318,6 +331,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ResetPasswordRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/utilisateurs': {
+      id: '/utilisateurs'
+      path: '/utilisateurs'
+      fullPath: '/utilisateurs'
+      preLoaderRoute: typeof UtilisateursRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/vehicules': {
       id: '/vehicules'
       path: '/vehicules'
@@ -349,6 +369,7 @@ const rootRouteChildren: RootRouteChildren = {
   PlanningRoute: PlanningRoute,
   RentabiliteRoute: RentabiliteRoute,
   ResetPasswordRoute: ResetPasswordRoute,
+  UtilisateursRoute: UtilisateursRoute,
   VehiculesRoute: VehiculesRoute,
   AuthCallbackRoute: AuthCallbackRoute,
 }

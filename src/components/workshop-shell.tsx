@@ -1,3 +1,4 @@
+import { isAdmin, isOffice, isTechnician, roleLabels } from "@/lib/roles";
 import { DEMO_BUILD } from "@/lib/demo";
 import { Link, useRouterState } from "@tanstack/react-router";
 import {
@@ -20,6 +21,7 @@ import {
   Package,
   TrendingUp,
   Target,
+  UserCog,
 } from "lucide-react";
 import { useState, type ReactNode } from "react";
 import { useWorkshop } from "./workshop-provider";
@@ -37,18 +39,24 @@ const nav = [
   { to: "/objectifs" as const, label: "Objectifs", icon: Target },
   { to: "/notifications" as const, label: "Notifications", icon: Bell },
   { to: "/equipe" as const, label: "Équipe", icon: Users },
+  { to: "/utilisateurs" as const, label: "Utilisateurs", icon: UserCog },
   { to: "/parametres" as const, label: "Paramètres", icon: Settings },
 ];
 export function WorkshopShell({ children }: { children: ReactNode }) {
   const w = useWorkshop();
   const pathname = useRouterState({ select: (s) => s.location.pathname });
   const [mobile, setMobile] = useState(false);
-  const technician = !DEMO_BUILD && w.role === "technicien";
-  // Rentabilité et objectifs : réservés à la direction (rôle responsable) ; visibles en démonstration avec des données fictives.
-  const finance = DEMO_BUILD || w.role === "responsable";
+  const technician = !DEMO_BUILD && isTechnician(w.role);
+  const admin = DEMO_BUILD || isAdmin(w.role);
+  const office = DEMO_BUILD || isOffice(w.role);
+  // Rentabilité, objectifs et comptes : administration. Devis : accueil et administration.
+  const hidden = [
+    ...(admin ? [] : ["/rentabilite", "/objectifs", "/utilisateurs"]),
+    ...(office ? [] : ["/devis", "/parametres"]),
+  ];
   const visibleNav = technician
-    ? nav.filter((n) => n.to === "/interventions" || n.to === "/pieces" || n.to === "/notifications")
-    : nav.filter((n) => finance || (n.to !== "/rentabilite" && n.to !== "/objectifs"));
+    ? nav.filter((n) => ["/interventions", "/pieces", "/notifications"].includes(n.to))
+    : nav.filter((n) => !hidden.includes(n.to));
   const title = technician ? "Mes interventions" : (nav.find((n) => n.to === pathname)?.label ?? "Atelier");
   return (
     <div className="app-shell">
@@ -86,7 +94,7 @@ export function WorkshopShell({ children }: { children: ReactNode }) {
             <span className="live-dot" />
             Votre atelier, en un coup d’œil.<span>Du premier accueil à la restitution.</span>
           </div>
-          {!technician && (
+          {office && (
             <Link to="/parametres" className="help-link">
               <HelpCircle size={16} /> Aide et informations <ArrowUpRight size={14} />
             </Link>
@@ -108,7 +116,7 @@ export function WorkshopShell({ children }: { children: ReactNode }) {
                     ? "Connexion en cours"
                     : w.roleError
                       ? "Erreur de chargement des droits"
-                      : (w.role ?? "Aucun rôle attribué")}
+                      : (w.role ? roleLabels[w.role] : "Aucun rôle attribué")}
               </span>
             </div>
             <ChevronDown size={15} />
@@ -176,7 +184,7 @@ export function WorkshopShell({ children }: { children: ReactNode }) {
             <div className="empty-state">
               <ShieldCheck size={38} />
               <h1>Aucun rôle attribué</h1>
-              <p>Le responsable doit attribuer un rôle à ce compte avant l’accès aux dossiers.</p>
+              <p>L’administrateur doit attribuer un rôle à ce compte avant l’accès aux dossiers.</p>
             </div>
           </main>
         ) : (

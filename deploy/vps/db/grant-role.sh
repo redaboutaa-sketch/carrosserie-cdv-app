@@ -1,13 +1,13 @@
 #!/usr/bin/env bash
 # Crée (si besoin) un compte et lui attribue un rôle métier, directement sur le Supabase self-hosted.
-# Sert surtout au PREMIER responsable (ensuite, le responsable attribue les rôles depuis l'application).
-# Usage : grant-role.sh <email> <accueil|technicien|responsable>
-#   - compte existant : seul le rôle est ajouté ;
+# Secours uniquement : les comptes se gèrent dans l'application (Utilisateurs). Un compte n'a qu'un rôle : il est remplacé.
+# Usage : grant-role.sh <email> <super_admin|responsable|accueil|chef_atelier|technicien|carrossier|peintre>
+#   - compte existant : seul le rôle est remplacé ;
 #   - compte absent : le mot de passe est demandé au clavier (non affiché, jamais journalisé), e-mail confirmé d'office.
 # Variables de test uniquement : TARGET_DB, TARGET_URL, TARGET_ENV, CDV_PASSWORD (non interactif).
 set -euo pipefail
 EMAIL=${1:?email}; ROLE=${2:?role}
-[[ "$ROLE" =~ ^(accueil|technicien|responsable)$ ]] || { echo "Rôle invalide : $ROLE"; exit 2; }
+[[ "$ROLE" =~ ^(super_admin|responsable|accueil|chef_atelier|technicien|carrossier|peintre)$ ]] || { echo "Rôle invalide : $ROLE"; exit 2; }
 [[ "$EMAIL" =~ ^[^@[:space:]]+@[^@[:space:]]+\.[^@[:space:]]+$ ]] || { echo "E-mail invalide"; exit 2; }
 DB=${TARGET_DB:-cdvapp-sb-db}; URL=${TARGET_URL:-http://127.0.0.1:3110}; ENVF=${TARGET_ENV:-/opt/carrosserie-cdv-app/supabase/.env}
 SRV=$(grep -E '^SERVICE_ROLE_KEY=' "$ENVF" | cut -d= -f2-)
@@ -30,7 +30,10 @@ if [[ -z "$uid" ]]; then
   echo "Compte créé : $EMAIL"
 fi
 sql -v uid="$uid" -v role="$ROLE" <<'SQL'
-insert into public.user_roles(user_id, role) values (:'uid', :'role') on conflict (user_id, role) do nothing;
+with old as (select role::text from public.user_roles where user_id = :'uid'),
+     done as (insert into public.user_roles(user_id, role) values (:'uid', :'role') on conflict (user_id) do update set role = excluded.role returning role)
+insert into public.role_changes(user_id, old_role, new_role, action, note)
+  select :'uid', coalesce((select role from old), ''), role::text, case when exists(select 1 from old) then 'role' else 'creation' end, 'script serveur' from done;
 SQL
 echo "Rôle « $ROLE » attribué à $EMAIL"
 echo "[$(date '+%F %T')] Rôle $ROLE attribué à $EMAIL (grant-role.sh)" >> "${GRANT_LOG:-/opt/carrosserie-cdv-app/logs/deployments.log}"

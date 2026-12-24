@@ -3,7 +3,7 @@
 #   scripts/cutover.sh <ref-git-validée> --confirm BASCULER [--source-vide]
 # --source-vide : la base Lovable Cloud ne contient aucune donnée (confirmé par le propriétaire le 2026-12-20) :
 #   pas d'accès source ni de migration de données ; démarrage sur la base self-hosted neuve
-#   (premier responsable : db/invite-user.sh <email> responsable).
+#   (premier Super Admin : db/invite-user.sh <email> super_admin).
 # Pré-requis vérifiés : API publiée (HTTPS), source.env présent, dernière répétition (dry-run) validée.
 # Étapes : maintenance ON -> sauvegarde -> migration finale -> bascule des variables -> déploiement -> smoke test.
 # La maintenance reste ACTIVE : l'humain vérifie (connexion, devis, documents) puis lance scripts/maintenance.sh off.
@@ -33,6 +33,6 @@ cp -a $APP/shared/cutover/app.env.selfhosted $APP/shared/app.env; chgrp cdvapp $
 FORCE=1 $APP/scripts/deploy.sh "$REF" || fail "déploiement"
 $APP/scripts/maintenance.sh on >/dev/null   # deploy.sh a redémarré le service : on garde la maintenance jusqu'à validation
 say "migration et déploiement OK. Vérifier (connexion, devis, documents) puis : scripts/maintenance.sh off"
-[[ $EMPTY == 1 ]] && [[ $(docker exec cdvapp-sb-db psql -U postgres -h localhost -d postgres -X -tA -c "select count(*) from public.user_roles where role='responsable'") == 0 ]] \
-  && say "AUCUN responsable : inviter le premier avec db/invite-user.sh <email> responsable"
+[[ $EMPTY == 1 ]] && [[ $(docker exec cdvapp-sb-db psql -U postgres -h localhost -d postgres -X -tA -c "select count(*) from public.user_roles where role='super_admin'") == 0 ]] \
+  && say "AUCUN Super Admin : inviter le premier avec db/invite-user.sh <email> super_admin"
 say "Après réouverture, un retour à Lovable Cloud impose de réconcilier les données créées entre-temps."

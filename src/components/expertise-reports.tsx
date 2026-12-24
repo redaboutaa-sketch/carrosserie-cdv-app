@@ -1,3 +1,4 @@
+import { isOffice } from "@/lib/roles";
 import { DEMO_BUILD } from "@/lib/demo";
 import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
@@ -18,7 +19,7 @@ const number = (value: number | null) => (value === null ? "—" : value.toLocal
 export function useExpertiseReports(caseId: string) {
   const w = useWorkshop();
   const s = useQuotes();
-  const office = w.role === "accueil" || w.role === "responsable";
+  const office = isOffice(w.role);
   const query = useQuery({
     queryKey: ["quotes", "expertises", w.user?.id, caseId],
     enabled: !DEMO_BUILD && !!w.user && office && !!caseId,

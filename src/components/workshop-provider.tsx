@@ -91,6 +91,7 @@ export function WorkshopProvider({ children }: { children: ReactNode }) {
         .from("user_roles")
         .select("role")
         .eq("user_id", user!.id)
+        .is("disabled_at", null)
         .abortSignal(signal);
       if (error) throw error;
       return data?.[0]?.role ?? null;
@@ -133,8 +134,9 @@ export function WorkshopProvider({ children }: { children: ReactNode }) {
         supabase.from("sms_logs").select("*").order("created_at", { ascending: false }).limit(300).abortSignal(signal),
         supabase.from("profiles").select("id,display_name").limit(100).abortSignal(signal),
         supabase.from("absences").select("id,person_id,kind,start_date,end_date,note").order("start_date").limit(500).abortSignal(signal),
+        supabase.rpc("assignable_staff").abortSignal(signal),
       ]);
-      // L’accueil et le responsable lisent les horaires ; un technicien garde les horaires par défaut.
+      // L’accueil et l’encadrement lisent les horaires ; un technicien garde les horaires par défaut.
       const settings = await supabase
         .from("company_settings")
         .select("opening_start,opening_end,break_start,break_end,workstations")
@@ -150,7 +152,7 @@ export function WorkshopProvider({ children }: { children: ReactNode }) {
         notifications: results[0].data ?? [],
         events: results[1].data ?? [],
         sms: results[2].data ?? [],
-        people: results[3].data ?? [],
+        people: (results[3].data ?? []).map((p) => ({ ...p, assignable: (results[5].data ?? []).includes(p.id) })),
         absences: results[4].data ?? [],
         planning: settings.data
           ? {

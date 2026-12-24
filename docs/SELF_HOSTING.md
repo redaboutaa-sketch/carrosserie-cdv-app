@@ -49,8 +49,8 @@ défaut de l'hébergé, que la distribution self-hosted révoque (`volumes/db/pr
 > **Situation au 2026-12-20 : la base Lovable Cloud ne contient aucune donnée** (confirmé par le propriétaire).
 > API publiée le 2026-12-20 sur https://supabase.carrosserie-cdv.fr (certificat Let's Encrypt, Studio et `/auth/v1/admin` bloqués).
 > Aucune migration de données n'est nécessaire : bascule avec `scripts/cutover.sh <ref> --confirm BASCULER --source-vide`,
-> puis invitation du premier responsable : `db/invite-user.sh <email> responsable "Nom"` (il choisit son mot de passe).
-> Inscriptions publiques fermées : chaque collaborateur est invité de la même façon ; les responsables ajustent les rôles dans l'application.
+> puis invitation du premier Super Admin : `db/invite-user.sh <email> super_admin "Nom"` (il choisit son mot de passe).
+> Inscriptions publiques fermées : les administrateurs créent et invitent les collaborateurs dans l'application, rubrique Utilisateurs (§12).
 > L'outillage ci-dessous reste disponible si des données apparaissent côté Lovable avant la bascule
 > (Lovable ne fournit ni chaîne de connexion ni clé `service_role` : passer alors par l'export
 > « Export project data » de Lovable, qui inclut les utilisateurs et leurs hashs, et l'onglet Storage pour les fichiers).
@@ -174,3 +174,38 @@ RAM ≈ 760 Mio pour la pile Supabase (plafonds : db 2 Gio, studio 768 Mio, kong
 4. `VITE_AUTH_GOOGLE_ENABLED=true` dans `shared/build.env` et `shared/cutover/build.env.selfhosted`, puis `FORCE=1 scripts/deploy.sh <ref>`.
 
 Une adresse Google non invitée est refusée par GoTrue (`GOTRUE_DISABLE_SIGNUP=true`) ; une adresse invitée est rattachée au compte existant.
+
+## 12. Utilisateurs, rôles et permissions
+
+Rubrique **Utilisateurs** (`/utilisateurs`), visible des administrateurs. Un compte = un rôle (`user_roles`, une ligne par compte).
+
+| Fonctionnalité | Super Admin | Administrateur | Réceptionniste | Chef d'atelier | Mécanicien / Carrossier / Peintre |
+|---|---|---|---|---|---|
+| Valeur en base | `super_admin` | `responsable` | `accueil` | `chef_atelier` | `technicien` / `carrossier` / `peintre` |
+| Utilisateurs | Oui | Comptes opérationnels | Non | Non | Non |
+| Clients | Oui | Oui | Oui | Lecture | Non |
+| Rendez-vous | Oui | Oui | Oui | Oui | Les siens, lecture |
+| Dossiers véhicules | Oui | Oui | Oui | Oui | Affectés |
+| Affectation | Oui | Oui | Non | Oui | Non |
+| Mise à jour des interventions | Oui | Oui | Non | Oui | Affectées |
+| Devis et factures | Oui | Oui | Lecture | Non | Non |
+| Contrôle qualité | Oui | Oui | Non | Non | Non |
+| Pièces : achats et stock | Oui | Oui | Oui | Demandes | Ses demandes |
+| Rentabilité, objectifs, tarifs, horaires | Oui | Oui | Non (lecture tarifs et horaires) | Non | Non |
+| Tableau de bord | Global | Global | Dossiers | Atelier | Ses interventions |
+
+- La configuration technique (serveur, secrets, sauvegardes) n'a pas d'écran : elle reste sur le serveur.
+- Contrôles : RLS et RPC (migrations 0023 et 0024). `check_staff_action` interdit à un administrateur de toucher à un
+  administrateur ou à un Super Admin, et à quiconque de modifier son propre compte.
+- **Désactivation** : dans une même transaction, droits retirés, connexion bloquée (`banned_until`), sessions et liens supprimés.
+- **Dernier Super Admin actif** : protégé par un trigger, y compris contre un script ou une suppression de compte.
+- **Journal** : `role_changes`, affiché en bas de la rubrique ; non modifiable par l'application.
+- **Variables serveur** (`shared/app.env`) : `SUPABASE_ADMIN_URL=http://127.0.0.1:3110` (l'adresse publique refuse
+  `/auth/v1/admin` et `/auth/v1/invite`) et `SUPABASE_SERVICE_ROLE_KEY`. Jamais de variable `VITE_*`.
+
+### Mise en production et retour arrière
+
+1. `db/backup.sh` ; 2. `db/migrate.sh --dry-run <dépôt>` puis `db/migrate.sh <dépôt>` ; 3. `scripts/deploy.sh <ref>`.
+
+Retour arrière : `scripts/rollback.sh previous`, puis `db/rollback-rbac.sql` (les anciennes versions ne connaissent que trois rôles).
+Les migrations ne sont pas annulées ; les comptes désactivés le restent.

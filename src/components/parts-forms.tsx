@@ -1,3 +1,4 @@
+import { isSupervisor } from "@/lib/roles";
 import { DEMO_BUILD } from "@/lib/demo";
 import { useRef, useState, type FormEvent } from "react";
 import { AlertTriangle, Check, FileUp, PackagePlus, Plus, Trash2, Upload } from "lucide-react";
@@ -128,7 +129,7 @@ export function PartRequestForm({ taskId, close }: { taskId?: string | undefined
   const parts = useParts();
   const availableTasks = w.data.tasks.filter((task) => {
     const c = w.data.cases.find((item) => item.id === task.case_id);
-    return c && !c.returned_at && task.status !== "Terminée" && (DEMO_BUILD || w.role !== "technicien" || task.assignee_id === w.user?.id);
+    return c && !c.returned_at && task.status !== "Terminée" && (DEMO_BUILD || isSupervisor(w.role) || task.assignee_id === w.user?.id);
   });
   const [form, setForm] = useState<PartPayload>({ task_id: taskId ?? availableTasks[0]?.id ?? "", part_id: "", designation: "", oem_reference: "", aftermarket_reference: "", quantity: 1, comment: "", urgent: false, blocking: false });
   const [photo, setPhoto] = useState<File | null>(null);

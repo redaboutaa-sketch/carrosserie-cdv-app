@@ -1,3 +1,4 @@
+import { isAdmin } from "@/lib/roles";
 import { DEMO_BUILD } from "@/lib/demo";
 import { useMemo, useState } from "react";
 import { History, Plus, Tags } from "lucide-react";
@@ -26,7 +27,7 @@ export function RatesSettings() {
   const s = useQuotes();
   const today = useMemo(() => isoDay(), []);
   const [form, setForm] = useState<RateInput | null>(null);
-  const canEdit = DEMO_BUILD || w.role === "responsable";
+  const canEdit = DEMO_BUILD || isAdmin(w.role);
   const current = currentVersions(s.rates, today);
   const upcoming = upcomingVersions(s.rates, today);
   const history = [...s.rates].sort((a, b) => b.created_at.localeCompare(a.created_at));

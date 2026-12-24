@@ -1,3 +1,4 @@
+import { isAdmin } from "@/lib/roles";
 import { DEMO_BUILD } from "@/lib/demo";
 import { createContext, useContext, useState, type ReactNode } from "react";
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -38,11 +39,11 @@ export function ProfitProvider({ children }: { children: ReactNode }) {
       ? makeProfitDemo(w.data.cases, w.data.tasks)
       : { laborCosts: [], fixedCosts: [], payments: [], objectives: [], invoices: [], quotes: [] },
   );
-  const allowed = DEMO_BUILD || w.role === "responsable";
+  const allowed = DEMO_BUILD || isAdmin(w.role);
   const demoInvoices = [...quotes.demoInvoices, ...demo.invoices];
   const q = useQuery({
     queryKey: ["profit", "settings", w.user?.id],
-    enabled: !DEMO_BUILD && !!w.user && w.role === "responsable",
+    enabled: !DEMO_BUILD && !!w.user && isAdmin(w.role),
     retry: 1,
     queryFn: async ({ signal }) => {
       const [labor, fixed, objectives] = await Promise.all([
@@ -113,7 +114,7 @@ export function useProfitReport(from: string, to: string): { report: Report; loa
   const parts = useParts();
   const q = useQuery({
     queryKey: ["profit", "report", w.user?.id, from, to],
-    enabled: !DEMO_BUILD && !!w.user && w.role === "responsable",
+    enabled: !DEMO_BUILD && !!w.user && isAdmin(w.role),
     placeholderData: keepPreviousData,
     retry: 1,
     queryFn: async ({ signal }) => {

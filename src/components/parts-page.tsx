@@ -1,3 +1,4 @@
+import { isAdmin, isOffice } from "@/lib/roles";
 import { DEMO_BUILD } from "@/lib/demo";
 import { useEffect, useState } from "react";
 import { ClientOnly, getRouteApi } from "@tanstack/react-router";
@@ -199,7 +200,7 @@ export function PartsPage() {
   const quotes = useQuotes();
   const search = route.useSearch();
   const navigate = route.useNavigate();
-  const technician = !DEMO_BUILD && w.role === "technicien";
+  const technician = !DEMO_BUILD && !isOffice(w.role);
   const tab: Tab = technician ? "demandes" : (tabs.some(([key]) => key === search.tab) ? search.tab as Tab : "demandes");
   const term = search.q ?? "";
   const status = search.status ?? "";
@@ -273,7 +274,7 @@ export function PartsPage() {
           <Pagination page={page} total={list.data.total} change={(next) => go({ page: next })} />
         </>}
     </section>
-    {tab === "stock" && !technician && <section className="section-card"><div className="section-row"><h2><SlidersHorizontal size={17} /> Règles de prix par catégorie, fournisseur et client</h2>{(DEMO_BUILD || w.role === "responsable") && <button className="button secondary small" onClick={() => setRuleOpen(true)}><Plus size={14} /> Nouvelle règle</button>}</div><p>La règle la plus précise et la plus récente est proposée. Les documents déjà enregistrés ne changent pas.</p>{p.rules.length ? <div className="table-scroll"><table className="rates-table"><thead><tr><th>Règle</th><th>Cible</th><th>Méthode</th><th>Effet</th></tr></thead><tbody>{p.rules.map((rule) => <tr key={rule.id}><td>{rule.label}</td><td>{[rule.category, supplierFor(rule.supplier_id ?? "")?.name, rule.audience].filter(Boolean).join(" · ") || "Toutes les pièces"}</td><td>{rule.method === "margin" ? `Taux de marque ${rule.value} %` : `Coefficient ${rule.value}`}</td><td>{day(rule.effective_from)}</td></tr>)}</tbody></table></div> : <div className="empty-small">Aucune règle additionnelle : le prix de chaque fiche pièce est utilisé.</div>}</section>}
+    {tab === "stock" && !technician && <section className="section-card"><div className="section-row"><h2><SlidersHorizontal size={17} /> Règles de prix par catégorie, fournisseur et client</h2>{(DEMO_BUILD || isAdmin(w.role)) && <button className="button secondary small" onClick={() => setRuleOpen(true)}><Plus size={14} /> Nouvelle règle</button>}</div><p>La règle la plus précise et la plus récente est proposée. Les documents déjà enregistrés ne changent pas.</p>{p.rules.length ? <div className="table-scroll"><table className="rates-table"><thead><tr><th>Règle</th><th>Cible</th><th>Méthode</th><th>Effet</th></tr></thead><tbody>{p.rules.map((rule) => <tr key={rule.id}><td>{rule.label}</td><td>{[rule.category, supplierFor(rule.supplier_id ?? "")?.name, rule.audience].filter(Boolean).join(" · ") || "Toutes les pièces"}</td><td>{rule.method === "margin" ? `Taux de marque ${rule.value} %` : `Coefficient ${rule.value}`}</td><td>{day(rule.effective_from)}</td></tr>)}</tbody></table></div> : <div className="empty-small">Aucune règle additionnelle : le prix de chaque fiche pièce est utilisé.</div>}</section>}
 
     {requestOpen && <PartRequestForm taskId={search.task} close={() => {
       setRequestOpen(false);

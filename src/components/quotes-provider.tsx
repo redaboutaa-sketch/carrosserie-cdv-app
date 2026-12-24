@@ -1,3 +1,4 @@
+import { isAdmin, isOffice } from "@/lib/roles";
 import { DEMO_BUILD } from "@/lib/demo";
 import { createContext, useContext, useState, type ReactNode } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -70,7 +71,7 @@ export function QuotesProvider({ children }: { children: ReactNode }) {
   );
   const [demoExpertises, setDemoExpertises] = useState<SavedExpertise[]>([]);
   const [demoRates, setDemoRates] = useState<ServiceRate[]>(() => (DEMO_BUILD ? makeRateDemo() : []));
-  const allowed = DEMO_BUILD || w.role === "accueil" || w.role === "responsable";
+  const allowed = DEMO_BUILD || isOffice(w.role);
   const q = useQuery({
     queryKey: ["quotes", "settings", w.user?.id],
     enabled: !DEMO_BUILD && !!w.user && allowed,
@@ -221,7 +222,7 @@ export function QuotesProvider({ children }: { children: ReactNode }) {
         loading: !DEMO_BUILD && q.isLoading,
         error: !DEMO_BUILD && q.isError,
         allowed,
-        canWrite: DEMO_BUILD || w.role === "responsable",
+        canWrite: DEMO_BUILD || isAdmin(w.role),
         busy: m.isPending || draftMutation.isPending,
         company: currentCompany,
         missingCompanyFields: companyMissingFields(currentCompany),

@@ -149,24 +149,26 @@ describe.skipIf(!enabled)("Supabase self-hosted : sécurité et règles métier"
       p_id: null as never,
       p_data: { case_id: caseId, customer_name: "Client Fictif", lines: [line] },
     });
-    expect(denied.error?.message).toContain("réservé");
+    expect(denied.error?.message).toContain("réservés à l'administrateur");
+    // L’accueil consulte les devis sans les modifier.
+    expect((await accueil.client.rpc("quote_action", { p_action: "save", p_id: null as never, p_data: {} })).error?.message).toContain("réservés");
 
     const numbers: string[] = [];
     for (let i = 0; i < 2; i++) {
-      const quote = await accueil.client.rpc("quote_action", {
+      const quote = await responsable.client.rpc("quote_action", {
         p_action: "save",
         p_id: null as never,
         p_data: { case_id: caseId, customer_name: "Client Fictif", lines: [line], vat_rate: 20 },
       });
       expect(quote.error).toBeNull();
       const quoteId = quote.data as unknown as string;
-      expect((await accueil.client.rpc("quote_action", { p_action: "accept", p_id: quoteId, p_data: { method: "Signature" } })).error).toBeNull();
-      const invoice = await accueil.client.rpc("quote_action", { p_action: "invoice", p_id: quoteId, p_data: {} });
+      expect((await responsable.client.rpc("quote_action", { p_action: "accept", p_id: quoteId, p_data: { method: "Signature" } })).error).toBeNull();
+      const invoice = await responsable.client.rpc("quote_action", { p_action: "invoice", p_id: quoteId, p_data: {} });
       expect(invoice.error, JSON.stringify(invoice.error)).toBeNull();
       expect(invoice.data, "facture créée").toBeTruthy();
-      const again = await accueil.client.rpc("quote_action", { p_action: "invoice", p_id: quoteId, p_data: {} });
+      const again = await responsable.client.rpc("quote_action", { p_action: "invoice", p_id: quoteId, p_data: {} });
       expect(again.data).toBe(invoice.data);
-      const row = await accueil.client.from("invoices").select("number").eq("id", invoice.data as unknown as string).single();
+      const row = await responsable.client.from("invoices").select("number").eq("id", invoice.data as unknown as string).single();
       expect(row.error, JSON.stringify(row.error)).toBeNull();
       numbers.push(row.data!.number);
     }
@@ -183,7 +185,7 @@ describe.skipIf(!enabled)("Supabase self-hosted : sécurité et règles métier"
     expect(update.error?.message).toContain("ne peut être ni modifiée ni supprimée");
     const remove = await admin.from("invoices").delete().eq("id", id);
     expect(remove.error?.message).toContain("ne peut être ni modifiée ni supprimée");
-    const direct = await accueil.client.from("invoices").insert({
+    const direct = await responsable.client.from("invoices").insert({
       quote_id: id,
       case_id: caseId,
       customer_name: "x",
@@ -206,10 +208,11 @@ describe.skipIf(!enabled)("Supabase self-hosted : sécurité et règles métier"
     expect(signed.data?.signedUrl).toContain("/storage/v1/object/sign/dossiers/");
 
     const archive = `F-${run}/original.pdf`;
-    expect((await accueil.client.storage.from("archives").upload(archive, pdf, { contentType: "application/pdf" })).error).toBeNull();
+    expect((await accueil.client.storage.from("archives").upload(archive, pdf, { contentType: "application/pdf" })).error).not.toBeNull();
+    expect((await responsable.client.storage.from("archives").upload(archive, pdf, { contentType: "application/pdf" })).error).toBeNull();
     expect((await technicien.client.storage.from("archives").download(archive)).error).not.toBeNull();
-    expect((await accueil.client.storage.from("archives").upload(archive, pdf, { upsert: true, contentType: "application/pdf" })).error).not.toBeNull();
-    await accueil.client.storage.from("archives").remove([archive]);
+    expect((await responsable.client.storage.from("archives").upload(archive, pdf, { upsert: true, contentType: "application/pdf" })).error).not.toBeNull();
+    await responsable.client.storage.from("archives").remove([archive]);
     expect((await accueil.client.storage.from("archives").download(archive)).error).toBeNull();
 
     expect((await technicien.client.storage.from("achats").upload(`x-${run}.pdf`, pdf, { contentType: "application/pdf" })).error).not.toBeNull();

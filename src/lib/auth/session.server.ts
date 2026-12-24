@@ -44,7 +44,7 @@ export async function resolveAccess(client: SessionClient): Promise<Access> {
     const down = isAuthRetryableFetchError(error) || (error?.status ?? 0) >= 500;
     return { status: down ? "unavailable" : "anonymous" };
   }
-  const roles = await client.from("user_roles").select("role").eq("user_id", data.user.id).limit(1);
+  const roles = await client.from("user_roles").select("role").eq("user_id", data.user.id).is("disabled_at", null).limit(1);
   if (roles.error) return { status: "unavailable" };
   const role = roles.data[0]?.role;
   if (!role) return { status: "forbidden" };

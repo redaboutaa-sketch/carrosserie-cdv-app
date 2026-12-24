@@ -1,3 +1,4 @@
+import { isOffice } from "@/lib/roles";
 import { DEMO_BUILD } from "@/lib/demo";
 import { createContext, useContext, useState, type ReactNode } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -36,7 +37,7 @@ export function PartsProvider({ children }: { children: ReactNode }) {
   const w = useWorkshop();
   const qc = useQueryClient();
   const [demoData, setDemoData] = useState<PartsData>(() => (DEMO_BUILD ? makePartsDemo() : emptyData));
-  const office = DEMO_BUILD || w.role === "accueil" || w.role === "responsable";
+  const office = DEMO_BUILD || isOffice(w.role);
   const allowed = DEMO_BUILD || !!w.role;
 
   const q = useQuery({

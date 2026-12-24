@@ -1,3 +1,4 @@
+import { isAdmin } from "@/lib/roles";
 import { DEMO_BUILD } from "@/lib/demo";
 import { useState, type FormEvent } from "react";
 import { ClientOnly, getRouteApi } from "@tanstack/react-router";
@@ -61,7 +62,7 @@ function useInvoicePayments(page: number, enabled: boolean) {
   const p = useProfit();
   const q = useQuery({
     queryKey: ["profit", "invoices", w.user?.id, page],
-    enabled: enabled && !DEMO_BUILD && !!w.user && w.role === "responsable",
+    enabled: enabled && !DEMO_BUILD && !!w.user && isAdmin(w.role),
     placeholderData: keepPreviousData,
     queryFn: async ({ signal }) => {
       const from = (page - 1) * PAGE_SIZE;

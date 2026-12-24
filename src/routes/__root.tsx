@@ -18,6 +18,7 @@ import { ProfitProvider } from "@/components/profit-provider";
 import { getAccess } from "@/lib/auth/access.functions";
 import { isPublicPath, reasonFor, safeNext, type Access } from "@/lib/auth/access";
 import { DEMO_BUILD } from "@/lib/demo";
+import type { Role } from "@/lib/workshop";
 import { Toaster } from "@/components/ui/sonner";
 
 import appCss from "../styles.css?url";
@@ -85,11 +86,11 @@ function ErrorComponent({ error, reset }: ErrorComponentProps) {
 
 export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()({
   // Protection centralisée, refus par défaut : exécutée par le serveur avant le rendu, puis à chaque navigation.
-  beforeLoad: async ({ location }): Promise<{ authorized: boolean }> => {
+  beforeLoad: async ({ location }): Promise<{ authorized: boolean; role?: Role }> => {
     if (DEMO_BUILD) return { authorized: true };
     if (isPublicPath(location.pathname)) return { authorized: false };
     const access: Access = await getAccess().catch(() => ({ status: "unavailable" as const }));
-    if (access.status === "ok") return { authorized: true };
+    if (access.status === "ok") return { authorized: true, role: access.role };
     const motif = reasonFor(access.status);
     const suite = safeNext(location.href);
     throw redirect({

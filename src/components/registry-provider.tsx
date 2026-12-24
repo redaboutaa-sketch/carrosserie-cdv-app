@@ -1,3 +1,4 @@
+import { isSupervisor } from "@/lib/roles";
 import { DEMO_BUILD } from "@/lib/demo";
 import { createContext, useContext, useState, type ReactNode } from "react";
 import { useQuery, useQueryClient, useMutation } from "@tanstack/react-query";
@@ -32,7 +33,7 @@ export function RegistryProvider({ children }: { children: ReactNode }) {
   const w = useWorkshop(),
     qc = useQueryClient();
   const [demo, setDemo] = useState<Registry>(() => (DEMO_BUILD ? makeRegistry(w.data.cases) : { customers: [], vehicles: [] }));
-  const allowed = DEMO_BUILD || w.role === "accueil" || w.role === "responsable";
+  const allowed = DEMO_BUILD || isSupervisor(w.role);
   const q = useQuery({
     queryKey: ["registry", w.user?.id],
     enabled: !DEMO_BUILD && !!w.user && allowed,
