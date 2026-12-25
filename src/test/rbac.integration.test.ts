@@ -32,7 +32,7 @@ type Account = Awaited<ReturnType<typeof account>>;
 describe.skipIf(!(URL && ANON && SERVICE))("RBAC : droits réels de chaque rôle", { timeout: 30_000 }, () => {
   const by = {} as Record<Role, Account>;
   let caseId = "", otherCase = "", taskId = "", customerId = "";
-  const roles: Role[] = ["super_admin", "responsable", "accueil", "chef_atelier", "technicien", "carrossier", "peintre"];
+  const roles: Role[] = ["super_admin", "responsable", "accueil", "administratif", "chef_atelier", "technicien", "carrossier", "peintre"];
   const technicians: Role[] = ["technicien", "carrossier", "peintre"];
   /** Rôles pour lesquels l'opération est acceptée. */
   async function allowed(op: (a: Account, role: Role) => PromiseLike<{ error: unknown }>) {
@@ -65,20 +65,20 @@ describe.skipIf(!(URL && ANON && SERVICE))("RBAC : droits réels de chaque rôle
   }, 60_000);
 
   it("clients : accueil et administration écrivent, chef d’atelier lit", async () => {
-    expect(await readers("customers", customerId)).toEqual(["super_admin", "responsable", "accueil", "chef_atelier"]);
-    expect(await allowed((a) => a.client.rpc("save_customer", { p_data: { name: "Client Fictif" }, p_id: customerId }))).toEqual(["super_admin", "responsable", "accueil"]);
+    expect(await readers("customers", customerId)).toEqual(["super_admin", "responsable", "accueil", "administratif", "chef_atelier"]);
+    expect(await allowed((a) => a.client.rpc("save_customer", { p_data: { name: "Client Fictif" }, p_id: customerId }))).toEqual(["super_admin", "responsable", "accueil", "administratif"]);
   });
 
   it("dossiers : l’encadrement et l’accueil les voient tous, les techniciens uniquement les leurs", async () => {
-    expect(await readers("cases", otherCase)).toEqual(["super_admin", "responsable", "accueil", "chef_atelier"]);
-    expect(await readers("cases", caseId)).toEqual(["super_admin", "responsable", "accueil", "chef_atelier", "peintre"]);
-    expect(await allowed((a) => a.client.rpc("edit_case", { p_id: caseId, p_data: { notes: "x" } }))).toEqual(["super_admin", "responsable", "accueil", "chef_atelier"]);
+    expect(await readers("cases", otherCase)).toEqual(["super_admin", "responsable", "accueil", "administratif", "chef_atelier"]);
+    expect(await readers("cases", caseId)).toEqual(["super_admin", "responsable", "accueil", "administratif", "chef_atelier", "peintre"]);
+    expect(await allowed((a) => a.client.rpc("edit_case", { p_id: caseId, p_data: { notes: "x" } }))).toEqual(["super_admin", "responsable", "accueil", "administratif", "chef_atelier"]);
     const create = { p_action: "create", p_data: { plate: "RB-003-AC", brand: "M", model: "C", client_name: "Client Fictif" } };
-    expect(await allowed((a) => a.client.rpc("case_action", create))).toEqual(["super_admin", "responsable", "accueil", "chef_atelier"]);
+    expect(await allowed((a) => a.client.rpc("case_action", create))).toEqual(["super_admin", "responsable", "accueil", "administratif", "chef_atelier"]);
   });
 
   it("rendez-vous : planifiés par l’accueil et l’encadrement", async () => {
-    expect(await allowed((a) => a.client.rpc("plan_task", { p_id: taskId, p_data: { planned_start: "2027-01-11T09:00:00Z" } }))).toEqual(["super_admin", "responsable", "accueil", "chef_atelier"]);
+    expect(await allowed((a) => a.client.rpc("plan_task", { p_id: taskId, p_data: { planned_start: "2027-01-11T09:00:00Z" } }))).toEqual(["super_admin", "responsable", "accueil", "administratif", "chef_atelier"]);
   });
 
   it("affectation : administration et chef d’atelier, y compris par le planning ou la création", async () => {
@@ -90,7 +90,7 @@ describe.skipIf(!(URL && ANON && SERVICE))("RBAC : droits réels de chaque rôle
     expect(await allowed((a) => a.client.rpc("case_action", add(by.carrossier.id)))).toEqual(lead);
     expect((await by.accueil.client.rpc("case_action", add())).error).toBeNull();
     // Seul un technicien peut être affecté.
-    expect((await by.chef_atelier.client.rpc("edit_task", { p_id: taskId, p_data: { assignee_id: by.accueil.id } })).error?.message).toContain("Choisissez un mécanicien");
+    expect((await by.chef_atelier.client.rpc("edit_task", { p_id: taskId, p_data: { assignee_id: by.accueil.id } })).error?.message).toContain("Choisissez un technicien");
   });
 
   it("mise à jour d’une intervention : encadrement et personne affectée", async () => {
@@ -98,17 +98,30 @@ describe.skipIf(!(URL && ANON && SERVICE))("RBAC : droits réels de chaque rôle
     expect(await allowed((a) => a.client.rpc("case_action", update))).toEqual(["super_admin", "responsable", "chef_atelier", "peintre"]);
   });
 
-  it("devis, tarifs et rentabilité : administration ; lecture des devis pour l’accueil", async () => {
+  it("devis : service administratif et administration ; rentabilité : administration ; lecture des devis pour l’accueil", async () => {
     const quote = await by.responsable.client.rpc("quote_action", {
       p_action: "save", p_id: null as never,
       p_data: { case_id: caseId, customer_name: "Client Fictif", lines: [{ kind: "Main-d’œuvre", label: "Fictif", qty: 1, unit_price: 10 }], vat_rate: 20 },
     });
     expect(quote.error).toBeNull();
-    expect(await readers("quotes", quote.data as string)).toEqual(["super_admin", "responsable", "accueil"]);
+    expect(await readers("quotes", quote.data as string)).toEqual(["super_admin", "responsable", "accueil", "administratif"]);
     expect(await allowed((a) => a.client.rpc("quote_action", { p_action: "refuse", p_id: quote.data as string, p_data: {} }))).toEqual(["super_admin"]);
     for (const role of ["accueil", "chef_atelier", ...technicians] as Role[])
-      expect((await by[role].client.rpc("quote_action", { p_action: "save", p_id: null as never, p_data: {} })).error?.message, role).toContain("réservés à l'administrateur");
+      expect((await by[role].client.rpc("quote_action", { p_action: "save", p_id: null as never, p_data: {} })).error?.message, role).toContain("réservés au service administratif");
     expect(await allowed((a) => a.client.rpc("profitability_report", { p_from: "2026-01-01", p_to: "2026-12-31" }))).toEqual(["super_admin", "responsable"]);
+    // Le service administratif prépare un devis, sans jamais lire les coûts ni les objectifs.
+    const own = await by.administratif.client.rpc("quote_action", {
+      p_action: "save", p_id: null as never,
+      p_data: { case_id: caseId, customer_name: "Client Fictif", lines: [{ kind: "Main-d’œuvre", label: "Fictif", qty: 1, unit_price: 10 }], vat_rate: 20 },
+    });
+    expect(own.error).toBeNull();
+    for (const [table, row] of [["fixed_costs", { label: "Loyer fictif", monthly_amount: 1, start_month: "2026-01-01" }], ["labor_costs", { person_id: by.peintre.id, hourly_cost: 1, effective_from: "2026-01-01" }]] as const) {
+      const added = await admin().from(table).insert(row).select("id").single();
+      expect(added.error?.message ?? "", table).toBe("");
+      expect(await readers(table, added.data!.id as string), table).toEqual(["super_admin", "responsable"]);
+    }
+    for (const [fn, args] of [["save_company_settings", { p_data: {} }], ["save_service_rate", { p_data: {} }], ["save_objective", { p_data: {} }], ["save_labor_cost", { p_data: {} }], ["save_fixed_cost", { p_id: null, p_data: {} }], ["authorize_return", { p_case: caseId, p_reason: "Essai fictif" }]] as const)
+      expect((await by.administratif.client.rpc(fn, args as never)).error?.message ?? "accepté", fn).toMatch(/réserv/i);
   });
 
   it("originaux d’expertise : administration et accueil ; les photos restent visibles des personnes affectées", async () => {
@@ -116,13 +129,13 @@ describe.skipIf(!(URL && ANON && SERVICE))("RBAC : droits réels de chaque rôle
     const files = [`${caseId}/expertises/${run}.pdf`, `${caseId}/${run}.pdf`];
     for (const f of files) expect((await by.responsable.client.storage.from("dossiers").upload(f, pdf, { contentType: "application/pdf" })).error).toBeNull();
     const open = (f: string) => allowed((a) => a.client.storage.from("dossiers").createSignedUrl(f, 60));
-    expect(await open(files[0]!)).toEqual(["super_admin", "responsable", "accueil"]);
-    expect(await open(files[1]!)).toEqual(["super_admin", "responsable", "accueil", "chef_atelier", "peintre"]);
+    expect(await open(files[0]!)).toEqual(["super_admin", "responsable", "accueil", "administratif"]);
+    expect(await open(files[1]!)).toEqual(["super_admin", "responsable", "accueil", "administratif", "chef_atelier", "peintre"]);
   });
 
   it("comptes : seuls les administrateurs les listent ; le journal leur est réservé", async () => {
     expect(await allowed((a) => a.client.rpc("list_staff"))).toEqual(["super_admin", "responsable"]);
-    for (const role of ["accueil", "chef_atelier", ...technicians] as Role[]) {
+    for (const role of ["accueil", "administratif", "chef_atelier", ...technicians] as Role[]) {
       expect((await by[role].client.from("role_changes").select("id")).data ?? [], role).toEqual([]);
       expect((await by[role].client.from("user_roles").select("user_id")).data?.map((r) => r.user_id), role).toEqual([by[role].id]);
     }
@@ -132,7 +145,7 @@ describe.skipIf(!(URL && ANON && SERVICE))("RBAC : droits réels de chaque rôle
   it("aucune élévation de privilèges", async () => {
     const cible = await account("cible", "accueil");
     // Rôles non administrateurs : aucune gestion de compte.
-    for (const role of ["accueil", "chef_atelier", ...technicians] as Role[]) {
+    for (const role of ["accueil", "administratif", "chef_atelier", ...technicians] as Role[]) {
       expect((await by[role].client.rpc("set_staff_role", { p_user: cible.id, p_role: "peintre" })).error, role).not.toBeNull();
       expect((await by[role].client.rpc("set_staff_role", { p_user: by[role].id, p_role: "super_admin" })).error, role).not.toBeNull();
       expect((await by[role].client.rpc("set_staff_active", { p_user: cible.id, p_active: false })).error, role).not.toBeNull();
@@ -166,7 +179,7 @@ describe.skipIf(!(URL && ANON && SERVICE))("RBAC : droits réels de chaque rôle
     const users = await import("@/lib/users.server");
     const caller = (role: Role) => ({ supabase: by[role].client as never, userId: by[role].id });
     const input = (role: Role) => ({ name: "Intrus Fictif", email: `intrus-${role}-${run}@example.test`, role, invite: false });
-    for (const role of ["accueil", "chef_atelier", ...technicians] as Role[]) {
+    for (const role of ["accueil", "administratif", "chef_atelier", ...technicians] as Role[]) {
       await expect(users.createUser(caller(role), input("peintre")), role).rejects.toThrow("Réservé à l’administrateur");
       await expect(users.resetUserPassword(caller(role), by.peintre.id), role).rejects.toThrow("Réservé à l’administrateur");
     }

@@ -20,11 +20,14 @@ export function TaskForm({ caseId, task, prefill, onDone }: { caseId: string; ta
   const { saveTask, warn } = usePilotage();
   const lead = DEMO_BUILD || isLead(w.role);
   const slot = task ? taskSlot(task) : null;
-  const categories = [...new Set([...(task ? [task.category] : []), ...w.data.categories])];
+  const c = w.data.cases.find((x) => x.id === caseId);
+  // Avant l’accord sur le devis, seuls le diagnostic et le démontage sont proposés (le remontage reste refusé par la base sauf devis refusé).
+  const allowed = !DEMO_BUILD && c && !c.quote_validated_at ? w.data.categories.filter((x) => w.data.earlyCategories.includes(x) || x === "Remontage") : w.data.categories;
+  const categories = [...new Set([...(task ? [task.category] : []), ...allowed])];
   const [f, setF] = useState({
     title: task?.title ?? prefill?.title ?? "",
     description: task?.description ?? "",
-    category: task?.category ?? prefill?.category ?? categories[0] ?? "",
+    category: task?.category ?? (prefill?.category && categories.includes(prefill.category) ? prefill.category : undefined) ?? categories[0] ?? "",
     assignee: task?.assignee_id ?? "",
     members: task?.members.map((m) => m.person_id) ?? [],
     priority: task?.priority ?? ("normale" as Priority),

@@ -1,4 +1,4 @@
-import { isAdmin, isLead, isOffice, isSupervisor } from "@/lib/roles";
+import { isBilling, isLead, isOffice, isSupervisor } from "@/lib/roles";
 import { DEMO_BUILD } from "@/lib/demo";
 import { useState, useEffect, type ReactNode, type FormEvent } from "react";
 import { Link } from "@tanstack/react-router";
@@ -43,6 +43,8 @@ import { caseLabel } from "@/lib/inspections";
 import { PlanForm, planSummary } from "./plan-form";
 import { acceptMethods } from "@/lib/quotes";
 import { ExpertiseReports } from "./expertise-reports";
+import { EarlyWorkPanel } from "./dossier/early-work";
+import { BillingCheck, InvoicesPanel } from "./dossier/billing";
 export function Modal({
   title,
   description,
@@ -430,17 +432,17 @@ export function VehicleDetail({ id }: { id: string }) {
       </div>
       <p className="detail-reason">{c.reason}</p>
       {c.notes && <p className="internal-note">Note interne · {c.notes}</p>}
-      {(DEMO_BUILD || isAdmin(w.role)) && !c.returned_at && (
+      {(DEMO_BUILD || isBilling(w.role)) && !c.returned_at && (
         <Link className="button primary small generate-quote" to="/devis" search={{ new: c.id }} onClick={() => w.openCase(null)}>
           <FileText size={14} /> Générer un devis
         </Link>
       )}
-      {(DEMO_BUILD || isAdmin(w.role)) && !c.returned_at && (
+      {(DEMO_BUILD || isBilling(w.role)) && !c.returned_at && (
         <Link className="button secondary small generate-quote" to="/devis" search={{ new: c.id, assistant: "expertise" }} onClick={() => w.openCase(null)}>
           <FileSearch size={14} /> Importer une expertise
         </Link>
       )}
-      {(DEMO_BUILD || isAdmin(w.role)) && (
+      {(DEMO_BUILD || isBilling(w.role)) && (
         <Link className="button secondary small generate-quote" to="/devis" search={{ tab: "factures", invoice: c.id }} onClick={() => w.openCase(null)}>
           <FileText size={14} /> Générer une facture
         </Link>
@@ -501,7 +503,7 @@ export function VehicleDetail({ id }: { id: string }) {
         </div>
       )}
       <div className="detail-tabs" role="tablist">
-        {["Interventions", "Réception", "Devis", ...(office ? ["Expertises"] : []), "Documents", "Historique", "SMS"].map((t) => (
+        {["Interventions", "Réception", "Devis", ...(office ? ["Facturation", "Expertises"] : []), "Documents", "Historique", "SMS"].map((t) => (
           <button
             role="tab"
             aria-selected={tab === t}
@@ -528,7 +530,7 @@ export function VehicleDetail({ id }: { id: string }) {
                 <FileText size={18} />
                 <div>
                   <b>En attente de validation du devis</b>
-                  <p>Validez le devis avant d’activer les interventions.</p>
+                  <p>Les réparations commencent après l’accord du client sur le devis.</p>
                 </div>
                 {office && (
                   <button className="text-button" onClick={() => setTab("Devis")}>
@@ -537,6 +539,7 @@ export function VehicleDetail({ id }: { id: string }) {
                 )}
               </div>
             )}
+            <EarlyWorkPanel c={c} />
             {ts.map((t) => (
               <TaskCard
                 key={t.id}
@@ -549,9 +552,9 @@ export function VehicleDetail({ id }: { id: string }) {
                 Aucune intervention. Ajoutez les travaux prévus au devis.
               </div>
             )}
-            {supervisor && c.quote_validated_at && !c.returned_at && (
+            {supervisor && (c.quote_validated_at || !!c.authorizations?.length) && !c.returned_at && (
               <button className="button secondary dashed" onClick={() => setAdd(!add)}>
-                <Plus size={16} /> Ajouter une intervention
+                <Plus size={16} /> {c.quote_validated_at ? "Ajouter une intervention" : "Ajouter un diagnostic ou un démontage"}
               </button>
             )}
             {add && (
@@ -562,6 +565,7 @@ export function VehicleDetail({ id }: { id: string }) {
             {!DEMO_BUILD && supervisor && ts.length > 0 && (status === READY || status === "Restitué") && (
               <ReadyEmailControl caseId={id} returned={status === "Restitué"} />
             )}
+            {(status === READY || status === "Restitué" || c.return_override_at) && <BillingCheck c={c} />}
             {supervisor && ts.length > 0 && <ReturnOverride c={c} />}
             {(status === READY || (c.return_override_at && !c.returned_at)) && supervisor && (
               <div className="ready-box">
@@ -600,6 +604,12 @@ export function VehicleDetail({ id }: { id: string }) {
               ? { onCreate: (prefill: TaskPrefill) => { setAdd(prefill); setTab("Interventions"); } }
               : {})}
           />
+        )}
+        {tab === "Facturation" && office && (
+          <>
+            <BillingCheck c={c} />
+            <InvoicesPanel c={c} />
+          </>
         )}
         {tab === "Devis" && (
           <>

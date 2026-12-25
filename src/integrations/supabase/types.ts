@@ -7,11 +7,6 @@ export type Json =
   | Json[]
 
 export type Database = {
-  // Allows to automatically instantiate createClient with right options
-  // instead of createClient<Database, { PostgrestVersion: 'XX' }>(URL, KEY)
-  __InternalSupabase: {
-    PostgrestVersion: "17.1"
-  }
   public: {
     Tables: {
       absences: {
@@ -107,6 +102,94 @@ export type Database = {
             foreignKeyName: "assignment_log_task_id_fkey"
             columns: ["task_id"]
             referencedRelation: "tasks"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      billing_confirmations: {
+        Row: {
+          actor_id: string | null
+          case_id: string
+          created_at: string
+          customer_due: number
+          id: string
+          reason: string
+          uninvoiced: number
+        }
+        ComputedFields: never
+        Insert: {
+          actor_id?: string | null
+          case_id: string
+          created_at?: string
+          customer_due: number
+          id?: string
+          reason: string
+          uninvoiced: number
+        }
+        Update: {
+          actor_id?: string | null
+          case_id?: string
+          created_at?: string
+          customer_due?: number
+          id?: string
+          reason?: string
+          uninvoiced?: number
+        }
+        Relationships: [
+          {
+            foreignKeyName: "billing_confirmations_case_id_fkey"
+            columns: ["case_id"]
+            referencedRelation: "cases"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      case_authorizations: {
+        Row: {
+          actor_id: string | null
+          case_id: string
+          collected_by: string
+          created_at: string
+          id: string
+          method: string
+          notes: string
+          obtained_at: string
+          proof_path: string
+        }
+        ComputedFields: never
+        Insert: {
+          actor_id?: string | null
+          case_id: string
+          collected_by: string
+          created_at?: string
+          id?: string
+          method: string
+          notes?: string
+          obtained_at: string
+          proof_path?: string
+        }
+        Update: {
+          actor_id?: string | null
+          case_id?: string
+          collected_by?: string
+          created_at?: string
+          id?: string
+          method?: string
+          notes?: string
+          obtained_at?: string
+          proof_path?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "case_authorizations_case_id_fkey"
+            columns: ["case_id"]
+            referencedRelation: "cases"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "case_authorizations_collected_by_fkey"
+            columns: ["collected_by"]
+            referencedRelation: "profiles"
             referencedColumns: ["id"]
           },
         ]
@@ -1474,6 +1557,8 @@ export type Database = {
           files: string[]
           id: string
           notes: string
+          participated: boolean
+          participation_reason: string
           task_ids: string[]
         }
         ComputedFields: never
@@ -1485,6 +1570,8 @@ export type Database = {
           files?: string[]
           id?: string
           notes?: string
+          participated?: boolean
+          participation_reason?: string
           task_ids?: string[]
         }
         Update: {
@@ -1495,6 +1582,8 @@ export type Database = {
           files?: string[]
           id?: string
           notes?: string
+          participated?: boolean
+          participation_reason?: string
           task_ids?: string[]
         }
         Relationships: [
@@ -1924,6 +2013,7 @@ export type Database = {
       task_categories: {
         Row: {
           active: boolean
+          before_quote: boolean
           id: string
           name: string
           position: number
@@ -1931,12 +2021,14 @@ export type Database = {
         ComputedFields: never
         Insert: {
           active?: boolean
+          before_quote?: boolean
           id?: string
           name: string
           position?: number
         }
         Update: {
           active?: boolean
+          before_quote?: boolean
           id?: string
           name?: string
           position?: number
@@ -2104,6 +2196,7 @@ export type Database = {
       tasks: {
         Row: {
           assignee_id: string | null
+          before_quote: boolean
           block_reason: string
           blocked_at: string | null
           case_id: string
@@ -2134,6 +2227,7 @@ export type Database = {
         ComputedFields: never
         Insert: {
           assignee_id?: string | null
+          before_quote?: boolean
           block_reason?: string
           blocked_at?: string | null
           case_id: string
@@ -2163,6 +2257,7 @@ export type Database = {
         }
         Update: {
           assignee_id?: string | null
+          before_quote?: boolean
           block_reason?: string
           blocked_at?: string | null
           case_id?: string
@@ -2343,6 +2438,10 @@ export type Database = {
         Args: { p_person: string; p_task: string }
         Returns: undefined
       }
+      assert_work_allowed: {
+        Args: { p_case: string; p_category: string }
+        Returns: undefined
+      }
       assignable_staff: { Args: Record<PropertyKey, never>; Returns: string[] }
       attach_inspection_pdf: {
         Args: {
@@ -2354,16 +2453,23 @@ export type Database = {
         }
         Returns: boolean
       }
+      authorize_early_work: {
+        Args: { p_case: string; p_data: Json }
+        Returns: string
+      }
       authorize_return: {
         Args: { p_case: string; p_reason: string }
         Returns: undefined
       }
+      billing_confirmed: { Args: { p_case: string }; Returns: boolean }
+      billing_state: { Args: { p_case: string }; Returns: Json }
       can_read_case: { Args: { c: string }; Returns: boolean }
       can_read_reception_photo: { Args: { p_name: string }; Returns: boolean }
       case_action: {
         Args: { p_action: string; p_data?: Json; p_id?: string }
         Returns: string
       }
+      case_billing: { Args: { p_case: string }; Returns: Json }
       case_reception: { Args: { p_case: string }; Returns: Json }
       check_inspection: { Args: { p_id: string }; Returns: boolean }
       check_staff_action: {
@@ -2384,6 +2490,10 @@ export type Database = {
       company_missing_fields: {
         Args: Record<PropertyKey, never>
         Returns: string[]
+      }
+      confirm_billing: {
+        Args: { p_case: string; p_reason: string }
+        Returns: string
       }
       correct_task_time: {
         Args: {
@@ -2473,6 +2583,7 @@ export type Database = {
         Args: { p_action: string; p_data: Json; p_id: string }
         Returns: string
       }
+      is_billing: { Args: Record<PropertyKey, never>; Returns: boolean }
       is_draft_photo_path: { Args: { p_name: string }; Returns: boolean }
       is_lead: { Args: Record<PropertyKey, never>; Returns: boolean }
       is_office: { Args: Record<PropertyKey, never>; Returns: boolean }
@@ -2560,6 +2671,7 @@ export type Database = {
         Args: { p_action: string; p_data: Json; p_id: string }
         Returns: string
       }
+      quote_declined: { Args: { p_case: string }; Returns: boolean }
       ready_email_preview: { Args: { p_case: string }; Returns: Json }
       receive_order_line: {
         Args: { p_data: Json; p_id: string }
@@ -2676,10 +2788,12 @@ export type Database = {
         Args: { p_action: string; p_id: string }
         Returns: undefined
       }
+      took_part: { Args: { p_case: string; p_user: string }; Returns: boolean }
       update_purchase_order: {
         Args: { p_data: Json; p_id: string }
         Returns: string
       }
+      work_done: { Args: { p_case: string }; Returns: boolean }
       workshop_pulse: { Args: Record<PropertyKey, never>; Returns: Json }
     }
     Enums: {
@@ -2691,6 +2805,7 @@ export type Database = {
         | "chef_atelier"
         | "carrossier"
         | "peintre"
+        | "administratif"
     }
     CompositeTypes: {
       [_ in never]: never
@@ -2826,6 +2941,7 @@ export const Constants = {
         "chef_atelier",
         "carrossier",
         "peintre",
+        "administratif",
       ],
     },
   },

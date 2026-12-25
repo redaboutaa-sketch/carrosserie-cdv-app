@@ -13,6 +13,7 @@ const checkSchema = z.object({
   create: z
     .object({ title: z.string().trim().min(1).max(200), category: z.string().max(60), assignee_id: z.union([z.literal(""), z.uuid()]), planned_minutes: z.string().max(5), priority: z.enum(priorities) })
     .nullable(),
+  participation: z.string().max(500).default(""),
 });
 const previewSchema = z.object({
   case_id: z.uuid(),
@@ -35,7 +36,7 @@ export const checkQuality = createServerFn({ method: "POST" })
       p_ok: data.ok,
       p_notes: data.notes,
       p_files: data.files,
-      p_rework: { reopen: data.reopen, ...(data.create ? { create: data.create } : {}) },
+      p_rework: { reopen: data.reopen, participation: data.participation, ...(data.create ? { create: data.create } : {}) },
     });
     if (error) throw new Error(error.message);
     if (!data.ok) return null;

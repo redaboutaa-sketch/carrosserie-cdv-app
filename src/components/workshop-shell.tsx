@@ -1,4 +1,4 @@
-import { isAdmin, isOffice, isTechnician, roleLabels } from "@/lib/roles";
+import { isAdmin, isOffice, isTechnician, isWorker, roleLabels } from "@/lib/roles";
 import { DEMO_BUILD } from "@/lib/demo";
 import { Link, useRouterState } from "@tanstack/react-router";
 import {
@@ -22,6 +22,7 @@ import {
   TrendingUp,
   Target,
   UserCog,
+  Wrench,
 } from "lucide-react";
 import { useState, type ReactNode } from "react";
 import { useWorkshop } from "./workshop-provider";
@@ -37,6 +38,7 @@ const nav = [
   { to: "/etats-des-lieux" as const, label: "États des lieux", icon: ClipboardCheck },
   { to: "/devis" as const, label: "Devis et factures", icon: FileText },
   { to: "/interventions" as const, label: "Pilotage atelier", icon: ClipboardList },
+  { to: "/mes-interventions" as const, label: "Mes interventions", icon: Wrench },
   { to: "/pieces" as const, label: "Pièces et fournisseurs", icon: Package },
   { to: "/rentabilite" as const, label: "Rentabilité", icon: TrendingUp },
   { to: "/objectifs" as const, label: "Objectifs", icon: Target },
@@ -57,6 +59,7 @@ export function WorkshopShell({ children }: { children: ReactNode }) {
   const hidden = [
     ...(admin ? [] : ["/rentabilite", "/objectifs", "/utilisateurs"]),
     ...(office ? [] : ["/devis", "/parametres"]),
+    ...(!DEMO_BUILD && isWorker(w.role) ? [] : ["/mes-interventions"]),
   ];
   const visibleNav = technician
     ? nav.filter((n) => ["/interventions", "/pieces", "/notifications", "/aide"].includes(n.to))

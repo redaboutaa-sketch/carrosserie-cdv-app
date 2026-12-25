@@ -419,6 +419,8 @@ describe.skipIf(!(URL && ANON && SERVICE))("états des lieux", { timeout: 30_000
         })
       ).error,
     ).toBeNull();
+    refused(await sign(id), "Facturation à régulariser");
+    expect((await by.responsable.rpc("confirm_billing", { p_case: caseId, p_reason: "Facture fictive envoyée ensuite" })).error).toBeNull();
     expect((await sign(id, null)).error?.message).toContain("client est obligatoire");
     expect(
       (await admin().from("cases").select("returned_at").eq("id", caseId).single()).data

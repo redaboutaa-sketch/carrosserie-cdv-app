@@ -10,7 +10,8 @@ DB_CONTAINER=cdvapp-it-db "$APP/db/migrate.sh" "$REPO" | tail -1
 docker exec -i cdvapp-it-db psql -U postgres -h localhost -d postgres -X -q -v ON_ERROR_STOP=1 < "$APP/db/bootstrap.sql"
 docker exec cdvapp-it-db psql -U postgres -h localhost -d postgres -X -q -c "select setval('public.invoice_seq', 41)" >/dev/null
 cd "$REPO"
-SUPABASE_IT_URL=http://127.0.0.1:3111 SUPABASE_IT_INVOICE_SEQ_START=41 \
-SUPABASE_IT_ANON_KEY=$(it_env ANON_KEY) SUPABASE_IT_SERVICE_KEY=$(it_env SERVICE_ROLE_KEY) \
-  bunx vitest run src/test/selfhosted.integration.test.ts src/test/rbac.integration.test.ts src/test/inspections.integration.test.ts src/test/workshop.integration.test.ts src/test/quality.integration.test.ts --no-file-parallelism
+export SUPABASE_IT_URL=http://127.0.0.1:3111 SUPABASE_IT_ANON_KEY=$(it_env ANON_KEY) SUPABASE_IT_SERVICE_KEY=$(it_env SERVICE_ROLE_KEY)
+# La numérotation des factures se vérifie sur une base neuve ; les autres suites en émettent ensuite.
+SUPABASE_IT_INVOICE_SEQ_START=41 bunx vitest run src/test/selfhosted.integration.test.ts
+bunx vitest run $(ls src/test/*.integration.test.ts | grep -v selfhosted) --no-file-parallelism
 [[ "${KEEP:-0}" == 1 ]] && echo "KEEP=1 : instance conservée dans $IT (nettoyage : source db/lib-disposable.sh; IT=$IT it_down)" || true
