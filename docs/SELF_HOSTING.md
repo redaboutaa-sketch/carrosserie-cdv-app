@@ -239,3 +239,33 @@ tests de permissions sur un Supabase jetable. Aucun secret GitHub. La CI ne dép
 
 Retour arrière : `scripts/rollback.sh previous`. La migration n'ajoute que des objets : l'ancienne version de l'application fonctionne sans y
 toucher, et les fiches déjà signées restent en base.
+
+## Pilotage de l'atelier (migration 0026)
+
+- Tables ajoutées : `task_categories`, `case_members`, `task_members`, `task_dependencies`, `task_comments`, `task_time_log`,
+  `assignment_log`, `notification_reads`. Colonnes ajoutées à `cases`, `tasks` et `notifications`. Aucune suppression, aucun statut renommé.
+- Aucune écriture directe, y compris avec `service_role` : `bootstrap.sql` retire ces droits après son `GRANT ALL`.
+- Photos et documents d'intervention : bucket `dossiers`, sous `<dossier>/interventions/<intervention>/`, compris dans les sauvegardes.
+- Aucun nouvel e-mail ni SMS. L'e-mail « véhicule prêt » part toujours à la fin de la dernière intervention, comme avant.
+
+| Action | Administrateur | Chef d'atelier | Accueil | Technicien |
+| --- | --- | --- | --- | --- |
+| Responsable, équipe, technicien, renforts | oui | oui | non | non |
+| Créer une intervention, dates, priorité | oui | oui | oui, sans affecter | non |
+| Démarrer, mettre en pause, signaler un blocage | oui | oui | non | les siennes |
+| Terminer | oui | oui | non | s'il est technicien principal |
+| Valider, rouvrir, corriger un temps | oui | oui | non | non |
+| Commentaires et photos | oui | oui | oui | les siennes |
+| Contrôle qualité, dérogation de restitution, catégories | oui | non | non | non |
+
+### Mise en production et retour arrière
+
+1. `db/backup.sh`, puis noter le nom de la sauvegarde.
+2. Copier `deploy/vps/db/bootstrap.sql` et `integration-test.sh` dans `/opt/carrosserie-cdv-app/db/` : une réinstallation future garde ainsi
+   les tables fermées en écriture. La migration retire elle-même ces droits, inutile de rejouer `bootstrap.sql`.
+3. `db/migrate.sh --dry-run <dépôt>`, puis `db/migrate.sh <dépôt>`.
+4. `scripts/deploy.sh`, puis contrôle des pages et des droits.
+
+Retour arrière : `scripts/rollback.sh previous`, sans toucher à la base. L'ancienne version a été testée sur la base migrée. Une intervention
+« Bloquée » y garde ce libellé, et les renforts, commentaires et temps par personne restent en base sans être affichés. `db/restore.sh` ne sert
+qu'en cas de perte de données.

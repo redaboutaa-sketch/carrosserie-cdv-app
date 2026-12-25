@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { demoAction, makeDemo, type Absence, type PlanningSettings, type Task } from "@/lib/workshop";
+import { taskDefaults, demoAction, makeDemo, type Absence, type PlanningSettings, type Task } from "@/lib/workshop";
 import { conflicts, elapsedSeconds, freeSlots, isLate, occupancy, timerState, toIso, weekDays } from "@/lib/planning";
 
 const settings: PlanningSettings = {
@@ -28,6 +28,7 @@ function task(id: string, over: Partial<Task>): Task {
     urgent: false,
     timer_started_at: null,
     worked_seconds: 0,
+    ...taskDefaults,
     ...over,
   };
 }

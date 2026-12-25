@@ -50,7 +50,97 @@ export type Database = {
           {
             foreignKeyName: "absences_person_id_fkey"
             columns: ["person_id"]
-            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      assignment_log: {
+        Row: {
+          actor_id: string | null
+          added: boolean
+          case_id: string
+          created_at: string
+          id: number
+          part: string
+          person_id: string | null
+          task_id: string | null
+          task_title: string
+        }
+        ComputedFields: never
+        Insert: {
+          actor_id?: string | null
+          added: boolean
+          case_id: string
+          created_at?: string
+          id?: never
+          part: string
+          person_id?: string | null
+          task_id?: string | null
+          task_title?: string
+        }
+        Update: {
+          actor_id?: string | null
+          added?: boolean
+          case_id?: string
+          created_at?: string
+          id?: never
+          part?: string
+          person_id?: string | null
+          task_id?: string | null
+          task_title?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "assignment_log_case_id_fkey"
+            columns: ["case_id"]
+            referencedRelation: "cases"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "assignment_log_person_id_fkey"
+            columns: ["person_id"]
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "assignment_log_task_id_fkey"
+            columns: ["task_id"]
+            referencedRelation: "tasks"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      case_members: {
+        Row: {
+          added_at: string
+          added_by: string | null
+          case_id: string
+          person_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          added_at?: string
+          added_by?: string | null
+          case_id: string
+          person_id: string
+        }
+        Update: {
+          added_at?: string
+          added_by?: string | null
+          case_id?: string
+          person_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "case_members_case_id_fkey"
+            columns: ["case_id"]
+            referencedRelation: "cases"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "case_members_person_id_fkey"
+            columns: ["person_id"]
             referencedRelation: "profiles"
             referencedColumns: ["id"]
           },
@@ -64,12 +154,14 @@ export type Database = {
           entry_date: string
           expected_return_date: string | null
           id: string
+          manager_id: string | null
           mileage: number
           model: string
           notes: string
           number: number
           phone: string
           plate: string
+          priority: string
           quality_checked_at: string | null
           quality_checked_by: string | null
           quality_notes: string
@@ -85,6 +177,9 @@ export type Database = {
           ready_email_sent_at: string | null
           ready_email_status: string
           reason: string
+          return_override_at: string | null
+          return_override_by: string | null
+          return_override_reason: string
           returned_at: string | null
           vehicle_id: string | null
         }
@@ -96,12 +191,14 @@ export type Database = {
           entry_date?: string
           expected_return_date?: string | null
           id?: string
+          manager_id?: string | null
           mileage?: number
           model: string
           notes?: string
           number?: number
           phone?: string
           plate: string
+          priority?: string
           quality_checked_at?: string | null
           quality_checked_by?: string | null
           quality_notes?: string
@@ -117,6 +214,9 @@ export type Database = {
           ready_email_sent_at?: string | null
           ready_email_status?: string
           reason?: string
+          return_override_at?: string | null
+          return_override_by?: string | null
+          return_override_reason?: string
           returned_at?: string | null
           vehicle_id?: string | null
         }
@@ -127,12 +227,14 @@ export type Database = {
           entry_date?: string
           expected_return_date?: string | null
           id?: string
+          manager_id?: string | null
           mileage?: number
           model?: string
           notes?: string
           number?: number
           phone?: string
           plate?: string
+          priority?: string
           quality_checked_at?: string | null
           quality_checked_by?: string | null
           quality_notes?: string
@@ -148,14 +250,22 @@ export type Database = {
           ready_email_sent_at?: string | null
           ready_email_status?: string
           reason?: string
+          return_override_at?: string | null
+          return_override_by?: string | null
+          return_override_reason?: string
           returned_at?: string | null
           vehicle_id?: string | null
         }
         Relationships: [
           {
+            foreignKeyName: "cases_manager_id_fkey"
+            columns: ["manager_id"]
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+          {
             foreignKeyName: "cases_vehicle_id_fkey"
             columns: ["vehicle_id"]
-            isOneToOne: false
             referencedRelation: "vehicles"
             referencedColumns: ["id"]
           },
@@ -292,7 +402,6 @@ export type Database = {
           {
             foreignKeyName: "events_case_id_fkey"
             columns: ["case_id"]
-            isOneToOne: false
             referencedRelation: "cases"
             referencedColumns: ["id"]
           },
@@ -334,11 +443,41 @@ export type Database = {
           {
             foreignKeyName: "expertise_reports_case_id_fkey"
             columns: ["case_id"]
-            isOneToOne: false
             referencedRelation: "cases"
             referencedColumns: ["id"]
           },
         ]
+      }
+      fixed_costs: {
+        Row: {
+          created_at: string
+          created_by: string | null
+          end_month: string | null
+          id: string
+          label: string
+          monthly_amount: number
+          start_month: string
+        }
+        ComputedFields: never
+        Insert: {
+          created_at?: string
+          created_by?: string | null
+          end_month?: string | null
+          id?: string
+          label: string
+          monthly_amount: number
+          start_month: string
+        }
+        Update: {
+          created_at?: string
+          created_by?: string | null
+          end_month?: string | null
+          id?: string
+          label?: string
+          monthly_amount?: number
+          start_month?: string
+        }
+        Relationships: []
       }
       inspection_checklist: {
         Row: {
@@ -401,7 +540,6 @@ export type Database = {
           {
             foreignKeyName: "inspection_emails_inspection_id_fkey"
             columns: ["inspection_id"]
-            isOneToOne: false
             referencedRelation: "inspections"
             referencedColumns: ["id"]
           },
@@ -426,7 +564,7 @@ export type Database = {
           case_id: string
           created_at?: string
           detail?: string
-          id?: number
+          id?: never
           inspection_id: string
           kind: string
           version: number
@@ -437,7 +575,7 @@ export type Database = {
           case_id?: string
           created_at?: string
           detail?: string
-          id?: number
+          id?: never
           inspection_id?: string
           kind?: string
           version?: number
@@ -446,7 +584,6 @@ export type Database = {
           {
             foreignKeyName: "inspection_events_case_id_fkey"
             columns: ["case_id"]
-            isOneToOne: false
             referencedRelation: "cases"
             referencedColumns: ["id"]
           },
@@ -485,7 +622,6 @@ export type Database = {
           {
             foreignKeyName: "inspection_photos_inspection_id_fkey"
             columns: ["inspection_id"]
-            isOneToOne: false
             referencedRelation: "inspections"
             referencedColumns: ["id"]
           },
@@ -536,7 +672,6 @@ export type Database = {
           {
             foreignKeyName: "inspection_signatures_inspection_id_fkey"
             columns: ["inspection_id"]
-            isOneToOne: false
             referencedRelation: "inspections"
             referencedColumns: ["id"]
           },
@@ -549,7 +684,7 @@ export type Database = {
           correction_reason: string
           created_at: string
           created_by: string | null
-          data: Json
+          data: NonNullable<Json>
           id: string
           kind: string
           pdf_path: string | null
@@ -571,7 +706,7 @@ export type Database = {
           correction_reason?: string
           created_at?: string
           created_by?: string | null
-          data?: Json
+          data?: NonNullable<Json>
           id?: string
           kind: string
           pdf_path?: string | null
@@ -592,7 +727,7 @@ export type Database = {
           correction_reason?: string
           created_at?: string
           created_by?: string | null
-          data?: Json
+          data?: NonNullable<Json>
           id?: string
           kind?: string
           pdf_path?: string | null
@@ -611,42 +746,22 @@ export type Database = {
           {
             foreignKeyName: "inspections_case_id_fkey"
             columns: ["case_id"]
-            isOneToOne: false
             referencedRelation: "cases"
             referencedColumns: ["id"]
           },
+          {
+            foreignKeyName: "inspections_previous_id_fkey"
+            columns: ["previous_id"]
+            referencedRelation: "inspections"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "inspections_reception_id_fkey"
+            columns: ["reception_id"]
+            referencedRelation: "inspections"
+            referencedColumns: ["id"]
+          },
         ]
-      }
-      fixed_costs: {
-        Row: {
-          created_at: string
-          created_by: string | null
-          end_month: string | null
-          id: string
-          label: string
-          monthly_amount: number
-          start_month: string
-        }
-        ComputedFields: never
-        Insert: {
-          created_at?: string
-          created_by?: string | null
-          end_month?: string | null
-          id?: string
-          label: string
-          monthly_amount: number
-          start_month: string
-        }
-        Update: {
-          created_at?: string
-          created_by?: string | null
-          end_month?: string | null
-          id?: string
-          label?: string
-          monthly_amount?: number
-          start_month?: string
-        }
-        Relationships: []
       }
       invoice_drafts: {
         Row: {
@@ -705,14 +820,12 @@ export type Database = {
           {
             foreignKeyName: "invoice_drafts_case_id_fkey"
             columns: ["case_id"]
-            isOneToOne: false
             referencedRelation: "cases"
             referencedColumns: ["id"]
           },
           {
             foreignKeyName: "invoice_drafts_quote_id_fkey"
             columns: ["quote_id"]
-            isOneToOne: false
             referencedRelation: "quotes"
             referencedColumns: ["id"]
           },
@@ -754,7 +867,6 @@ export type Database = {
           {
             foreignKeyName: "invoice_payments_invoice_id_fkey"
             columns: ["invoice_id"]
-            isOneToOne: false
             referencedRelation: "invoices"
             referencedColumns: ["id"]
           },
@@ -817,14 +929,12 @@ export type Database = {
           {
             foreignKeyName: "invoices_case_id_fkey"
             columns: ["case_id"]
-            isOneToOne: false
             referencedRelation: "cases"
             referencedColumns: ["id"]
           },
           {
             foreignKeyName: "invoices_quote_id_fkey"
             columns: ["quote_id"]
-            isOneToOne: true
             referencedRelation: "quotes"
             referencedColumns: ["id"]
           },
@@ -860,7 +970,38 @@ export type Database = {
           {
             foreignKeyName: "labor_costs_person_id_fkey"
             columns: ["person_id"]
-            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      notification_reads: {
+        Row: {
+          notification_id: string
+          read_at: string
+          user_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          notification_id: string
+          read_at?: string
+          user_id: string
+        }
+        Update: {
+          notification_id?: string
+          read_at?: string
+          user_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "notification_reads_notification_id_fkey"
+            columns: ["notification_id"]
+            referencedRelation: "notifications"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "notification_reads_user_id_fkey"
+            columns: ["user_id"]
             referencedRelation: "profiles"
             referencedColumns: ["id"]
           },
@@ -871,8 +1012,10 @@ export type Database = {
           case_id: string
           created_at: string
           id: string
+          kind: string
           read_at: string | null
           recipient_id: string | null
+          task_id: string | null
           title: string
         }
         ComputedFields: never
@@ -880,24 +1023,33 @@ export type Database = {
           case_id: string
           created_at?: string
           id?: string
+          kind?: string
           read_at?: string | null
           recipient_id?: string | null
+          task_id?: string | null
           title: string
         }
         Update: {
           case_id?: string
           created_at?: string
           id?: string
+          kind?: string
           read_at?: string | null
           recipient_id?: string | null
+          task_id?: string | null
           title?: string
         }
         Relationships: [
           {
             foreignKeyName: "notifications_case_id_fkey"
             columns: ["case_id"]
-            isOneToOne: false
             referencedRelation: "cases"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "notifications_task_id_fkey"
+            columns: ["task_id"]
+            referencedRelation: "tasks"
             referencedColumns: ["id"]
           },
         ]
@@ -978,7 +1130,6 @@ export type Database = {
           {
             foreignKeyName: "part_price_rules_supplier_id_fkey"
             columns: ["supplier_id"]
-            isOneToOne: false
             referencedRelation: "suppliers"
             referencedColumns: ["id"]
           },
@@ -1044,28 +1195,24 @@ export type Database = {
           {
             foreignKeyName: "part_requests_part_id_fkey"
             columns: ["part_id"]
-            isOneToOne: false
             referencedRelation: "part_catalog"
             referencedColumns: ["id"]
           },
           {
             foreignKeyName: "part_requests_part_id_fkey"
             columns: ["part_id"]
-            isOneToOne: false
             referencedRelation: "part_stock"
             referencedColumns: ["part_id"]
           },
           {
             foreignKeyName: "part_requests_part_id_fkey"
             columns: ["part_id"]
-            isOneToOne: false
             referencedRelation: "parts"
             referencedColumns: ["id"]
           },
           {
             foreignKeyName: "part_requests_task_id_fkey"
             columns: ["task_id"]
-            isOneToOne: false
             referencedRelation: "tasks"
             referencedColumns: ["id"]
           },
@@ -1146,7 +1293,6 @@ export type Database = {
           {
             foreignKeyName: "parts_supplier_id_fkey"
             columns: ["supplier_id"]
-            isOneToOne: false
             referencedRelation: "suppliers"
             referencedColumns: ["id"]
           },
@@ -1240,35 +1386,30 @@ export type Database = {
           {
             foreignKeyName: "purchase_order_lines_order_id_fkey"
             columns: ["order_id"]
-            isOneToOne: false
             referencedRelation: "purchase_orders"
             referencedColumns: ["id"]
           },
           {
             foreignKeyName: "purchase_order_lines_part_id_fkey"
             columns: ["part_id"]
-            isOneToOne: false
             referencedRelation: "part_catalog"
             referencedColumns: ["id"]
           },
           {
             foreignKeyName: "purchase_order_lines_part_id_fkey"
             columns: ["part_id"]
-            isOneToOne: false
             referencedRelation: "part_stock"
             referencedColumns: ["part_id"]
           },
           {
             foreignKeyName: "purchase_order_lines_part_id_fkey"
             columns: ["part_id"]
-            isOneToOne: false
             referencedRelation: "parts"
             referencedColumns: ["id"]
           },
           {
             foreignKeyName: "purchase_order_lines_request_id_fkey"
             columns: ["request_id"]
-            isOneToOne: false
             referencedRelation: "part_requests"
             referencedColumns: ["id"]
           },
@@ -1319,7 +1460,6 @@ export type Database = {
           {
             foreignKeyName: "purchase_orders_supplier_id_fkey"
             columns: ["supplier_id"]
-            isOneToOne: false
             referencedRelation: "suppliers"
             referencedColumns: ["id"]
           },
@@ -1415,7 +1555,6 @@ export type Database = {
           {
             foreignKeyName: "quotes_case_id_fkey"
             columns: ["case_id"]
-            isOneToOne: false
             referencedRelation: "cases"
             referencedColumns: ["id"]
           },
@@ -1451,14 +1590,12 @@ export type Database = {
           {
             foreignKeyName: "registry_events_customer_id_fkey"
             columns: ["customer_id"]
-            isOneToOne: false
             referencedRelation: "customers"
             referencedColumns: ["id"]
           },
           {
             foreignKeyName: "registry_events_vehicle_id_fkey"
             columns: ["vehicle_id"]
-            isOneToOne: false
             referencedRelation: "vehicles"
             referencedColumns: ["id"]
           },
@@ -1574,7 +1711,6 @@ export type Database = {
           {
             foreignKeyName: "sms_logs_case_id_fkey"
             columns: ["case_id"]
-            isOneToOne: false
             referencedRelation: "cases"
             referencedColumns: ["id"]
           },
@@ -1628,42 +1764,36 @@ export type Database = {
           {
             foreignKeyName: "stock_movements_case_id_fkey"
             columns: ["case_id"]
-            isOneToOne: false
             referencedRelation: "cases"
             referencedColumns: ["id"]
           },
           {
             foreignKeyName: "stock_movements_order_line_id_fkey"
             columns: ["order_line_id"]
-            isOneToOne: false
             referencedRelation: "purchase_order_lines"
             referencedColumns: ["id"]
           },
           {
             foreignKeyName: "stock_movements_part_id_fkey"
             columns: ["part_id"]
-            isOneToOne: false
             referencedRelation: "part_catalog"
             referencedColumns: ["id"]
           },
           {
             foreignKeyName: "stock_movements_part_id_fkey"
             columns: ["part_id"]
-            isOneToOne: false
             referencedRelation: "part_stock"
             referencedColumns: ["part_id"]
           },
           {
             foreignKeyName: "stock_movements_part_id_fkey"
             columns: ["part_id"]
-            isOneToOne: false
             referencedRelation: "parts"
             referencedColumns: ["id"]
           },
           {
             foreignKeyName: "stock_movements_request_id_fkey"
             columns: ["request_id"]
-            isOneToOne: false
             referencedRelation: "part_requests"
             referencedColumns: ["id"]
           },
@@ -1721,65 +1851,272 @@ export type Database = {
         }
         Relationships: []
       }
+      task_categories: {
+        Row: {
+          active: boolean
+          id: string
+          name: string
+          position: number
+        }
+        ComputedFields: never
+        Insert: {
+          active?: boolean
+          id?: string
+          name: string
+          position?: number
+        }
+        Update: {
+          active?: boolean
+          id?: string
+          name?: string
+          position?: number
+        }
+        Relationships: []
+      }
+      task_comments: {
+        Row: {
+          author_id: string
+          body: string
+          created_at: string
+          files: string[]
+          id: string
+          task_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          author_id: string
+          body?: string
+          created_at?: string
+          files?: string[]
+          id?: string
+          task_id: string
+        }
+        Update: {
+          author_id?: string
+          body?: string
+          created_at?: string
+          files?: string[]
+          id?: string
+          task_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "task_comments_author_id_fkey"
+            columns: ["author_id"]
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "task_comments_task_id_fkey"
+            columns: ["task_id"]
+            referencedRelation: "tasks"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      task_dependencies: {
+        Row: {
+          depends_on: string
+          task_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          depends_on: string
+          task_id: string
+        }
+        Update: {
+          depends_on?: string
+          task_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "task_dependencies_depends_on_fkey"
+            columns: ["depends_on"]
+            referencedRelation: "tasks"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "task_dependencies_task_id_fkey"
+            columns: ["task_id"]
+            referencedRelation: "tasks"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      task_members: {
+        Row: {
+          added_at: string
+          added_by: string | null
+          person_id: string
+          task_id: string
+          timer_started_at: string | null
+        }
+        ComputedFields: never
+        Insert: {
+          added_at?: string
+          added_by?: string | null
+          person_id: string
+          task_id: string
+          timer_started_at?: string | null
+        }
+        Update: {
+          added_at?: string
+          added_by?: string | null
+          person_id?: string
+          task_id?: string
+          timer_started_at?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "task_members_person_id_fkey"
+            columns: ["person_id"]
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "task_members_task_id_fkey"
+            columns: ["task_id"]
+            referencedRelation: "tasks"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      task_time_log: {
+        Row: {
+          actor_id: string | null
+          created_at: string
+          id: string
+          kind: string
+          person_id: string | null
+          reason: string
+          seconds: number
+          started_at: string | null
+          task_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          actor_id?: string | null
+          created_at?: string
+          id?: string
+          kind?: string
+          person_id?: string | null
+          reason?: string
+          seconds: number
+          started_at?: string | null
+          task_id: string
+        }
+        Update: {
+          actor_id?: string | null
+          created_at?: string
+          id?: string
+          kind?: string
+          person_id?: string | null
+          reason?: string
+          seconds?: number
+          started_at?: string | null
+          task_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "task_time_log_person_id_fkey"
+            columns: ["person_id"]
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "task_time_log_task_id_fkey"
+            columns: ["task_id"]
+            referencedRelation: "tasks"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       tasks: {
         Row: {
           assignee_id: string | null
+          block_reason: string
+          blocked_at: string | null
           case_id: string
           category: string
           created_at: string
+          damage_ids: string[]
           delivery_date: string | null
           description: string
+          due_date: string | null
+          finished_at: string | null
           id: string
+          late_notified: boolean
           notes: string
           overrun_notified: boolean
           part: string
           planned_minutes: number
           planned_start: string | null
+          priority: string
           status: string
           timer_started_at: string | null
           title: string
           urgent: boolean
+          validated_at: string | null
+          validated_by: string | null
           worked_seconds: number
           workstation: string
         }
         ComputedFields: never
         Insert: {
           assignee_id?: string | null
+          block_reason?: string
+          blocked_at?: string | null
           case_id: string
           category: string
           created_at?: string
+          damage_ids?: string[]
           delivery_date?: string | null
           description?: string
+          due_date?: string | null
+          finished_at?: string | null
           id?: string
+          late_notified?: boolean
           notes?: string
           overrun_notified?: boolean
           part?: string
           planned_minutes?: number
           planned_start?: string | null
+          priority?: string
           status?: string
           timer_started_at?: string | null
           title: string
           urgent?: boolean
+          validated_at?: string | null
+          validated_by?: string | null
           worked_seconds?: number
           workstation?: string
         }
         Update: {
           assignee_id?: string | null
+          block_reason?: string
+          blocked_at?: string | null
           case_id?: string
           category?: string
           created_at?: string
+          damage_ids?: string[]
           delivery_date?: string | null
           description?: string
+          due_date?: string | null
+          finished_at?: string | null
           id?: string
+          late_notified?: boolean
           notes?: string
           overrun_notified?: boolean
           part?: string
           planned_minutes?: number
           planned_start?: string | null
+          priority?: string
           status?: string
           timer_started_at?: string | null
           title?: string
           urgent?: boolean
+          validated_at?: string | null
+          validated_by?: string | null
           worked_seconds?: number
           workstation?: string
         }
@@ -1787,16 +2124,20 @@ export type Database = {
           {
             foreignKeyName: "tasks_assignee_id_fkey"
             columns: ["assignee_id"]
-            isOneToOne: false
             referencedRelation: "profiles"
             referencedColumns: ["id"]
           },
           {
             foreignKeyName: "tasks_case_id_fkey"
             columns: ["case_id"]
-            isOneToOne: false
             referencedRelation: "cases"
             referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "tasks_category_fkey"
+            columns: ["category"]
+            referencedRelation: "task_categories"
+            referencedColumns: ["name"]
           },
         ]
       }
@@ -1876,7 +2217,6 @@ export type Database = {
           {
             foreignKeyName: "vehicles_customer_id_fkey"
             columns: ["customer_id"]
-            isOneToOne: false
             referencedRelation: "customers"
             referencedColumns: ["id"]
           },
@@ -1916,34 +2256,55 @@ export type Database = {
     }
     Functions: {
       add_inspection_photo: {
-        Args: { p_damage?: string; p_id: string; p_path: string; p_slot: string }
+        Args: {
+          p_damage?: string
+          p_id: string
+          p_path: string
+          p_slot: string
+        }
         Returns: string
       }
+      add_task_comment: {
+        Args: { p_body: string; p_files?: string[]; p_task: string }
+        Returns: string
+      }
+      adjust_stock: { Args: { p_data: Json; p_id: string }; Returns: string }
+      assert_timer_free: {
+        Args: { p_person: string; p_task: string }
+        Returns: undefined
+      }
+      assignable_staff: { Args: Record<PropertyKey, never>; Returns: string[] }
       attach_inspection_pdf: {
-        Args: { p_actor: string; p_id: string; p_path: string; p_sha256: string; p_size: number }
+        Args: {
+          p_actor: string
+          p_id: string
+          p_path: string
+          p_sha256: string
+          p_size: number
+        }
         Returns: boolean
       }
-      check_inspection: { Args: { p_id: string }; Returns: boolean }
-      claim_inspection_email: { Args: { p_id: string; p_recipient: string }; Returns: string }
-      discard_inspection: { Args: { p_id: string }; Returns: undefined }
-      finish_inspection_email: {
-        Args: { p_email: string; p_error?: string; p_provider_id?: string; p_status: string }
+      authorize_return: {
+        Args: { p_case: string; p_reason: string }
         Returns: undefined
       }
-      inspection_context: { Args: { p_case: string }; Returns: Json }
-      remove_inspection_photo: { Args: { p_photo: string }; Returns: undefined }
-      revise_inspection: { Args: { p_id: string; p_reason: string }; Returns: string }
-      save_inspection: { Args: { p_data: Json; p_id: string; p_revision: number }; Returns: number }
-      save_inspection_checklist: { Args: { p_items: Json }; Returns: undefined }
-      sign_inspection: {
-        Args: { p_client: Json; p_id: string; p_photos: string[]; p_revision: number; p_staff: Json }
-        Returns: undefined
-      }
-      start_inspection: { Args: { p_case: string; p_kind: string }; Returns: string }
-      adjust_stock: { Args: { p_data: Json; p_id: string }; Returns: string }
       can_read_case: { Args: { c: string }; Returns: boolean }
+      can_read_reception_photo: { Args: { p_name: string }; Returns: boolean }
       case_action: {
         Args: { p_action: string; p_data?: Json; p_id?: string }
+        Returns: string
+      }
+      case_reception: { Args: { p_case: string }; Returns: Json }
+      check_inspection: { Args: { p_id: string }; Returns: boolean }
+      check_staff_action: {
+        Args: {
+          p_role?: Database["public"]["Enums"]["app_role"]
+          p_user?: string
+        }
+        Returns: undefined
+      }
+      claim_inspection_email: {
+        Args: { p_id: string; p_recipient: string }
         Returns: string
       }
       claim_quote_send: { Args: { p_quote: string }; Returns: Json }
@@ -1954,15 +2315,64 @@ export type Database = {
         Args: Record<PropertyKey, never>
         Returns: string[]
       }
+      correct_task_time: {
+        Args: {
+          p_minutes: number
+          p_person: string
+          p_reason: string
+          p_task: string
+        }
+        Returns: undefined
+      }
       create_purchase_order: { Args: { p_data: Json }; Returns: string }
       create_vehicle_case: {
         Args: { p_data: Json; p_vehicle: string }
         Returns: string
       }
       delete_absence: { Args: { p_id: string }; Returns: undefined }
+      discard_inspection: { Args: { p_id: string }; Returns: undefined }
       document_ttc: { Args: { p_lines: Json; p_vat: number }; Returns: number }
+      draft_inspection: {
+        Args: { p_id: string }
+        Returns: {
+          case_id: string
+          content_sha256: string | null
+          correction_reason: string
+          created_at: string
+          created_by: string | null
+          data: NonNullable<Json>
+          id: string
+          kind: string
+          pdf_path: string | null
+          pdf_sha256: string | null
+          pdf_size: number | null
+          previous_id: string | null
+          reception_id: string | null
+          revision: number
+          signed_at: string | null
+          snapshot: Json | null
+          status: string
+          updated_at: string
+          version: number
+        }
+        SetofOptions: {
+          from: "*"
+          to: "inspections"
+          isOneToOne: true
+          isSetofReturn: false
+        }
+      }
       edit_case: { Args: { p_data: Json; p_id: string }; Returns: undefined }
       edit_task: { Args: { p_data: Json; p_id: string }; Returns: undefined }
+      finish_inspection_email: {
+        Args: {
+          p_email: string
+          p_error?: string
+          p_provider_id?: string
+          p_status: string
+        }
+        Returns: undefined
+      }
       finish_quote_send: {
         Args: {
           p_attempt: string
@@ -1987,14 +2397,74 @@ export type Database = {
         Args: { r: Database["public"]["Enums"]["app_role"]; u: string }
         Returns: boolean
       }
+      inspection_context: { Args: { p_case: string }; Returns: Json }
+      inspection_digest: { Args: { p_id: string }; Returns: string }
       invoice_draft_action: {
         Args: { p_action: string; p_data: Json; p_id: string }
         Returns: string
       }
+      is_draft_photo_path: { Args: { p_name: string }; Returns: boolean }
+      is_lead: { Args: Record<PropertyKey, never>; Returns: boolean }
       is_office: { Args: Record<PropertyKey, never>; Returns: boolean }
       is_staff: { Args: Record<PropertyKey, never>; Returns: boolean }
+      is_supervisor: { Args: Record<PropertyKey, never>; Returns: boolean }
+      is_task_worker: { Args: { p_task: string }; Returns: boolean }
+      is_technician: { Args: { u: string }; Returns: boolean }
       link_case_vehicle: {
         Args: { p_case: string; p_vehicle: string }
+        Returns: undefined
+      }
+      list_staff: {
+        Args: Record<PropertyKey, never>
+        Returns: {
+          created_at: string
+          display_name: string
+          email: string
+          id: string
+          invited_at: string
+          last_sign_in_at: string
+          manageable: boolean
+          role: Database["public"]["Enums"]["app_role"]
+          status: string
+        }[]
+      }
+      log_inspection: {
+        Args: {
+          i: Omit<
+            Database["public"]["Tables"]["inspections"]["Row"],
+            Database["public"]["Tables"]["inspections"]["ComputedFields"]
+          >
+          p_action: string
+          p_actor?: string
+          p_detail?: string
+        }
+        Returns: undefined
+      }
+      mark_notifications_read: {
+        Args: { p_ids?: string[] }
+        Returns: undefined
+      }
+      my_role: {
+        Args: Record<PropertyKey, never>
+        Returns: Database["public"]["Enums"]["app_role"]
+      }
+      notify_leads: {
+        Args: {
+          p_case: string
+          p_kind: string
+          p_task: string
+          p_title: string
+        }
+        Returns: undefined
+      }
+      notify_people: {
+        Args: {
+          p_case: string
+          p_kind: string
+          p_people: string[]
+          p_task: string
+          p_title: string
+        }
         Returns: undefined
       }
       part_request_action: {
@@ -2015,15 +2485,40 @@ export type Database = {
         Args: { p_data: Json; p_id: string }
         Returns: string
       }
+      remove_inspection_photo: { Args: { p_photo: string }; Returns: undefined }
+      rename_staff: {
+        Args: { p_name: string; p_user: string }
+        Returns: undefined
+      }
       return_order_line: {
         Args: { p_data: Json; p_id: string }
         Returns: string
       }
+      revise_inspection: {
+        Args: { p_id: string; p_reason: string }
+        Returns: string
+      }
+      role_includes: {
+        Args: {
+          actual: Database["public"]["Enums"]["app_role"]
+          wanted: Database["public"]["Enums"]["app_role"]
+        }
+        Returns: boolean
+      }
       save_absence: { Args: { p_data: Json }; Returns: string }
+      save_case_followup: {
+        Args: { p_case: string; p_data: Json }
+        Returns: undefined
+      }
       save_company_settings: { Args: { p_data: Json }; Returns: undefined }
       save_customer: { Args: { p_data: Json; p_id?: string }; Returns: string }
       save_expertise_report: { Args: { p_data: Json }; Returns: string }
       save_fixed_cost: { Args: { p_data: Json; p_id: string }; Returns: string }
+      save_inspection: {
+        Args: { p_data: Json; p_id: string; p_revision: number }
+        Returns: number
+      }
+      save_inspection_checklist: { Args: { p_items: Json }; Returns: undefined }
       save_invoice_payment: { Args: { p_data: Json }; Returns: string }
       save_labor_cost: { Args: { p_data: Json }; Returns: string }
       save_objective: { Args: { p_data: Json }; Returns: string }
@@ -2033,6 +2528,11 @@ export type Database = {
       save_planning_settings: { Args: { p_data: Json }; Returns: undefined }
       save_service_rate: { Args: { p_data: Json }; Returns: string }
       save_supplier: { Args: { p_data: Json; p_id: string }; Returns: string }
+      save_task: {
+        Args: { p_case: string; p_data: Json; p_id: string }
+        Returns: string
+      }
+      save_task_categories: { Args: { p_items: Json }; Returns: undefined }
       save_vehicle: { Args: { p_data: Json; p_id?: string }; Returns: string }
       search_cases: {
         Args: {
@@ -2046,24 +2546,10 @@ export type Database = {
         }
         Returns: Json
       }
-      assignable_staff: { Args: never; Returns: string[] }
-      check_staff_action: { Args: { p_role?: Database["public"]["Enums"]["app_role"]; p_user?: string }; Returns: undefined }
-      list_staff: {
-        Args: never
-        Returns: {
-          created_at: string
-          display_name: string
-          email: string
-          id: string
-          invited_at: string | null
-          last_sign_in_at: string | null
-          manageable: boolean
-          role: Database["public"]["Enums"]["app_role"] | null
-          status: string
-        }[]
+      set_staff_active: {
+        Args: { p_active: boolean; p_user: string }
+        Returns: undefined
       }
-      rename_staff: { Args: { p_name: string; p_user: string }; Returns: undefined }
-      set_staff_active: { Args: { p_active: boolean; p_user: string }; Returns: undefined }
       set_staff_role: {
         Args: {
           p_role: Database["public"]["Enums"]["app_role"]
@@ -2071,6 +2557,37 @@ export type Database = {
         }
         Returns: undefined
       }
+      sign_inspection: {
+        Args: {
+          p_client: Json
+          p_id: string
+          p_photos: string[]
+          p_revision: number
+          p_staff: Json
+        }
+        Returns: undefined
+      }
+      staff_directory: {
+        Args: Record<PropertyKey, never>
+        Returns: {
+          assignable: boolean
+          id: string
+          role: Database["public"]["Enums"]["app_role"]
+        }[]
+      }
+      start_inspection: {
+        Args: { p_case: string; p_kind: string }
+        Returns: string
+      }
+      stop_member_timer: {
+        Args: { p_person: string; p_task: string }
+        Returns: boolean
+      }
+      task_action: {
+        Args: { p_action: string; p_data?: Json; p_id: string }
+        Returns: string
+      }
+      task_people: { Args: { p_task: string }; Returns: string[] }
       task_timer: {
         Args: { p_action: string; p_id: string }
         Returns: undefined
@@ -2079,9 +2596,17 @@ export type Database = {
         Args: { p_data: Json; p_id: string }
         Returns: string
       }
+      workshop_pulse: { Args: Record<PropertyKey, never>; Returns: Json }
     }
     Enums: {
-      app_role: "accueil" | "technicien" | "responsable" | "super_admin" | "chef_atelier" | "carrossier" | "peintre"
+      app_role:
+        | "accueil"
+        | "technicien"
+        | "responsable"
+        | "super_admin"
+        | "chef_atelier"
+        | "carrossier"
+        | "peintre"
     }
     CompositeTypes: {
       [_ in never]: never
@@ -2209,7 +2734,15 @@ export type CompositeTypes<
 export const Constants = {
   public: {
     Enums: {
-      app_role: ["accueil", "technicien", "responsable", "super_admin", "chef_atelier", "carrossier", "peintre"],
+      app_role: [
+        "accueil",
+        "technicien",
+        "responsable",
+        "super_admin",
+        "chef_atelier",
+        "carrossier",
+        "peintre",
+      ],
     },
   },
 } as const

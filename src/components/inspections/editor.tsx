@@ -39,6 +39,7 @@ import {
   type Outcome,
   type Prestation,
 } from "@/lib/inspections";
+import { ReturnOverride } from "@/components/pilotage/case-followup";
 import { caseStatus } from "@/lib/workshop";
 import {
   bodyLabels,
@@ -108,7 +109,7 @@ export function InspectionEditor({
   const status = vehicle ? caseStatus(vehicle, w.data.tasks) : "";
   // Mêmes conditions que le bouton « Enregistrer la restitution » du dossier.
   const blocker =
-    !out || vehicle?.returned_at
+    !out || vehicle?.returned_at || vehicle?.return_override_at
       ? null
       : status !== "Prêt à restituer"
         ? "Toutes les interventions du dossier doivent être terminées"
@@ -173,6 +174,9 @@ export function InspectionEditor({
             Recharger la fiche
           </button>
         </div>
+      )}
+      {out && vehicle && (status !== "Prêt à restituer" || vehicle.return_override_at) && (
+        <ReturnOverride c={vehicle} />
       )}
       <nav className="edl-steps" aria-label="Étapes de la fiche">
         {list.map(([key, label], i) => (
@@ -816,7 +820,7 @@ function Quality({
         </div>
       ) : (
         <div className="ready-box">
-          <ShieldCheck size={22} /> <b>Contrôle qualité du dossier validé</b>
+          <ShieldCheck size={22} /> <b>{vehicle?.quality_checked_at ? "Contrôle qualité du dossier validé" : "Restitution autorisée par dérogation"}</b>
         </div>
       )}
     </section>

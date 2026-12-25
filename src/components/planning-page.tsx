@@ -9,7 +9,7 @@ import { Modal } from "./workshop-dialogs";
 import { PlanForm, planSummary } from "./plan-form";
 import { TechnicianWorkspace } from "./technician-workspace";
 import { Category, Plate, StatusBadge } from "./workshop-shared";
-import { taskCategories, type Task } from "@/lib/workshop";
+import { type Task } from "@/lib/workshop";
 import {
   absenceOn,
   categorySlug,
@@ -32,6 +32,7 @@ import {
   taskSlot,
   timeOf,
   toIso,
+  workersOf,
   type PlanView,
 } from "@/lib/planning";
 
@@ -84,7 +85,7 @@ function Planning() {
   const days = periodDays(view, date);
   const visible = tasks.filter((t) => {
     const slot = taskSlot(t);
-    return slot && days.includes(slot.day) && (view === "jour" || !person || t.assignee_id === person);
+    return slot && days.includes(slot.day) && (view === "jour" || !person || workersOf(t).includes(person));
   });
   const late = tasks.filter((t) => isLate(t, now));
   const alerts = tasks.filter((t) => conflictMap[t.id] || late.includes(t));
@@ -93,7 +94,7 @@ function Planning() {
 
   function plan(id: string, { assignee_id, ...patch }: Record<string, string>) {
     // Déplacer un rendez-vous ne change l’affectation que pour l’encadrement.
-    if (assignee_id !== undefined && (DEMO_BUILD || isLead(w.role))) patch["assignee_id"] = assignee_id;
+    if (assignee_id !== undefined && !workersOf(tasks.find((t) => t.id === id) ?? { assignee_id: null }).includes(assignee_id) && (DEMO_BUILD || isLead(w.role))) patch["assignee_id"] = assignee_id;
     void w.action("task_plan", id, patch).catch(() => undefined);
   }
   function startDrag(e: DragEvent<HTMLElement>, id: string, fromGrid: boolean) {
@@ -217,7 +218,7 @@ function Planning() {
             patch: { workstation: station } as Record<string, string>,
             items: visible.filter((t) => t.workstation === station || (!station && !settings.workstations.includes(t.workstation))),
           }))
-        : [...w.data.people.filter((p) => p.assignable !== false || visible.some((t) => t.assignee_id === p.id)).map((p) => p.id), ""].map((id) => {
+        : [...w.data.people.filter((p) => p.assignable !== false || visible.some((t) => workersOf(t).includes(p.id))).map((p) => p.id), ""].map((id) => {
             const absence = absenceOn(id, date, w.data.absences);
             const free = id ? freeSlots(id, date, tasks, w.data.absences, settings) : [];
             return {
@@ -232,7 +233,7 @@ function Planning() {
                     : "Complet"
                   : "",
               patch: { assignee_id: id } as Record<string, string>,
-              items: visible.filter((t) => (t.assignee_id ?? "") === id),
+              items: visible.filter((t) => (id ? workersOf(t).includes(id) : !t.assignee_id)),
             };
           });
   const hours: number[] = [];
@@ -282,7 +283,7 @@ function Planning() {
         )}
       </div>
       <div className="plan-legend" aria-label="Couleurs des activités">
-        {taskCategories.map((c) => <Category key={c} name={c} />)}
+        {w.data.categories.map((c) => <Category key={c} name={c} />)}
       </div>
 
       <div className="plan-layout">
@@ -370,7 +371,7 @@ function Planning() {
 
           <section className="section-card">
             <h2>Taux d’occupation</h2>
-            {w.data.people.map((p) => {
+            {w.data.people.filter((p) => p.assignable !== false).map((p) => {
               const o = occupancy(p.id, days, tasks, w.data.absences, settings);
               return (
                 <div className="plan-occupancy" key={p.id}>
@@ -406,12 +407,13 @@ function Planning() {
             <dl className="plan-facts">
               <div><dt>Véhicule</dt><dd>{c.brand} {c.model}</dd></div>
               <div><dt>Client</dt><dd>{c.client_name}</dd></div>
-              <div><dt>Salarié affecté</dt><dd>{name(editingTask.assignee_id)}</dd></div>
+              <div><dt>Salarié affecté</dt><dd>{workersOf(editingTask).map(name).join(", ") || "Non assignée"}</dd></div>
               <div><dt>Durée prévue</dt><dd>{durationLabel(editingTask.planned_minutes)}</dd></div>
               <div><dt>Temps réellement travaillé</dt><dd>{durationLabel(elapsedSeconds(editingTask, now) / 60)}</dd></div>
               <div><dt>Pièces</dt><dd>{editingTask.status === "En attente de pièces" ? `En attente${editingTask.part ? ` : ${editingTask.part}` : ""}${editingTask.delivery_date ? ` · livraison le ${parseDay(editingTask.delivery_date).toLocaleDateString("fr-FR")}` : ""}` : "Aucune pièce en attente"}</dd></div>
               <div><dt>Restitution prévue</dt><dd>{c.expected_return_date ? parseDay(c.expected_return_date).toLocaleDateString("fr-FR") : "Non renseignée"}</dd></div>
             </dl>
+            <button className="text-button" onClick={() => { setEditing(null); w.openTask(editingTask.id); }}>Ouvrir l’intervention <ChevronRight size={13} /></button>{" "}
             <button className="text-button" onClick={() => { setEditing(null); w.openCase(c.id); }}>Ouvrir le dossier du véhicule <ChevronRight size={13} /></button>
             <PlanForm key={editingTask.id} task={editingTask} onDone={() => setEditing(null)} />
           </Modal>

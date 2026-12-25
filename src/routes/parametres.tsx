@@ -1,3 +1,4 @@
+import { CategoriesSettings } from "@/components/pilotage/categories-settings";
 import { isAdmin } from "@/lib/roles";
 import { DEMO_BUILD } from "@/lib/demo";
 import { createFileRoute } from "@tanstack/react-router";
@@ -92,7 +93,7 @@ function Settings() {
   const w = useWorkshop();
   const search = Route.useSearch();
   const navigate = Route.useNavigate();
-  const tab = search.tab === "tarifs" ? "tarifs" : search.tab === "planning" ? "planning" : "general";
+  const tab = search.tab === "tarifs" ? "tarifs" : search.tab === "planning" ? "planning" : search.tab === "categories" ? "categories" : "general";
   return (
     <WorkshopShell>
       <div className="page-heading">
@@ -103,17 +104,17 @@ function Settings() {
         </div>
       </div>
       <div className="vehicle-tabs quote-tabs">
-        {(["general", "tarifs", "planning"] as const).map((t) => (
+        {(["general", "tarifs", "planning", "categories"] as const).map((t) => (
           <button
             key={t}
             className={tab === t ? "selected" : ""}
             onClick={() => void navigate({ to: ".", search: t === "general" ? {} : { tab: t } })}
           >
-            {t === "general" ? "Général" : t === "tarifs" ? "Tarifs et prestations" : "Horaires et postes"}
+            {t === "general" ? "Général" : t === "tarifs" ? "Tarifs et prestations" : t === "planning" ? "Horaires et postes" : "Catégories d’intervention"}
           </button>
         ))}
       </div>
-      {tab === "tarifs" ? <RatesSettings /> : tab === "planning" ? <PlanningSettingsForm /> : (
+      {tab === "tarifs" ? <RatesSettings /> : tab === "planning" ? <PlanningSettingsForm /> : tab === "categories" ? <CategoriesSettings /> : (
       <div className="settings-grid">
         <div>
           <CompanySettings />
@@ -159,7 +160,7 @@ function Settings() {
         <section className="section-card" style={{ height: "fit-content" }}>
           <h2>Carrosserie de Vendeville</h2>
           <div className="settings-row"><MapPin size={22} /><div><b>Adresse de l’atelier</b><p>21 rue de Faches<br />59175 Vendeville</p></div></div>
-          <div className="settings-row"><ShieldCheck size={22} /><div><b>Accès réservés à l’équipe</b><p>Comptes individuels, trois rôles et historique horodaté des actions.</p></div></div>
+          <div className="settings-row"><ShieldCheck size={22} /><div><b>Accès réservés à l’équipe</b><p>Comptes individuels, rôles et historique horodaté des actions.</p></div></div>
           <h3 style={{ marginTop: 24, fontSize: 12 }}>Besoin d’un repère ?</h3>
           <p style={{ marginTop: 10, lineHeight: 1.9, fontSize: 11, color: "var(--muted-foreground)" }}>
             1. Enregistrez le véhicule.<br />2. Envoyez le devis ou enregistrez un accord externe.<br />3. Activez et assignez les interventions.<br />4. Suivez les pièces et les réparations.<br />5. Enregistrez la restitution.

@@ -1,18 +1,30 @@
 export const taskStatuses = [
   "À faire",
   "En attente de pièces",
+  "Bloquée",
   "En cours de réparation",
   "Terminée",
 ] as const;
 export type TaskStatus = (typeof taskStatuses)[number];
+/** Catégories de la démonstration ; en réel, la liste vient de `task_categories` et se modifie dans Paramètres. */
 export const taskCategories = [
-  "Carrosserie",
-  "Peinture",
+  "Diagnostic",
+  "Démontage",
   "Débosselage",
+  "Réparation carrosserie",
+  "Remplacement de pièces",
+  "Préparation peinture",
+  "Peinture",
+  "Remontage",
+  "Intervention mécanique",
   "Pare-brise",
-  "Mécanique",
   "Service rapide",
+  "Nettoyage",
+  "Contrôle qualité",
 ] as const;
+export const priorities = ["urgente", "haute", "normale", "basse"] as const;
+export type Priority = (typeof priorities)[number];
+export const priorityLabels: Record<Priority, string> = { urgente: "Urgente", haute: "Haute", normale: "Normale", basse: "Basse" };
 export type Role = "accueil" | "technicien" | "responsable" | "super_admin" | "chef_atelier" | "carrossier" | "peintre";
 export type Task = {
   id: string;
@@ -30,7 +42,28 @@ export type Task = {
   workstation: string;
   urgent: boolean;
   timer_started_at: string | null;
+  /** Temps total déjà enregistré, toutes personnes confondues. */
   worked_seconds: number;
+  priority: Priority;
+  due_date: string | null;
+  block_reason: string;
+  finished_at: string | null;
+  validated_at: string | null;
+  damage_ids: string[];
+  /** Collaborateurs supplémentaires, chacun avec son chronomètre. */
+  members: { person_id: string; timer_started_at: string | null }[];
+  /** Interventions du même dossier à terminer avant celle-ci. */
+  depends_on: string[];
+};
+export const taskDefaults = {
+  priority: "normale" as Priority,
+  due_date: null,
+  block_reason: "",
+  finished_at: null,
+  validated_at: null,
+  damage_ids: [] as string[],
+  members: [] as Task["members"],
+  depends_on: [] as string[],
 };
 export type Absence = {
   id: string;
@@ -78,6 +111,13 @@ export type Case = {
   quality_checked_by?: string | null;
   quality_notes?: string;
   expected_return_date?: string | null;
+  manager_id?: string | null;
+  priority?: Priority;
+  member_ids?: string[];
+  /** Restitution autorisée malgré des travaux ouverts (administration, motif obligatoire). */
+  return_override_at?: string | null;
+  return_override_by?: string | null;
+  return_override_reason?: string;
   created_at: string;
   ready_email_status: string;
   ready_email_recipient: string;
@@ -94,6 +134,8 @@ export type Notice = {
   created_at: string;
   recipient_id: string | null;
   read_at: string | null;
+  task_id?: string | null;
+  kind?: string;
 };
 export type Event = {
   id: string;
@@ -115,7 +157,12 @@ export type Person = {
   display_name: string;
   /** Peut recevoir une intervention : compte actif de mécanicien, carrossier ou peintre. */
   assignable?: boolean;
+  /** Compte actif ; les autres restent connus pour l’historique. */
+  active?: boolean;
+  role?: Role | null;
 };
+/** Comptes actifs, pour le responsable et l’équipe d’un dossier. */
+export const activePeople = (people: Person[]) => people.filter((p) => p.active !== false);
 /** Personnes proposées à l’affectation ; `keep` conserve la personne déjà affectée. */
 export const assignablePeople = (people: Person[], keep?: string | null) =>
   people.filter((p) => p.assignable !== false || p.id === keep);
@@ -128,7 +175,21 @@ export type WorkshopData = {
   people: Person[];
   absences: Absence[];
   planning: PlanningSettings;
+  categories: string[];
 };
+type Row = Record<string, unknown>;
+/** Lignes de la base (relations imbriquées) vers les types de l’écran. */
+export function toTask(row: Row): Task {
+  const { task_members, task_dependencies, ...rest } = row as Row & {
+    task_members?: Task["members"];
+    task_dependencies?: { depends_on: string }[];
+  };
+  return { ...taskDefaults, ...rest, members: task_members ?? [], depends_on: (task_dependencies ?? []).map((d) => d.depends_on) } as unknown as Task;
+}
+export function toCase(row: Row): Case {
+  const { case_members, ...rest } = row as Row & { case_members?: { person_id: string }[] };
+  return { ...rest, member_ids: (case_members ?? []).map((m) => m.person_id) } as unknown as Case;
+}
 /** Découpe une liste déjà triée en pages ; utilisé pour les historiques de la démonstration. */
 export function pageOf<T>(rows: T[], page: number, size: number) {
   const from = (Math.max(1, Math.floor(page)) - 1) * size;
@@ -140,6 +201,7 @@ export function caseStatus(c: Case, tasks: Task[]): string {
   const ts = tasks.filter((t) => t.case_id === c.id);
   if (ts.length > 0 && ts.every((t) => t.status === "Terminée")) return "Prêt à restituer";
   if (ts.some((t) => t.status === "En attente de pièces")) return "En attente de pièces";
+  if (ts.some((t) => t.status === "Bloquée")) return "Bloqué";
   if (ts.some((t) => t.status === "En cours de réparation" || t.status === "Terminée"))
     return "En réparation";
   return "À planifier";
@@ -262,10 +324,14 @@ export function demoAction(
     t.part = p["part"] ?? t.part;
     t.delivery_date = p["delivery_date"] || null;
     t.notes = p["notes"] ?? t.notes;
+    if (t.status === "Bloquée" && !p["block_reason"]?.trim()) throw Error("Indiquez le motif du blocage");
+    t.block_reason = ["Bloquée", "En attente de pièces"].includes(t.status) ? (p["block_reason"] ?? "") : "";
+    t.finished_at = t.status === "Terminée" ? now : null;
+    if (t.status !== "Terminée") t.validated_at = null;
     title = `${t.title} · ${t.status}`;
     // Une intervention rouverte annule le contrôle qualité : il devra être refait.
     if (t.status !== "Terminée") c.quality_checked_at = null;
-    if (["Terminée", "En attente de pièces"].includes(t.status))
+    if (["Terminée", "Bloquée", "En attente de pièces"].includes(t.status))
       d.notifications.unshift({
         id: `notice-${now}`,
         case_id: c.id,
@@ -307,7 +373,10 @@ export function demoAction(
     }
     if ("assignee_id" in p) t.assignee_id = p["assignee_id"] || null;
     if ("workstation" in p) t.workstation = (p["workstation"] ?? "").trim().slice(0, 80);
-    if ("urgent" in p) t.urgent = p["urgent"] === "true";
+    if ("urgent" in p) {
+      t.urgent = p["urgent"] === "true";
+      if (t.urgent !== (t.priority === "urgente")) t.priority = t.urgent ? "urgente" : "normale";
+    }
     if ("expected_return_date" in p) c.expected_return_date = p["expected_return_date"] || null;
     title = t.planned_start
       ? `Intervention planifiée le ${new Date(t.planned_start).toLocaleString("fr-FR", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" })} · ${t.title}`
@@ -361,7 +430,7 @@ export function demoAction(
       case_id: c.id,
       title: p["title"] ?? "",
       description: p["description"] ?? "",
-      category: p["category"] ?? "Carrosserie",
+      category: p["category"] ?? "Réparation carrosserie",
       assignee_id: p["assignee_id"] || null,
       status: "À faire",
       part: "",
@@ -373,6 +442,7 @@ export function demoAction(
       urgent: false,
       timer_started_at: null,
       worked_seconds: 0,
+      ...taskDefaults,
     });
     title = `Intervention ajoutée · ${p["title"]}`;
     c.quality_checked_at = null;
@@ -403,9 +473,9 @@ export function demoAction(
     });
   }
   if (action === "return") {
-    if (caseStatus(c, d.tasks) !== "Prêt à restituer")
+    if (caseStatus(c, d.tasks) !== "Prêt à restituer" && !c.return_override_at)
       throw Error("Toutes les interventions doivent être terminées");
-    if (!c.quality_checked_at)
+    if (!c.quality_checked_at && !c.return_override_at)
       throw Error("Le contrôle qualité doit être validé par le responsable avant la restitution");
     c.returned_at = now;
     title = "Véhicule restitué au client";
@@ -488,14 +558,14 @@ export function makeDemo(now: Date = new Date()): WorkshopData {
   const friday = new Date(monday.getFullYear(), monday.getMonth(), monday.getDate() + 4);
   const fridayKey = `${friday.getFullYear()}-${String(friday.getMonth() + 1).padStart(2, "0")}-${String(friday.getDate()).padStart(2, "0")}`;
   const names = [
-    ["AB-123-CD", "Peugeot", "308", "Thomas Martin", "Carrosserie", "En cours de réparation"],
-    ["GH-456-JK", "Renault", "Clio V", "Sophie Bernard", "Mécanique", "En attente de pièces"],
+    ["AB-123-CD", "Peugeot", "308", "Thomas Martin", "Réparation carrosserie", "En cours de réparation"],
+    ["GH-456-JK", "Renault", "Clio V", "Sophie Bernard", "Intervention mécanique", "En attente de pièces"],
     ["LM-789-NP", "Volkswagen", "Golf VII", "Julien Dubois", "Pare-brise", "Terminée"],
-    ["QR-234-ST", "Citroën", "C3", "Marie Lefebvre", "Carrosserie", "À faire"],
-    ["UV-567-WX", "Audi", "A3 Sportback", "Pierre Moreau", "Carrosserie", "En cours de réparation"],
+    ["QR-234-ST", "Citroën", "C3", "Marie Lefebvre", "Réparation carrosserie", "À faire"],
+    ["UV-567-WX", "Audi", "A3 Sportback", "Pierre Moreau", "Réparation carrosserie", "En cours de réparation"],
     ["YZ-890-AB", "Toyota", "Yaris", "Émilie Laurent", "Pare-brise", "Terminée"],
-    ["CD-345-EF", "BMW", "Série 1", "Antoine Petit", "Mécanique", "En attente de pièces"],
-    ["GH-678-IJ", "Dacia", "Duster", "Isabelle Leroy", "Carrosserie", "À faire"],
+    ["CD-345-EF", "BMW", "Série 1", "Antoine Petit", "Intervention mécanique", "En attente de pièces"],
+    ["GH-678-IJ", "Dacia", "Duster", "Isabelle Leroy", "Réparation carrosserie", "À faire"],
   ];
   const cases: Case[] = names.map((n, i) => ({
     id: `demo-${i}`,
@@ -531,13 +601,13 @@ export function makeDemo(now: Date = new Date()): WorkshopData {
     .flatMap((c) => {
       const i = Number(c.id.split("-")[1]);
       const n = names[i];
-      const category = n?.[4] ?? "Carrosserie";
+      const category = n?.[4] ?? "Réparation carrosserie";
       return [
         {
           id: `t-${i}-1`,
           case_id: c.id,
           title:
-            category === "Mécanique"
+            category === "Intervention mécanique"
               ? "Diagnostic et contrôle du freinage"
               : category === "Pare-brise"
                 ? "Remplacement du pare-brise"
@@ -549,24 +619,26 @@ export function makeDemo(now: Date = new Date()): WorkshopData {
           part: "",
           delivery_date: null,
           notes: "",
+          ...taskDefaults,
           ...demoPlan(`t-${i}-1`, "Terminée", monday),
         },
         {
           id: `t-${i}-2`,
           case_id: c.id,
           title:
-            category === "Mécanique"
+            category === "Intervention mécanique"
               ? "Remplacement des plaquettes avant"
               : category === "Pare-brise"
                 ? "Recalibrage de la caméra"
                 : "Peinture et finition",
           description: "Contrôle final et nettoyage de la zone d’intervention.",
-          category: category === "Carrosserie" ? "Peinture" : category,
+          category: category === "Réparation carrosserie" ? "Peinture" : category,
           assignee_id: i % 2 ? "person-2" : "person-1",
           status: (n?.[5] ?? "À faire") as TaskStatus,
-          part: category === "Mécanique" ? "Jeu de plaquettes avant" : "",
-          delivery_date: category === "Mécanique" ? "2026-12-11" : null,
+          part: category === "Intervention mécanique" ? "Jeu de plaquettes avant" : "",
+          delivery_date: category === "Intervention mécanique" ? "2026-12-11" : null,
           notes: "",
+          ...taskDefaults,
           ...demoPlan(`t-${i}-2`, (n?.[5] ?? "À faire") as TaskStatus, monday),
         },
       ];
@@ -580,6 +652,7 @@ export function makeDemo(now: Date = new Date()): WorkshopData {
       { id: "person-3", display_name: "Camille Durand" },
     ],
     events: [],
+    categories: [...taskCategories],
     absences: [
       { id: "absence-demo", person_id: "person-2", kind: "Congé", start_date: fridayKey, end_date: fridayKey, note: "Congé posé" },
     ],
