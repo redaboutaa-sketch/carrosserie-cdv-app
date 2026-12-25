@@ -67,6 +67,7 @@ export type Database = {
           mileage: number
           model: string
           notes: string
+          number: number
           phone: string
           plate: string
           quality_checked_at: string | null
@@ -98,6 +99,7 @@ export type Database = {
           mileage?: number
           model: string
           notes?: string
+          number?: number
           phone?: string
           plate: string
           quality_checked_at?: string | null
@@ -128,6 +130,7 @@ export type Database = {
           mileage?: number
           model?: string
           notes?: string
+          number?: number
           phone?: string
           plate?: string
           quality_checked_at?: string | null
@@ -330,6 +333,283 @@ export type Database = {
         Relationships: [
           {
             foreignKeyName: "expertise_reports_case_id_fkey"
+            columns: ["case_id"]
+            isOneToOne: false
+            referencedRelation: "cases"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      inspection_checklist: {
+        Row: {
+          active: boolean
+          id: string
+          label: string
+          position: number
+          scope: string
+        }
+        ComputedFields: never
+        Insert: {
+          active?: boolean
+          id?: string
+          label: string
+          position?: number
+          scope?: string
+        }
+        Update: {
+          active?: boolean
+          id?: string
+          label?: string
+          position?: number
+          scope?: string
+        }
+        Relationships: []
+      }
+      inspection_emails: {
+        Row: {
+          created_at: string
+          created_by: string
+          error: string
+          id: string
+          inspection_id: string
+          provider_id: string
+          recipient: string
+          status: string
+        }
+        ComputedFields: never
+        Insert: {
+          created_at?: string
+          created_by: string
+          error?: string
+          id?: string
+          inspection_id: string
+          provider_id?: string
+          recipient: string
+          status?: string
+        }
+        Update: {
+          created_at?: string
+          created_by?: string
+          error?: string
+          id?: string
+          inspection_id?: string
+          provider_id?: string
+          recipient?: string
+          status?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "inspection_emails_inspection_id_fkey"
+            columns: ["inspection_id"]
+            isOneToOne: false
+            referencedRelation: "inspections"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      inspection_events: {
+        Row: {
+          action: string
+          actor_id: string | null
+          case_id: string
+          created_at: string
+          detail: string
+          id: number
+          inspection_id: string
+          kind: string
+          version: number
+        }
+        ComputedFields: never
+        Insert: {
+          action: string
+          actor_id?: string | null
+          case_id: string
+          created_at?: string
+          detail?: string
+          id?: number
+          inspection_id: string
+          kind: string
+          version: number
+        }
+        Update: {
+          action?: string
+          actor_id?: string | null
+          case_id?: string
+          created_at?: string
+          detail?: string
+          id?: number
+          inspection_id?: string
+          kind?: string
+          version?: number
+        }
+        Relationships: [
+          {
+            foreignKeyName: "inspection_events_case_id_fkey"
+            columns: ["case_id"]
+            isOneToOne: false
+            referencedRelation: "cases"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      inspection_photos: {
+        Row: {
+          created_by: string | null
+          damage_id: string | null
+          id: string
+          inspection_id: string
+          path: string
+          slot: string
+          taken_at: string
+        }
+        ComputedFields: never
+        Insert: {
+          created_by?: string | null
+          damage_id?: string | null
+          id?: string
+          inspection_id: string
+          path: string
+          slot: string
+          taken_at?: string
+        }
+        Update: {
+          created_by?: string | null
+          damage_id?: string | null
+          id?: string
+          inspection_id?: string
+          path?: string
+          slot?: string
+          taken_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "inspection_photos_inspection_id_fkey"
+            columns: ["inspection_id"]
+            isOneToOne: false
+            referencedRelation: "inspections"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      inspection_signatures: {
+        Row: {
+          actor_id: string
+          consent_text: string
+          id: string
+          image: string
+          inspection_id: string
+          name: string
+          party: string
+          provider: string
+          provider_reference: string
+          quality: string
+          signed_at: string
+        }
+        ComputedFields: never
+        Insert: {
+          actor_id: string
+          consent_text: string
+          id?: string
+          image: string
+          inspection_id: string
+          name: string
+          party: string
+          provider?: string
+          provider_reference?: string
+          quality?: string
+          signed_at: string
+        }
+        Update: {
+          actor_id?: string
+          consent_text?: string
+          id?: string
+          image?: string
+          inspection_id?: string
+          name?: string
+          party?: string
+          provider?: string
+          provider_reference?: string
+          quality?: string
+          signed_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "inspection_signatures_inspection_id_fkey"
+            columns: ["inspection_id"]
+            isOneToOne: false
+            referencedRelation: "inspections"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      inspections: {
+        Row: {
+          case_id: string
+          content_sha256: string | null
+          correction_reason: string
+          created_at: string
+          created_by: string | null
+          data: Json
+          id: string
+          kind: string
+          pdf_path: string | null
+          pdf_sha256: string | null
+          pdf_size: number | null
+          previous_id: string | null
+          reception_id: string | null
+          revision: number
+          signed_at: string | null
+          snapshot: Json | null
+          status: string
+          updated_at: string
+          version: number
+        }
+        ComputedFields: never
+        Insert: {
+          case_id: string
+          content_sha256?: string | null
+          correction_reason?: string
+          created_at?: string
+          created_by?: string | null
+          data?: Json
+          id?: string
+          kind: string
+          pdf_path?: string | null
+          pdf_sha256?: string | null
+          pdf_size?: number | null
+          previous_id?: string | null
+          reception_id?: string | null
+          revision?: number
+          signed_at?: string | null
+          snapshot?: Json | null
+          status?: string
+          updated_at?: string
+          version?: number
+        }
+        Update: {
+          case_id?: string
+          content_sha256?: string | null
+          correction_reason?: string
+          created_at?: string
+          created_by?: string | null
+          data?: Json
+          id?: string
+          kind?: string
+          pdf_path?: string | null
+          pdf_sha256?: string | null
+          pdf_size?: number | null
+          previous_id?: string | null
+          reception_id?: string | null
+          revision?: number
+          signed_at?: string | null
+          snapshot?: Json | null
+          status?: string
+          updated_at?: string
+          version?: number
+        }
+        Relationships: [
+          {
+            foreignKeyName: "inspections_case_id_fkey"
             columns: ["case_id"]
             isOneToOne: false
             referencedRelation: "cases"
@@ -1635,6 +1915,31 @@ export type Database = {
       }
     }
     Functions: {
+      add_inspection_photo: {
+        Args: { p_damage?: string; p_id: string; p_path: string; p_slot: string }
+        Returns: string
+      }
+      attach_inspection_pdf: {
+        Args: { p_actor: string; p_id: string; p_path: string; p_sha256: string; p_size: number }
+        Returns: boolean
+      }
+      check_inspection: { Args: { p_id: string }; Returns: boolean }
+      claim_inspection_email: { Args: { p_id: string; p_recipient: string }; Returns: string }
+      discard_inspection: { Args: { p_id: string }; Returns: undefined }
+      finish_inspection_email: {
+        Args: { p_email: string; p_error?: string; p_provider_id?: string; p_status: string }
+        Returns: undefined
+      }
+      inspection_context: { Args: { p_case: string }; Returns: Json }
+      remove_inspection_photo: { Args: { p_photo: string }; Returns: undefined }
+      revise_inspection: { Args: { p_id: string; p_reason: string }; Returns: string }
+      save_inspection: { Args: { p_data: Json; p_id: string; p_revision: number }; Returns: number }
+      save_inspection_checklist: { Args: { p_items: Json }; Returns: undefined }
+      sign_inspection: {
+        Args: { p_client: Json; p_id: string; p_photos: string[]; p_revision: number; p_staff: Json }
+        Returns: undefined
+      }
+      start_inspection: { Args: { p_case: string; p_kind: string }; Returns: string }
       adjust_stock: { Args: { p_data: Json; p_id: string }; Returns: string }
       can_read_case: { Args: { c: string }; Returns: boolean }
       case_action: {

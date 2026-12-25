@@ -56,6 +56,8 @@ export const defaultPlanning: PlanningSettings = {
 };
 export type Case = {
   id: string;
+  /** Numéro de dossier attribué par la base. */
+  number?: number;
   vehicle_id?: string | null;
   plate: string;
   brand: string;

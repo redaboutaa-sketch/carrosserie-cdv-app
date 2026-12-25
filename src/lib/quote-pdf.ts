@@ -18,12 +18,13 @@ import {
 import logoAsset from "@/assets/logo-carrosserie-vendeville.png.asset.json";
 
 /** Remplace les espaces fines/insécables et caractères hors WinAnsi pour un rendu propre en police standard PDF. */
-const clean = (s: string) =>
+export const cleanText = (s: string) =>
   s
     .replace(/\u202f|\u00a0/g, " ")
     .replace(/\u2019|\u2018/g, "'")
     .replace(/\u2013|\u2014/g, "-")
     .replace(/\u2212/g, "-");
+const clean = cleanText;
 const num = (n: number) =>
   clean(n.toLocaleString("fr-FR", { minimumFractionDigits: 2, maximumFractionDigits: 2 }));
 const eur = (n: number) => `${num(n)} €`;
@@ -67,7 +68,7 @@ const MUTED = [82, 100, 117] as const;
 
 let cachedLogo: Promise<Uint8Array | null> | null = null;
 
-function loadLogoBytes(): Promise<Uint8Array | null> {
+export function loadLogoBytes(): Promise<Uint8Array | null> {
   if (cachedLogo) return cachedLogo;
   cachedLogo = (async () => {
     try {

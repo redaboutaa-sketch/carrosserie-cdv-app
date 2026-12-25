@@ -35,7 +35,7 @@ dans `/opt/carrosserie-cdv-app/supabase/.env`).
 ```bash
 cd /opt/carrosserie-cdv-app/supabase        # copie de supabase/docker + docker-compose.cdv.yml
 docker compose up -d                        # COMPOSE_FILE=docker-compose.yml:docker-compose.kong.yml:docker-compose.cdv.yml
-/opt/carrosserie-cdv-app/db/migrate.sh      # migrations Drizzle 0000→0018, une seule fois chacune (cdv_ops.applied_migrations)
+/opt/carrosserie-cdv-app/db/migrate.sh      # migrations Drizzle 0000→0025, une seule fois chacune (cdv_ops.applied_migrations)
 docker exec -i cdvapp-sb-db psql -U postgres -h localhost -d postgres < /opt/carrosserie-cdv-app/db/bootstrap.sql
 /opt/carrosserie-cdv-app/scripts/enable-supabase-proxy.sh   # quand le DNS « supabase » existe
 ```
@@ -224,3 +224,18 @@ Entre la migration et la mise en service, garder `scripts/maintenance.sh on` : l
 `.github/workflows/ci.yml`, sur chaque PR et sur `main` : types, tests unitaires, build, accès anonyme fermé, puis migrations et
 tests de permissions sur un Supabase jetable. Aucun secret GitHub. La CI ne déploie pas : la mise en production reste
 `scripts/deploy.sh main` sur le VPS, après accord du propriétaire.
+
+## États des lieux (migration 0025)
+
+- Tables `inspections`, `inspection_photos`, `inspection_signatures`, `inspection_events`, `inspection_emails`, `inspection_checklist`, et
+  numéro de dossier `cases.number` attribué aux dossiers existants par ordre de création. Lecture réservée à l'accueil, au chef d'atelier et
+  à l'administration ; aucune écriture directe, y compris avec `service_role` (`bootstrap.sql` retire ces droits après son `GRANT ALL`).
+- Bucket privé `etats-des-lieux` (JPEG et PDF, 25 Mio), créé par la migration et compris dans `backup.sh` / `restore.sh`.
+- Signature : la base fige le contenu, l'identité, le consentement, l'heure et une empreinte SHA-256, puis le serveur génère le PDF, le dépose
+  et enregistre son empreinte. Si le PDF échoue, la signature reste valable et le bouton « Préparer le PDF signé » relance la génération.
+- C'est un tracé recueilli dans l'application, pas une signature électronique qualifiée. `inspection_signatures.provider` et
+  `provider_reference` sont prévus pour un prestataire.
+- E-mails : mêmes réglages Brevo que les devis (`BREVO_SANDBOX` compris). Un PDF de plus de 3,9 Mo n'est pas envoyé, il reste téléchargeable.
+
+Retour arrière : `scripts/rollback.sh previous`. La migration n'ajoute que des objets : l'ancienne version de l'application fonctionne sans y
+toucher, et les fiches déjà signées restent en base.
