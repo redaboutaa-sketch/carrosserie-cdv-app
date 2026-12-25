@@ -1,6 +1,8 @@
 import { Check } from "lucide-react";
 import { useWorkshop } from "@/components/workshop-provider";
-import { assignablePeople, type Person, type Task } from "@/lib/workshop";
+import type { Person, Task } from "@/lib/workshop";
+import { dayKey } from "@/lib/planning";
+import { suggestPeople } from "@/lib/pilotage";
 import { roleLabels } from "@/lib/roles";
 import { usePilotage } from "./use-pilotage";
 
@@ -48,6 +50,23 @@ export function PeoplePicker({
   );
 }
 
+/** Personnes affectables : la spécialité adaptée d’abord, les absents signalés. Personne n’est écarté. */
+export function PersonOptions({ task }: { task: Parameters<typeof suggestPeople>[0] }) {
+  const w = useWorkshop();
+  const list = suggestPeople(task, w.data, dayKey(new Date()));
+  const option = ({ person: p, absent }: (typeof list)[number]) => (
+    <option key={p.id} value={p.id}>{p.display_name}{p.assignable === false ? " (indisponible)" : absent ? " (absent)" : ""}</option>
+  );
+  const fit = list.filter((x) => x.match);
+  if (!fit.length) return <>{list.map(option)}</>;
+  return (
+    <>
+      <optgroup label="Spécialité adaptée">{fit.map(option)}</optgroup>
+      {fit.length < list.length && <optgroup label="Autres collaborateurs">{list.filter((x) => !x.match).map(option)}</optgroup>}
+    </>
+  );
+}
+
 /** Affectation en un geste depuis une carte ou une liste. */
 export function QuickAssign({ task, disabled }: { task: Task; disabled?: boolean }) {
   const w = useWorkshop();
@@ -62,12 +81,7 @@ export function QuickAssign({ task, disabled }: { task: Task; disabled?: boolean
       onChange={(e) => void assign(task, e.target.value)}
     >
       <option value="">À affecter</option>
-      {assignablePeople(w.data.people, task.assignee_id).map((p) => (
-        <option key={p.id} value={p.id}>
-          {p.display_name}
-          {p.assignable === false ? " (indisponible)" : ""}
-        </option>
-      ))}
+      <PersonOptions task={task} />
     </select>
   );
 }

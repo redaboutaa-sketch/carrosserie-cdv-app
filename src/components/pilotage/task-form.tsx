@@ -8,7 +8,7 @@ import { minutesOf, taskSlot, timeOf, toIso } from "@/lib/planning";
 import { assignmentWarnings, dependencyChoices, type TaskInput } from "@/lib/pilotage";
 import { damageTypes, numbered } from "@/lib/inspections";
 import { viewLabels } from "@/lib/vehicle-silhouettes";
-import { PeoplePicker } from "./people";
+import { PeoplePicker, PersonOptions } from "./people";
 import { useReception } from "./reception";
 import { usePilotage } from "./use-pilotage";
 
@@ -96,7 +96,7 @@ export function TaskForm({ caseId, task, prefill, onDone }: { caseId: string; ta
           <span>Technicien principal</span>
           <select value={f.assignee} disabled={!lead} onChange={(e) => set({ assignee: e.target.value, ...(e.target.value ? {} : { members: [] }) })}>
             <option value="">À affecter plus tard</option>
-            {assignablePeople(w.data.people, task?.assignee_id).map((p) => <option key={p.id} value={p.id}>{p.display_name}</option>)}
+            <PersonOptions task={{ category: f.category, planned_start: start || null, assignee_id: task?.assignee_id ?? null }} />
           </select>
         </label>
         <label className="form-field">

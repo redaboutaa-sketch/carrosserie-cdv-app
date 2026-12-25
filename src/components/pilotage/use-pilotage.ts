@@ -1,7 +1,8 @@
 import { useServerFn } from "@tanstack/react-start";
 import { toast } from "sonner";
 import { supabase } from "@/lib/supabase";
-import { finishTask } from "@/lib/ready-email.functions";
+import { preparePhoto } from "@/lib/photo";
+import { checkQuality } from "@/lib/ready-email.functions";
 import { useWorkshop } from "@/components/workshop-provider";
 import {
   assignmentWarnings,
@@ -12,7 +13,7 @@ import {
   type TaskCommand,
   type TaskInput,
 } from "@/lib/pilotage";
-import type { Task } from "@/lib/workshop";
+import { demoAction, type Task } from "@/lib/workshop";
 
 const done: Record<TaskCommand, string> = {
   start: "Chronomètre démarré",
@@ -23,10 +24,12 @@ const done: Record<TaskCommand, string> = {
   reopen: "Intervention rouverte",
 };
 
+export type Rework = { reopen: string[]; create: { title: string; category: string; assignee_id: string; planned_minutes: string; priority: "haute" } | null };
+
 /** Écritures du pilotage. Chaque appel renvoie `true` s’il a abouti ; l’erreur est déjà affichée sinon. */
 export function usePilotage() {
   const w = useWorkshop();
-  const runFinish = useServerFn(finishTask);
+  const runCheck = useServerFn(checkQuality);
   const attempt = async (promise: Promise<void>) => {
     try {
       await promise;
@@ -68,14 +71,7 @@ export function usePilotage() {
     act: (task: Task, action: TaskCommand, reason = "", parts = false) =>
       attempt(
         w.run(
-          async () => {
-            if (action !== "finish")
-              return supabase.rpc("task_action", { p_id: task.id, p_action: action, p_data: { reason, parts: String(parts) } });
-            const mail = await runFinish({ data: { taskId: task.id } });
-            if (mail.emailStatus === "sent") toast.success(mail.message);
-            else if (mail.message && !["not_ready", "ignored"].includes(mail.emailStatus)) toast.warning(mail.message);
-            return undefined;
-          },
+          () => supabase.rpc("task_action", { p_id: task.id, p_action: action, p_data: { reason, parts: String(parts) } }),
           (d, now) => demoTaskAction(d, task.id, action, reason, parts, now),
           done[action],
         ),
@@ -96,6 +92,27 @@ export function usePilotage() {
           () => supabase.rpc("correct_task_time", { p_task: taskId, p_person: personId, p_minutes: minutes, p_reason: reason }),
           null,
           "Temps corrigé",
+        ),
+      ),
+    /** Contrôle qualité : conforme, le client est prévenu une seule fois ; non conforme, les travaux reprennent. */
+    quality: (caseId: string, ok: boolean, notes: string, photos: File[], rework: Rework = { reopen: [], create: null }) =>
+      attempt(
+        w.run(
+          async () => {
+            const files: string[] = [];
+            for (const photo of photos) {
+              const path = `${caseId}/controle/${crypto.randomUUID()}.jpg`;
+              const { error } = await supabase.storage.from("dossiers").upload(path, (await preparePhoto(photo)).full, { contentType: "image/jpeg" });
+              if (error) throw new Error("La photo n’a pas pu être envoyée. Vérifiez la connexion puis réessayez.");
+              files.push(path);
+            }
+            const mail = await runCheck({ data: { caseId, ok, notes, files, ...rework } });
+            if (mail?.emailStatus === "sent") toast.success("Le client a été prévenu par e-mail");
+            else if (mail) toast.warning(mail.message);
+            return undefined;
+          },
+          ok ? (d, now) => demoAction(d, "quality", caseId, { notes }, now) : null,
+          ok ? "Contrôle conforme · véhicule prêt à restituer" : "Non-conformité enregistrée · travaux à reprendre",
         ),
       ),
     authorizeReturn: (caseId: string, reason: string) =>

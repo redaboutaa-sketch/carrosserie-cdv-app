@@ -73,7 +73,7 @@ export async function sendReadyEmailForCase(
   if (claim.status === "in_progress")
     return { caseId, emailStatus: "in_progress", message: "Un envoi est déjà en cours ; aucun doublon n’a été créé." };
   if (claim.status === "not_ready")
-    return { caseId, emailStatus: "not_ready", message: "Le devis validé et toutes les interventions terminées sont requis." };
+    return { caseId, emailStatus: "not_ready", message: "Aucun e-mail envoyé : le contrôle qualité du véhicule doit d’abord être conforme." };
   if (claim.status === "ignored")
     return { caseId, emailStatus: "ignored", message: "Aucun envoi automatique sur un dossier déjà restitué." };
 

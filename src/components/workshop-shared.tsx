@@ -2,7 +2,7 @@ import {Car,Check,Clock,Package,Wrench,FileClock,Paintbrush,Hammer,Zap,ShieldChe
 import {categorySlug} from '@/lib/planning';
 import type {Case,Task,Priority} from '@/lib/workshop';
 import {caseStatus,progress,priorityLabels} from '@/lib/workshop';
-const badgeKinds:Record<string,[string,typeof Car]>={'Prêt à restituer':['success',Check],'Terminée':['success',Check],'Validée':['success',ShieldCheck],'En attente de pièces':['warning',Package],'Bloquée':['warning',AlertTriangle],'Bloqué':['warning',AlertTriangle],'Devis à valider':['neutral',Clock],'À faire':['neutral',Clock],'À planifier':['neutral',Clock],'Restitué':['neutral',Clock],'À affecter':['neutral',UserPlus],'En pause':['neutral',Pause]};
+const badgeKinds:Record<string,[string,typeof Car]>={'Prêt à restituer':['success',Check],'Terminée':['success',Check],'En attente de contrôle qualité':['warning',ShieldCheck],'Validée':['success',ShieldCheck],'En attente de pièces':['warning',Package],'Bloquée':['warning',AlertTriangle],'Bloqué':['warning',AlertTriangle],'Devis à valider':['neutral',Clock],'À faire':['neutral',Clock],'À planifier':['neutral',Clock],'Restitué':['neutral',Clock],'À affecter':['neutral',UserPlus],'En pause':['neutral',Pause]};
 export function StatusBadge({status}:{status:string}){const [kind,Icon]=badgeKinds[status]??['active',Wrench];return <span className={`badge ${kind}`}><Icon size={12}/>{status}</span>;}
 /** Priorité normale : rien à signaler. */
 export function PriorityBadge({value}:{value:Priority|undefined}){return !value||value==='normale'?null:<span className={`badge prio-${value}`}>{value!=='basse'&&<Zap size={12}/>}{priorityLabels[value]}</span>;}

@@ -1,18 +1,18 @@
 import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
 import { requireStaff } from "@/lib/auth/require-staff";
-import { taskStatuses, readyEmailSubject, readyEmailText } from "@/lib/workshop";
+import { priorities, readyEmailSubject, readyEmailText } from "@/lib/workshop";
 import { sendReadyEmailForCase } from "@/lib/ready-email.server";
 
-const inputSchema = z.object({
-  taskId: z.uuid(),
-  input: z.object({
-    status: z.enum(taskStatuses),
-    part: z.string().max(500),
-    delivery_date: z.union([z.literal(""), z.iso.date()]),
-    notes: z.string().max(3000),
-    block_reason: z.string().max(500).optional(),
-  }),
+const checkSchema = z.object({
+  caseId: z.uuid(),
+  ok: z.boolean(),
+  notes: z.string().max(2000),
+  files: z.array(z.string().max(200)).max(10),
+  reopen: z.array(z.uuid()).max(50),
+  create: z
+    .object({ title: z.string().trim().min(1).max(200), category: z.string().max(60), assignee_id: z.union([z.literal(""), z.uuid()]), planned_minutes: z.string().max(5), priority: z.enum(priorities) })
+    .nullable(),
 });
 const previewSchema = z.object({
   case_id: z.uuid(),
@@ -25,27 +25,27 @@ const previewSchema = z.object({
   status: z.string(),
 });
 
-export const updateTaskStatus = createServerFn({ method: "POST" })
+/** Contrôle qualité. Seul un contrôle conforme prévient le client ; la base garantit un e-mail au plus par dossier. */
+export const checkQuality = createServerFn({ method: "POST" })
   .middleware([requireStaff])
-  .inputValidator((input) => inputSchema.parse(input))
+  .inputValidator((input) => checkSchema.parse(input))
   .handler(async ({ data, context }) => {
-    const { data: caseId, error: actionError } = await context.supabase.rpc("case_action", {
-      p_action: "task_status",
-      p_id: data.taskId,
-      p_data: data.input,
+    const { error } = await context.supabase.rpc("quality_check", {
+      p_case: data.caseId,
+      p_ok: data.ok,
+      p_notes: data.notes,
+      p_files: data.files,
+      p_rework: { reopen: data.reopen, ...(data.create ? { create: data.create } : {}) },
     });
-    if (actionError) throw new Error(actionError.message);
-    return sendReadyEmailForCase(context.supabase, caseId);
-  });
-
-/** Fin d’une intervention : mêmes suites que le changement de statut (e-mail « prêt » après la dernière). */
-export const finishTask = createServerFn({ method: "POST" })
-  .middleware([requireStaff])
-  .inputValidator((input) => z.object({ taskId: z.uuid() }).parse(input))
-  .handler(async ({ data, context }) => {
-    const { data: caseId, error } = await context.supabase.rpc("task_action", { p_id: data.taskId, p_action: "finish" });
     if (error) throw new Error(error.message);
-    return sendReadyEmailForCase(context.supabase, caseId);
+    if (!data.ok) return null;
+    try {
+      return await sendReadyEmailForCase(context.supabase, data.caseId);
+    } catch (cause) {
+      // Le contrôle est enregistré : l’accueil peut encore envoyer l’e-mail depuis le dossier.
+      console.error("E-mail « véhicule prêt » non préparé", cause instanceof Error ? cause.message : cause);
+      return { caseId: data.caseId, emailStatus: "error", message: "La notification client n’a pas pu être préparée." };
+    }
   });
 
 export const sendReadyEmail = createServerFn({ method: "POST" })
