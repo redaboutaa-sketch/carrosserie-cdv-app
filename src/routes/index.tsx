@@ -112,7 +112,7 @@ function Dashboard() {
     <WorkshopShell>
       <div className="page-heading">
         <div><div className="eyebrow"><span className="live-dot" /> LE POINT SUR VOTRE ATELIER</div><h1>Tableau de bord</h1><p>Chaque véhicule, chaque étape. Gardez le contrôle de votre atelier.</p></div>
-        <button className="button primary" onClick={() => w.setNewOpen(true)} disabled={!DEMO_BUILD && !isSupervisor(w.role)}><Plus size={18} /> Enregistrer un véhicule</button>
+        {(DEMO_BUILD || isSupervisor(w.role)) && <Link className="button primary" to="/reception"><Plus size={18} /> Réceptionner un véhicule</Link>}
       </div>
       <div className="date-line"><CalendarDays size={14} /><span>{new Date().toLocaleDateString("fr-FR", { weekday: "long", day: "numeric", month: "long", year: "numeric" })}</span><span className="date-rule" /></div>
       <div className="stats-grid five">{stats.map((stat) => <button key={stat.label} className={`stat-card ${stat.style}`} onClick={() => change({ status: stat.filter })}><div className="stat-top"><span>{stat.label}</span><span className="stat-icon"><stat.icon size={18} /></span></div><div className="stat-value">{String(stat.value).padStart(2, "0")}<ArrowUpRight size={17} /></div><div className="stat-note"><span className="stat-dot" />{stat.note}</div></button>)}</div>

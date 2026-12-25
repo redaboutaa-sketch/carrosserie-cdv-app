@@ -56,8 +56,6 @@ type Context = {
   openAssign: (id: string | null) => void;
   selectedTask: string | null;
   openTask: (id: string | null) => void;
-  newOpen: boolean;
-  setNewOpen: (v: boolean) => void;
   logout: () => Promise<void>;
 };
 const WorkshopContext = createContext<Context | null>(null);
@@ -71,7 +69,6 @@ export function WorkshopProvider({ children }: { children: ReactNode }) {
   const [selected, openCase] = useState<string | null>(null);
   const [selectedTask, openTask] = useState<string | null>(null);
   const [assigning, openAssign] = useState<string | null>(null);
-  const [newOpen, setNewOpen] = useState(false);
   const qc = useQueryClient();
 
   useEffect(() => {
@@ -389,8 +386,6 @@ export function WorkshopProvider({ children }: { children: ReactNode }) {
         },
         selected,
         openCase,
-        newOpen,
-        setNewOpen,
         logout: async () => {
           signingOut.current = true;
           await qc.cancelQueries();

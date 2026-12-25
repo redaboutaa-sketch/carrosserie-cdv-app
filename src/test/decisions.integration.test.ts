@@ -24,7 +24,7 @@ describe.skipIf(!(URL && ANON && SERVICE))("décisions métier", { timeout: 30_0
   let n = 0;
   async function newCase(validated = false) {
     const plate = `${run}-${++n}`.toUpperCase();
-    return ok(await admin().from("cases").insert({ plate, brand: "Marque", model: "Test", client_name: "Client Fictif", quote_validated_at: validated ? new Date().toISOString() : null }).select("id").single()).id as string;
+    return ok(await admin().from("cases").insert({ plate, brand: "Marque", model: "Test", client_name: "Client Fictif", reception_waived_at: new Date().toISOString(), quote_validated_at: validated ? new Date().toISOString() : null }).select("id").single()).id as string;
   }
   const row = async (id: string) => ok(await admin().from("cases").select("*").eq("id", id).single());
   const status = async (id: string) => (ok(await by.accueil.rpc("search_cases", { p_query: (await row(id)).plate })) as { rows: { computed_status: string }[] }).rows[0]?.computed_status;

@@ -29,7 +29,7 @@ describe.skipIf(!(URL && ANON && SERVICE))("pilotage de l’atelier", { timeout:
     ok(
       await admin()
         .from("cases")
-        .insert({ plate, brand: "Marque", model: "Test", client_name: "Client Fictif", quote_validated_at: new Date().toISOString() })
+        .insert({ plate, brand: "Marque", model: "Test", client_name: "Client Fictif", reception_waived_at: new Date().toISOString(), quote_validated_at: new Date().toISOString() })
         .select("id")
         .single(),
     ).id as string;

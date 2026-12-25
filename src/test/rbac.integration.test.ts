@@ -53,8 +53,8 @@ describe.skipIf(!(URL && ANON && SERVICE))("RBAC : droits réels de chaque rôle
     if (customer.error) throw customer.error;
     customerId = customer.data.id;
     const cases = await db.from("cases").insert([
-      { plate: "RB-001-AC", brand: "Marque", model: "A", client_name: "Client Fictif", quote_validated_at: new Date().toISOString() },
-      { plate: "RB-002-AC", brand: "Marque", model: "B", client_name: "Client Fictif", quote_validated_at: new Date().toISOString() },
+      { plate: "RB-001-AC", brand: "Marque", model: "A", client_name: "Client Fictif", reception_waived_at: new Date().toISOString(), quote_validated_at: new Date().toISOString() },
+      { plate: "RB-002-AC", brand: "Marque", model: "B", client_name: "Client Fictif", reception_waived_at: new Date().toISOString(), quote_validated_at: new Date().toISOString() },
     ]).select("id");
     if (cases.error) throw cases.error;
     caseId = cases.data[0]!.id;
@@ -73,6 +73,9 @@ describe.skipIf(!(URL && ANON && SERVICE))("RBAC : droits réels de chaque rôle
     expect(await readers("cases", otherCase)).toEqual(["super_admin", "responsable", "accueil", "administratif", "chef_atelier"]);
     expect(await readers("cases", caseId)).toEqual(["super_admin", "responsable", "accueil", "administratif", "chef_atelier", "peintre"]);
     expect(await allowed((a) => a.client.rpc("edit_case", { p_id: caseId, p_data: { notes: "x" } }))).toEqual(["super_admin", "responsable", "accueil", "administratif", "chef_atelier"]);
+    // Un dossier est toujours relié : la fiche du véhicule existe d’abord.
+    const car = await admin().from("vehicles").upsert({ customer_id: customerId, plate: "RB-003-AC", brand: "M", model: "C" }, { onConflict: "plate_key" });
+    expect(car.error).toBeNull();
     const create = { p_action: "create", p_data: { plate: "RB-003-AC", brand: "M", model: "C", client_name: "Client Fictif" } };
     expect(await allowed((a) => a.client.rpc("case_action", create))).toEqual(["super_admin", "responsable", "accueil", "administratif", "chef_atelier"]);
   });

@@ -52,8 +52,7 @@ export function RegistryPage({
     r = useRegistry();
   const [form, setForm] = useState<"customer" | "vehicle" | null>(null),
     [editing, setEditing] = useState<Customer | Vehicle | null>(null),
-    [owner, setOwner] = useState(""),
-    [entry, setEntry] = useState<Vehicle | null>(null);
+    [owner, setOwner] = useState("");
   const customer = r.data.customers.find((c) => mode === "clients" && c.id === search.id),
     vehicle = r.data.vehicles.find((v) => mode === "vehicules" && v.id === search.id);
   const selected = customer ?? vehicle;
@@ -251,10 +250,14 @@ export function RegistryPage({
                           Les coordonnées de réception sont conservées telles qu’elles étaient lors
                           de chaque entrée.
                         </p>
-                        <button className="button primary" onClick={() => setEntry(vehicle!)}>
+                        <Link
+                          className="button primary"
+                          to="/reception"
+                          search={{ plate: vehicle!.plate }}
+                        >
                           <Plus size={15} />
-                          Nouvelle entrée à l’atelier
-                        </button>
+                          Réceptionner ce véhicule
+                        </Link>
                       </>
                     )}
                     {customer && !owned.length && (
@@ -433,51 +436,6 @@ export function RegistryPage({
                   </button>
                   <button className="button primary" disabled={r.busy}>
                     Enregistrer la fiche
-                  </button>
-                </div>
-              </form>
-            </Modal>
-          )}
-          {entry && (
-            <Modal
-              title="Nouvelle entrée à l’atelier"
-              description={`${entry.plate} · ${entry.brand} ${entry.model}. Un dossier distinct sera créé.`}
-              close={() => setEntry(null)}
-            >
-              <form
-                onSubmit={async (e) => {
-                  e.preventDefault();
-                  const p = Object.fromEntries(new FormData(e.currentTarget)) as Record<
-                    string,
-                    string
-                  >;
-                  try {
-                    await r.createCase(entry.id, p);
-                    setEntry(null);
-                  } catch {}
-                }}
-              >
-                <Field
-                  label="Date d’entrée"
-                  name="entry_date"
-                  type="date"
-                  required
-                  value={new Date().toISOString().slice(0, 10)}
-                />
-                <label className="form-field">
-                  <span>Motif de la visite</span>
-                  <textarea name="reason" rows={3} maxLength={2000} />
-                </label>
-                <label className="form-field">
-                  <span>Notes de réception</span>
-                  <textarea name="notes" rows={2} maxLength={5000} />
-                </label>
-                <div className="modal-actions">
-                  <button type="button" className="button secondary" onClick={() => setEntry(null)}>
-                    Annuler
-                  </button>
-                  <button className="button primary" disabled={r.busy}>
-                    Créer le dossier lié
                   </button>
                 </div>
               </form>

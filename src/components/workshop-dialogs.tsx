@@ -109,68 +109,6 @@ function payload(e: FormEvent<HTMLFormElement>) {
     ),
   );
 }
-export function NewVehicle() {
-  const w = useWorkshop();
-  return (
-    <Modal
-      title="Enregistrer un véhicule"
-      description="Une nouvelle entrée crée un dossier distinct pour ce véhicule."
-      close={() => w.setNewOpen(false)}
-    >
-      <form
-        onSubmit={async (e) => {
-          const p = payload(e);
-          try {
-            await w.action("create", null, p);
-            w.setNewOpen(false);
-          } catch {
-            // erreur déjà signalée par le fournisseur
-          }
-        }}
-      >
-        <div className="form-section-title">Le véhicule</div>
-        <div className="form-grid">
-          <Field label="Immatriculation" name="plate" required />
-          <Field
-            label="Date d’entrée"
-            name="entry_date"
-            type="date"
-            value={new Date().toISOString().slice(0, 10)}
-            required
-          />
-          <Field label="Marque" name="brand" required />
-          <Field label="Modèle" name="model" required />
-          <Field label="Kilométrage" name="mileage" type="number" value="0" />
-        </div>
-        <div className="form-section-title">Le client</div>
-        <div className="form-grid">
-          <Field label="Nom et prénom" name="client_name" required />
-          <Field label="Téléphone" name="phone" type="tel" />
-        </div>
-        <label className="form-field">
-          <span>Motif de la visite</span>
-          <textarea name="reason" maxLength={2000} rows={2} />
-        </label>
-        <label className="form-field">
-          <span>Notes internes</span>
-          <textarea name="notes" maxLength={5000} rows={2} />
-        </label>
-        <p className="form-hint">
-          <Paperclip size={14} /> Vous pourrez ajouter les photos à la réception dans le dossier
-          créé.
-        </p>
-        <div className="modal-actions">
-          <button type="button" className="button secondary" onClick={() => w.setNewOpen(false)}>
-            Annuler
-          </button>
-          <button className="button primary" disabled={w.busy}>
-            Créer le dossier <ArrowRight size={16} />
-          </button>
-        </div>
-      </form>
-    </Modal>
-  );
-}
 function TaskCard({ task, canEdit }: { task: Task; canEdit: boolean }) {
   const w = useWorkshop();
   const [editing, setEditing] = useState(false);

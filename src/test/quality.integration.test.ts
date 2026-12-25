@@ -36,7 +36,7 @@ describe.skipIf(!(URL && ANON && SERVICE))("contrôle qualité", { timeout: 30_0
     const car = ok(await admin().from("vehicles").insert({ customer_id: customer, plate, brand: "Marque", model: "Test" }).select("id").single()).id;
     const c = ok(
       await admin().from("cases")
-        .insert({ vehicle_id: car, plate, brand: "Marque", model: "Test", client_name: "Client Fictif", quote_validated_at: new Date().toISOString() })
+        .insert({ vehicle_id: car, plate, brand: "Marque", model: "Test", client_name: "Client Fictif", reception_waived_at: new Date().toISOString(), quote_validated_at: new Date().toISOString() })
         .select("id").single(),
     ).id as string;
     const t = ok(await by.chef_atelier.rpc("save_task", { p_id: null, p_case: c, p_data: { title: "Peinture fictive", category: "Peinture", assignee_id: ids.peintre } })) as string;

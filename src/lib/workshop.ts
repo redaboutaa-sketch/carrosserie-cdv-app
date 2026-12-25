@@ -120,6 +120,12 @@ export type Case = {
   authorizations?: Authorization[];
   /** Restitution autorisée malgré des travaux ouverts (administration, motif obligatoire). */
   return_override_at?: string | null;
+  /** Travaux autorisés sans état des lieux d’entrée signé. */
+  reception_waived_at?: string | null;
+  reception_waived_by?: string | null;
+  reception_waiver_reason?: string;
+  sent_to_workshop_at?: string | null;
+  sent_to_workshop_by?: string | null;
   return_override_by?: string | null;
   return_override_reason?: string;
   created_at: string;

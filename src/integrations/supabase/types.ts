@@ -260,10 +260,15 @@ export type Database = {
           ready_email_sent_at: string | null
           ready_email_status: string
           reason: string
+          reception_waived_at: string | null
+          reception_waived_by: string | null
+          reception_waiver_reason: string
           return_override_at: string | null
           return_override_by: string | null
           return_override_reason: string
           returned_at: string | null
+          sent_to_workshop_at: string | null
+          sent_to_workshop_by: string | null
           vehicle_id: string | null
         }
         ComputedFields: never
@@ -297,10 +302,15 @@ export type Database = {
           ready_email_sent_at?: string | null
           ready_email_status?: string
           reason?: string
+          reception_waived_at?: string | null
+          reception_waived_by?: string | null
+          reception_waiver_reason?: string
           return_override_at?: string | null
           return_override_by?: string | null
           return_override_reason?: string
           returned_at?: string | null
+          sent_to_workshop_at?: string | null
+          sent_to_workshop_by?: string | null
           vehicle_id?: string | null
         }
         Update: {
@@ -333,10 +343,15 @@ export type Database = {
           ready_email_sent_at?: string | null
           ready_email_status?: string
           reason?: string
+          reception_waived_at?: string | null
+          reception_waived_by?: string | null
+          reception_waiver_reason?: string
           return_override_at?: string | null
           return_override_by?: string | null
           return_override_reason?: string
           returned_at?: string | null
+          sent_to_workshop_at?: string | null
+          sent_to_workshop_by?: string | null
           vehicle_id?: string | null
         }
         Relationships: [
@@ -2677,6 +2692,8 @@ export type Database = {
         Args: { p_data: Json; p_id: string }
         Returns: string
       }
+      receive_vehicle: { Args: { p_data: Json }; Returns: string }
+      reception_ok: { Args: { p_case: string }; Returns: boolean }
       remove_inspection_photo: { Args: { p_photo: string }; Returns: undefined }
       rename_staff: {
         Args: { p_name: string; p_user: string }
@@ -2742,6 +2759,7 @@ export type Database = {
         }
         Returns: Json
       }
+      send_to_workshop: { Args: { p_case: string }; Returns: undefined }
       set_staff_active: {
         Args: { p_active: boolean; p_user: string }
         Returns: undefined
@@ -2792,6 +2810,10 @@ export type Database = {
       update_purchase_order: {
         Args: { p_data: Json; p_id: string }
         Returns: string
+      }
+      waive_reception: {
+        Args: { p_case: string; p_reason: string }
+        Returns: undefined
       }
       work_done: { Args: { p_case: string }; Returns: boolean }
       workshop_pulse: { Args: Record<PropertyKey, never>; Returns: Json }
