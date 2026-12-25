@@ -21,7 +21,7 @@ describe("Atelier : règles métier", () => {
     expect(d.sms.filter((s) => s.case_id === c.id)).toHaveLength(0);
     expect(() => demoAction(d, "return", c.id, {}, "2026-12-10T10:00:00Z")).toThrow();
   });
-  it("la dernière intervention rend le véhicule prêt et crée une notification et un seul SMS", () => {
+  it("la dernière intervention attend le contrôle qualité, qui seul rend le véhicule prêt, avec un seul SMS", () => {
     let d = demoAction(
       makeDemo(),
       "task_status",
@@ -34,11 +34,18 @@ describe("Atelier : règles métier", () => {
         d.cases.find((c) => c.id === "demo-1")!,
         d.tasks,
       ),
-    ).toBe("Prêt à restituer");
+    ).toBe("En attente de contrôle qualité");
+    expect(d.sms.filter((s) => s.case_id === "demo-1")).toHaveLength(0);
+    expect(() => demoAction(d, "return", "demo-1", {}, "2026-12-10T10:00:00Z")).toThrow("contrôle qualité");
+    d = demoAction(d, "quality", "demo-1", {}, "2026-12-10T10:00:30Z");
+    expect(caseStatus(d.cases.find((c) => c.id === "demo-1")!, d.tasks)).toBe("Prêt à restituer");
     expect(
       d.notifications.some((n) => n.title.includes("prêt à restituer") && n.case_id === "demo-1"),
     ).toBe(true);
-    d = demoAction(d, "task_status", "t-1-2", { status: "Terminée" }, "2026-12-10T10:01:00Z");
+    d = demoAction(d, "task_status", "t-1-2", { status: "En cours de réparation" }, "2026-12-10T10:01:00Z");
+    expect(caseStatus(d.cases.find((c) => c.id === "demo-1")!, d.tasks)).toBe("En réparation");
+    d = demoAction(d, "task_status", "t-1-2", { status: "Terminée" }, "2026-12-10T10:02:00Z");
+    d = demoAction(d, "quality", "demo-1", {}, "2026-12-10T10:03:00Z");
     expect(d.sms.filter((s) => s.case_id === "demo-1" && s.automatic)).toHaveLength(1);
   });
   it("pagine les historiques sans perdre ni répéter de ligne", () => {
@@ -77,7 +84,8 @@ describe("Atelier : règles métier", () => {
   it("un numéro absent crée une alerte et pas un envoi réussi", () => {
     const d = makeDemo();
     d.cases.find((c) => c.id === "demo-1")!.phone = "";
-    const r = demoAction(d, "task_status", "t-1-2", { status: "Terminée" }, "2026-12-10T10:00:00Z");
+    const done = demoAction(d, "task_status", "t-1-2", { status: "Terminée" }, "2026-12-10T10:00:00Z");
+    const r = demoAction(done, "quality", "demo-1", {}, "2026-12-10T10:01:00Z");
     expect(r.sms.find((s) => s.case_id === "demo-1")?.status).toBe("Numéro manquant");
   });
 });

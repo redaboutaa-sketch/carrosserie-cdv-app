@@ -6,7 +6,7 @@ import type { Role } from "@/lib/workshop";
 
 /** `supabase` porte les droits de l'appelant : la base décide de ce qu'il peut faire. */
 type Caller = { supabase: SupabaseClient<Database>; userId: string };
-type Result = { ok: true; message: string };
+type Result = { ok: true; message: string; userId?: string };
 
 /** Contrôle des droits par la base AVANT tout usage du client d'administration. */
 async function authorize(caller: Caller, userId?: string, role?: Role) {
@@ -62,7 +62,7 @@ export async function createUser(caller: Caller, p: { name: string; email: strin
     throw new Error(granted.error.message);
   }
   if (p.invite) await log(caller, data.user.id, "invitation");
-  return { ok: true, message: p.invite ? `Compte créé, invitation envoyée à ${p.email}` : "Compte créé, sans invitation pour l’instant" };
+  return { ok: true, userId: data.user.id, message: p.invite ? `Compte créé, invitation envoyée à ${p.email}` : "Compte créé, sans invitation pour l’instant" };
 }
 
 export async function updateUser(caller: Caller, p: { userId: string; name: string; email: string }): Promise<Result> {

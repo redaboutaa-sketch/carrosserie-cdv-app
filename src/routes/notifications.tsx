@@ -132,7 +132,7 @@ function Notifications() {
           <h2>
             <FlaskConical size={16} style={{ display: "inline", marginRight: 8 }} /> Journal des SMS simulés
           </h2>
-          <p>Aucun message réel n’est envoyé. La dernière intervention terminée déclenche un seul enregistrement automatique.</p>
+          <p>Aucun message réel n’est envoyé. Un contrôle qualité conforme déclenche un seul enregistrement automatique.</p>
           {sms.rows.map((s) => (
             <button className="notice-row" key={s.id} onClick={() => w.openCase(s.case_id)}>
               <span className="activity-icon green">

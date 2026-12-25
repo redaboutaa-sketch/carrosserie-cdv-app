@@ -1465,6 +1465,47 @@ export type Database = {
           },
         ]
       }
+      quality_checks: {
+        Row: {
+          actor_id: string | null
+          case_id: string
+          conforming: boolean
+          created_at: string
+          files: string[]
+          id: string
+          notes: string
+          task_ids: string[]
+        }
+        ComputedFields: never
+        Insert: {
+          actor_id?: string | null
+          case_id: string
+          conforming: boolean
+          created_at?: string
+          files?: string[]
+          id?: string
+          notes?: string
+          task_ids?: string[]
+        }
+        Update: {
+          actor_id?: string | null
+          case_id?: string
+          conforming?: boolean
+          created_at?: string
+          files?: string[]
+          id?: string
+          notes?: string
+          task_ids?: string[]
+        }
+        Relationships: [
+          {
+            foreignKeyName: "quality_checks_case_id_fkey"
+            columns: ["case_id"]
+            referencedRelation: "cases"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       quotes: {
         Row: {
           accepted_at: string | null
@@ -1712,6 +1753,35 @@ export type Database = {
             foreignKeyName: "sms_logs_case_id_fkey"
             columns: ["case_id"]
             referencedRelation: "cases"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      staff_skills: {
+        Row: {
+          person_id: string
+          skills: string[]
+          updated_at: string
+          updated_by: string | null
+        }
+        ComputedFields: never
+        Insert: {
+          person_id: string
+          skills?: string[]
+          updated_at?: string
+          updated_by?: string | null
+        }
+        Update: {
+          person_id?: string
+          skills?: string[]
+          updated_at?: string
+          updated_by?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "staff_skills_person_id_fkey"
+            columns: ["person_id"]
+            referencedRelation: "profiles"
             referencedColumns: ["id"]
           },
         ]
@@ -2476,6 +2546,16 @@ export type Database = {
         Args: { p_from: string; p_to: string }
         Returns: Json
       }
+      quality_check: {
+        Args: {
+          p_case: string
+          p_files?: string[]
+          p_notes?: string
+          p_ok: boolean
+          p_rework?: Json
+        }
+        Returns: string
+      }
       quote_action: {
         Args: { p_action: string; p_data: Json; p_id: string }
         Returns: string
@@ -2527,6 +2607,10 @@ export type Database = {
       save_part_request: { Args: { p_data: Json }; Returns: string }
       save_planning_settings: { Args: { p_data: Json }; Returns: undefined }
       save_service_rate: { Args: { p_data: Json }; Returns: string }
+      save_staff_skills: {
+        Args: { p_skills: string[]; p_user: string }
+        Returns: undefined
+      }
       save_supplier: { Args: { p_data: Json; p_id: string }; Returns: string }
       save_task: {
         Args: { p_case: string; p_data: Json; p_id: string }

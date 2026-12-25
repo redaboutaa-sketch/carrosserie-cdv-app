@@ -196,7 +196,7 @@ Rubrique **Utilisateurs** (`/utilisateurs`), visible des administrateurs. Un com
 | Affectation | Oui | Oui | Non | Oui | Non |
 | Mise à jour des interventions | Oui | Oui | Non | Oui | Affectées |
 | Devis et factures | Oui | Oui | Lecture | Non | Non |
-| Contrôle qualité | Oui | Oui | Non | Non | Non |
+| Contrôle qualité | Oui | Oui | Non | Oui | Non |
 | Pièces : achats et stock | Oui | Oui | Oui | Demandes | Ses demandes |
 | Rentabilité, objectifs, tarifs, horaires | Oui | Oui | Non (lecture tarifs et horaires) | Non | Non |
 | Tableau de bord | Global | Global | Dossiers | Atelier | Ses interventions |
@@ -246,7 +246,7 @@ toucher, et les fiches déjà signées restent en base.
   `assignment_log`, `notification_reads`. Colonnes ajoutées à `cases`, `tasks` et `notifications`. Aucune suppression, aucun statut renommé.
 - Aucune écriture directe, y compris avec `service_role` : `bootstrap.sql` retire ces droits après son `GRANT ALL`.
 - Photos et documents d'intervention : bucket `dossiers`, sous `<dossier>/interventions/<intervention>/`, compris dans les sauvegardes.
-- Aucun nouvel e-mail ni SMS. L'e-mail « véhicule prêt » part toujours à la fin de la dernière intervention, comme avant.
+- Aucun nouvel e-mail ni SMS. Depuis la migration 0027, l'e-mail « véhicule prêt » part après le contrôle qualité conforme.
 
 | Action | Administrateur | Chef d'atelier | Accueil | Technicien |
 | --- | --- | --- | --- | --- |
@@ -256,7 +256,8 @@ toucher, et les fiches déjà signées restent en base.
 | Terminer | oui | oui | non | s'il est technicien principal |
 | Valider, rouvrir, corriger un temps | oui | oui | non | non |
 | Commentaires et photos | oui | oui | oui | les siennes |
-| Contrôle qualité, dérogation de restitution, catégories | oui | non | non | non |
+| Contrôle qualité | oui | oui | non | non |
+| Dérogation de restitution, catégories, spécialités | oui | non | non | non |
 
 ### Mise en production et retour arrière
 
@@ -269,3 +270,25 @@ toucher, et les fiches déjà signées restent en base.
 Retour arrière : `scripts/rollback.sh previous`, sans toucher à la base. L'ancienne version a été testée sur la base migrée. Une intervention
 « Bloquée » y garde ce libellé, et les renforts, commentaires et temps par personne restent en base sans être affichés. `db/restore.sh` ne sert
 qu'en cas de perte de données.
+
+## Contrôle qualité, spécialités et aide (migration 0027)
+
+Parcours : travaux terminés → « En attente de contrôle qualité » → contrôle par le chef d'atelier ou un administrateur → « Prêt à restituer »
+et e-mail au client → état des lieux de sortie signé, qui enregistre la restitution.
+
+- `quality_check` est la seule écriture. Conforme : véhicule prêt, un e-mail au plus par dossier (`claim_ready_email` verrouille le dossier).
+  Non conforme : motif obligatoire, photos facultatives (`<dossier>/controle/` dans le bucket `dossiers`), intervention rouverte ou corrective ; aucun e-mail.
+- Après un e-mail envoyé, une reprise des travaux n'en déclenche pas un second : l'écran demande de prévenir le client autrement.
+- Seule la signature de l'état des lieux de sortie enregistre la restitution, sauf dérogation motivée d'un administrateur.
+- `staff_skills` : les spécialités trient les listes d'affectation, elles ne donnent aucun droit.
+- `/aide` : captures dans `public/aide-images`, faites avec des données fictives. Les refaire quand un écran change.
+- Tables ajoutées : `quality_checks`, `staff_skills`, en lecture seule pour tous les rôles, `service_role` compris. Aucune colonne modifiée ; les contrôles
+  déjà validés sont repris dans l'historique.
+
+Effet immédiat de la migration : un véhicule dont les travaux sont finis mais non contrôlés passe de « Prêt à restituer » à « En attente de contrôle qualité ».
+
+Mise en production : mêmes étapes que pour la migration 0026 (sauvegarde, copie de `bootstrap.sql` et `integration-test.sh`, `migrate.sh --dry-run`,
+`migrate.sh`, `deploy.sh`).
+
+Retour arrière : `scripts/rollback.sh previous`, sans toucher à la base. L'ancienne version, testée sur la base migrée, n'envoie plus d'e-mail
+automatique : l'accueil l'envoie depuis le dossier après le contrôle. Son bouton « Enregistrer la restitution » renvoie vers l'état des lieux de sortie.

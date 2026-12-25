@@ -17,6 +17,7 @@ import {
 } from "lucide-react";
 import { toast } from "sonner";
 import { WorkshopShell } from "./workshop-shell";
+import { CaseTeam } from "./pilotage/assign";
 import { useWorkshop } from "./workshop-provider";
 import { useRegistry } from "./registry-provider";
 import { Field, Modal } from "./workshop-dialogs";
@@ -642,7 +643,8 @@ function History({
         </p>
       ) : (
         rows.map((c) => (
-          <button key={c.id} className="registry-history" onClick={() => w.openCase(c.id)}>
+          <div key={c.id}>
+          <button className="registry-history" onClick={() => w.openCase(c.id)}>
             <span>
               <Plate value={c.plate} />
               <b>
@@ -653,6 +655,8 @@ function History({
             <StatusBadge status={caseStatus(c, DEMO_BUILD ? w.data.tasks : (q.data?.tasks ?? []))} />
             <ArrowRight size={15} />
           </button>
+          {!c.returned_at && <CaseTeam c={c} />}
+          </div>
         ))
       )}
       {!rows.length && !q.isError && (

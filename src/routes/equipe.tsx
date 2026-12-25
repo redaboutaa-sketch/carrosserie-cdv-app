@@ -1,10 +1,10 @@
-import { workersOf } from "@/lib/planning";
+import { PersonLoad, Skills } from "@/components/pilotage/person-load";
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { ShieldCheck, Users } from "lucide-react";
 import { WorkshopShell } from "@/components/workshop-shell";
 import { useWorkshop } from "@/components/workshop-provider";
 import { DEMO_BUILD } from "@/lib/demo";
-import { isAdmin } from "@/lib/roles";
+import { isAdmin, isSupervisor } from "@/lib/roles";
 
 export const Route = createFileRoute("/equipe")({
   head: () => ({
@@ -48,7 +48,8 @@ function Team() {
           <section className="person-card" key={p.id}>
             <span className="avatar">{p.display_name.split(" ").map((n) => n[0]).slice(0, 2).join("")}</span>
             <h2>{p.display_name}</h2>
-            <p>{w.data.tasks.filter((t) => workersOf(t).includes(p.id) && t.status !== "Terminée").length} interventions en cours</p>
+            <Skills list={p.skills} />
+            {(DEMO_BUILD || isSupervisor(w.role)) && <PersonLoad id={p.id} />}
           </section>
         ))}
       </div>

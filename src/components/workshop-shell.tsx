@@ -10,7 +10,6 @@ import {
   Users,
   Settings,
   ChevronDown,
-  ArrowUpRight,
   ShieldCheck,
   Menu,
   Car,
@@ -27,6 +26,7 @@ import {
 import { useState, type ReactNode } from "react";
 import { useWorkshop } from "./workshop-provider";
 import { VehicleDetail, NewVehicle } from "./workshop-dialogs";
+import { AssignDialog } from "./pilotage/assign";
 import { TaskSheet } from "./pilotage/task-sheet";
 import logo from "@/assets/logo-carrosserie-vendeville.png.asset.json";
 const nav = [
@@ -44,6 +44,7 @@ const nav = [
   { to: "/equipe" as const, label: "Équipe", icon: Users },
   { to: "/utilisateurs" as const, label: "Utilisateurs", icon: UserCog },
   { to: "/parametres" as const, label: "Paramètres", icon: Settings },
+  { to: "/aide" as const, label: "Aide", icon: HelpCircle },
 ];
 export function WorkshopShell({ children }: { children: ReactNode }) {
   const w = useWorkshop();
@@ -58,9 +59,9 @@ export function WorkshopShell({ children }: { children: ReactNode }) {
     ...(office ? [] : ["/devis", "/parametres"]),
   ];
   const visibleNav = technician
-    ? nav.filter((n) => ["/interventions", "/pieces", "/notifications"].includes(n.to))
+    ? nav.filter((n) => ["/interventions", "/pieces", "/notifications", "/aide"].includes(n.to))
     : nav.filter((n) => !hidden.includes(n.to));
-  const title = technician && !["/pieces", "/notifications"].includes(pathname) ? "Mes interventions" : (nav.find((n) => n.to === pathname)?.label ?? "Atelier");
+  const title = technician && !["/pieces", "/notifications", "/aide"].includes(pathname) ? "Mes interventions" : (nav.find((n) => n.to === pathname)?.label ?? "Atelier");
   return (
     <div className="app-shell">
       <aside className={`sidebar ${mobile ? "mobile-open" : ""}`}>
@@ -97,11 +98,6 @@ export function WorkshopShell({ children }: { children: ReactNode }) {
             <span className="live-dot" />
             Votre atelier, en un coup d’œil.<span>Du premier accueil à la restitution.</span>
           </div>
-          {office && (
-            <Link to="/parametres" className="help-link">
-              <HelpCircle size={16} /> Aide et informations <ArrowUpRight size={14} />
-            </Link>
-          )}
           <div className="user-card">
             <span className="avatar">
               {DEMO_BUILD ? "CD" : (w.user?.email ?? "U").slice(0, 2).toUpperCase()}
@@ -204,7 +200,7 @@ export function WorkshopShell({ children }: { children: ReactNode }) {
           </span>
         </footer>
       </div>
-      {w.selected && <VehicleDetail key={w.selected} id={w.selected} />} {w.selectedTask && <TaskSheet key={w.selectedTask} id={w.selectedTask} />} {w.newOpen && <NewVehicle />}
+      {w.selected && <VehicleDetail key={w.selected} id={w.selected} />} {w.assigning && <AssignDialog key={w.assigning} id={w.assigning} />} {w.selectedTask && <TaskSheet key={w.selectedTask} id={w.selectedTask} />} {w.newOpen && <NewVehicle />}
     </div>
   );
 }

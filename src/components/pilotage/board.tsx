@@ -1,21 +1,22 @@
 import { useState, type DragEvent, type ReactNode } from "react";
 import { getRouteApi, Link } from "@tanstack/react-router";
-import { AlertTriangle, CalendarDays, CheckCheck, Clock, ShieldCheck, UserPlus, Users } from "lucide-react";
+import { AlertTriangle, CalendarDays, Check, CheckCheck, Clock, ShieldCheck, UserPlus, Users } from "lucide-react";
 import { toast } from "sonner";
 import { WorkshopShell } from "@/components/workshop-shell";
 import { useWorkshop } from "@/components/workshop-provider";
 import { Category, Plate, PriorityBadge, Progress, StatusBadge, dateLabel } from "@/components/workshop-shared";
 import { DEMO_BUILD } from "@/lib/demo";
 import { isLead, isSupervisor } from "@/lib/roles";
-import { assignablePeople, caseStatus, priorities, priorityLabels, type Case, type Priority, type Task } from "@/lib/workshop";
+import { assignablePeople, caseStatus, CONTROL, priorities, priorityLabels, type Case, type Priority, type Task } from "@/lib/workshop";
 import { dayKey, durationLabel, elapsedSeconds, isLate, isRunning, nextWorkingDay, occupancy, weekDays, workersOf } from "@/lib/planning";
 import { blockText, boardCounts, byPriority, casePriority, drift, isOpen, needsAssignee, taskState, taskStates, workload, type Focus, type TaskState } from "@/lib/pilotage";
+import { CaseTeam, TaskProgress } from "./assign";
 import { QuickAssign, initials, useNames } from "./people";
 import { CommandDialog, useNow } from "./task-actions";
 import { usePilotage } from "./use-pilotage";
 
 const route = getRouteApi("/interventions");
-const views = { statut: "Par statut", equipe: "Par collaborateur", vehicules: "Par véhicule", temps: "Temps estimé et réel" } as const;
+const views = { statut: "Par statut", equipe: "Par collaborateur", vehicules: "Par véhicule", liste: "Liste", temps: "Temps estimé et réel" } as const;
 type View = keyof typeof views;
 const allowDrop = (e: DragEvent<HTMLElement>) => e.preventDefault();
 
@@ -41,18 +42,19 @@ function Board() {
   const view: View = search.view && search.view in views ? (search.view as View) : "statut";
   const go = (values: Partial<typeof search>) => void navigate({ to: ".", search: (prev) => ({ ...prev, ...values }) });
   const cases = new Map(w.data.cases.filter((c) => !c.returned_at).map((c) => [c.id, c]));
-  const { tasks: all, focus } = boardCounts(w.data, now);
-  const ready = [...cases.values()].filter((c) => caseStatus(c, w.data.tasks) === "Prêt à restituer");
+  const { tasks: all, focus, control, ready } = boardCounts(w.data, now);
+  const vehicleFocus = search.focus === "prets" ? ready : search.focus === "controle" ? control : null;
   const focused = search.focus && search.focus in focus ? (search.focus as Focus) : null;
   const tasks = (focused ? focus[focused] : all)
     .filter((t) => (!search.technician || workersOf(t).includes(search.technician)) && (!search.category || t.category === search.category))
     .sort(byPriority);
 
-  const tiles: { key: Focus | "prets"; label: string; value: number; icon: typeof Clock; style: string }[] = [
+  const tiles: { key: Focus | "controle" | "prets"; label: string; value: number; icon: typeof Clock; style: string }[] = [
     { key: "a-affecter", label: "À affecter", value: focus["a-affecter"].length, icon: UserPlus, style: "blue" },
     { key: "retard", label: "En retard", value: focus.retard.length, icon: Clock, style: "amber" },
     { key: "bloquees", label: "Bloquées", value: focus.bloquees.length, icon: AlertTriangle, style: "amber" },
-    { key: "a-valider", label: "Terminées à valider", value: focus["a-valider"].length, icon: ShieldCheck, style: "blue" },
+    { key: "a-valider", label: "Terminées à valider", value: focus["a-valider"].length, icon: Check, style: "blue" },
+    { key: "controle", label: "Contrôles qualité à faire", value: control.length, icon: ShieldCheck, style: "amber" },
     { key: "prets", label: "Prêts à restituer", value: ready.length, icon: CheckCheck, style: "green" },
   ];
 
@@ -71,7 +73,7 @@ function Board() {
     if (to === "Terminée" && open) {
       const last = !w.data.tasks.some((t) => t.case_id === task.case_id && t.id !== task.id && isOpen(t));
       const text = last
-        ? "C’est la dernière intervention du véhicule : le client recevra l’e-mail « véhicule prêt ». Terminer ?"
+        ? "C’est la dernière intervention : le véhicule passera en attente de contrôle qualité. Terminer ?"
         : "Marquer cette intervention comme terminée ?";
       if (window.confirm(text)) void act(task, "finish");
       return;
@@ -118,9 +120,10 @@ function Board() {
       </div>
       <div className="pil-tiles">
         {tiles.map((t) => {
-          const on = t.key === "prets" ? view === "vehicules" && search.focus === "prets" : focused === t.key;
+          const vehicles = t.key === "prets" || t.key === "controle";
+          const on = vehicles ? view === "vehicules" && search.focus === t.key : focused === t.key;
           return (
-            <button key={t.key} className={`stat-card ${t.style}${on ? " on" : ""}`} aria-pressed={on} onClick={() => go(on ? { focus: undefined } : t.key === "prets" ? { focus: "prets", view: "vehicules" } : { focus: t.key, view: view === "vehicules" ? "statut" : view })}>
+            <button key={t.key} className={`stat-card ${t.style}${on ? " on" : ""}`} aria-pressed={on} onClick={() => go(on ? { focus: undefined } : vehicles ? { focus: t.key, view: "vehicules" } : { focus: t.key, view: view === "vehicules" ? "statut" : view })}>
               <div className="stat-top"><span>{t.label}</span><span className="stat-icon"><t.icon size={18} /></span></div>
               <div className="stat-value">{t.value}</div>
             </button>
@@ -128,7 +131,7 @@ function Board() {
         })}
       </div>
       <div className="vehicle-tabs quote-tabs" role="group" aria-label="Affichage du pilotage">
-        {(Object.keys(views) as View[]).map((v) => <button key={v} aria-pressed={view === v} className={view === v ? "selected" : ""} onClick={() => go({ view: v, ...(search.focus === "prets" ? { focus: undefined } : {}) })}>{views[v]}</button>)}
+        {(Object.keys(views) as View[]).map((v) => <button key={v} aria-pressed={view === v} className={view === v ? "selected" : ""} onClick={() => go({ view: v, ...(vehicleFocus ? { focus: undefined } : {}) })}>{views[v]}</button>)}
       </div>
       <div className="subpage-toolbar">
         <select aria-label="Technicien des interventions" value={search.technician ?? ""} onChange={(e) => go({ technician: e.target.value || undefined })}>
@@ -166,7 +169,8 @@ function Board() {
         </div>
       )}
       {view === "equipe" && <TeamView tasks={tasks.filter(isOpen)} now={now} card={card} onDropTask={(e, id) => { const t = dropped(e); if (t && t.assignee_id !== (id || null) && isOpen(t)) void assign(t, id); }} />}
-      {view === "vehicules" && <VehicleView list={(search.focus === "prets" ? ready : [...cases.values()]).filter((c) => (!search.technician && !search.category) || tasks.some((t) => t.case_id === c.id)).sort(casePriority)} now={now} lead={lead} />}
+      {view === "vehicules" && <VehicleView list={(vehicleFocus ?? [...cases.values()]).filter((c) => (!search.technician && !search.category) || tasks.some((t) => t.case_id === c.id)).sort(casePriority)} now={now} lead={lead} />}
+      {view === "liste" && <ListView tasks={tasks} cases={cases} now={now} lead={lead} />}
       {view === "temps" && <TimeView tasks={tasks} cases={cases} now={now} />}
       {dialog && <CommandDialog task={dialog.task} command={dialog.command} close={() => setDialog(null)} />}
     </div>
@@ -219,6 +223,8 @@ function VehicleView({ list, now, lead }: { list: Case[]; now: number; lead: boo
               <CaseQuickEdit c={c} />
             </div>
             <Progress vehicle={c} tasks={w.data.tasks} />
+            {caseStatus(c, w.data.tasks) === CONTROL && <button className="button primary small" onClick={() => w.openCase(c.id)}><ShieldCheck size={15} /> {lead ? "Faire le contrôle qualité" : "Voir le contrôle qualité"}</button>}
+            <CaseTeam c={c} />
             <p className="pil-muted">{c.client_name}{c.expected_return_date ? ` · restitution prévue le ${dateLabel(c.expected_return_date)}` : " · restitution non fixée"}</p>
             <ul className="pil-lines">
               {tasks.map((t) => (
@@ -254,6 +260,35 @@ export function CaseQuickEdit({ c }: { c: Case }) {
         {priorities.map((p) => <option key={p} value={p}>{priorityLabels[p]}</option>)}
       </select>
     </span>
+  );
+}
+
+/** Toutes les interventions en tableau : affectation directe, statut et progression. */
+function ListView({ tasks, cases, now, lead }: { tasks: Task[]; cases: Map<string, Case>; now: number; lead: boolean }) {
+  const w = useWorkshop();
+  const name = useNames();
+  const rows = [...tasks].sort((a, b) => Number(isOpen(b)) - Number(isOpen(a)));
+  return (
+    <section className="section-card">
+      <div className="table-scroll">
+        <table className="rates-table pil-table pil-list">
+          <thead><tr><th>Véhicule</th><th>Intervention</th><th>Technicien</th><th>Statut</th><th>Progression</th><th>Échéance</th></tr></thead>
+          <tbody>
+            {rows.map((t) => (
+              <tr key={t.id}>
+                <td><button className="text-button" onClick={() => w.openCase(t.case_id)}>{cases.get(t.case_id)?.plate}</button></td>
+                <td><button className="text-button" onClick={() => w.openTask(t.id)}>{t.title}</button>{isLate(t, now) && <span className="badge late">En retard</span>}</td>
+                <td>{isOpen(t) && lead ? <QuickAssign task={t} /> : name(t.assignee_id)}{t.members.length > 0 && <span className="pil-muted">+ {t.members.map((m) => name(m.person_id)).join(", ")}</span>}</td>
+                <td><StatusBadge status={taskState(t)} /></td>
+                <td><TaskProgress task={t} now={now} /></td>
+                <td>{t.due_date ? dateLabel(t.due_date) : "—"}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+      {!rows.length && <div className="empty-small">Aucune intervention dans cette vue.</div>}
+    </section>
   );
 }
 

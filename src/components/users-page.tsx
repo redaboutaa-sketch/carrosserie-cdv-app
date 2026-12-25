@@ -9,9 +9,11 @@ import { useWorkshop } from "@/components/workshop-provider";
 import { Field, Modal } from "@/components/workshop-dialogs";
 import { DEMO_BUILD } from "@/lib/demo";
 import {
-  allRoles, auditLabels, filterStaff, grantableRoles, isAdmin, roleDescriptions, roleLabels, statusLabels,
+  allRoles, auditLabels, filterStaff, grantableRoles, isAdmin, isTechnician, roleDescriptions, roleLabels, statusLabels,
   type AccountStatus, type StaffAccount,
 } from "@/lib/roles";
+import { skillLabels } from "@/lib/pilotage";
+import { PersonLoad, Skills } from "@/components/pilotage/person-load";
 import { supabase } from "@/lib/supabase";
 import { createUser, inviteUser, resetUserPassword, updateUser } from "@/lib/users.functions";
 import type { Role } from "@/lib/workshop";
@@ -31,6 +33,16 @@ function RoleSelect({ roles, value }: { roles: Role[]; value: Role }) {
       </select>
       <small>{roleDescriptions[role]}</small>
     </label>
+  );
+}
+
+function SkillPicker({ value }: { value: string[] }) {
+  return (
+    <fieldset className="pil-checks users-skills">
+      <legend>Spécialités</legend>
+      {Object.entries(skillLabels).map(([k, label]) => <label key={k}><input type="checkbox" name="skills" value={k} defaultChecked={value.includes(k)} /> {label}</label>)}
+      <small>Elles placent la personne en tête des listes d’affectation. Les droits dépendent du rôle, pas des spécialités.</small>
+    </fieldset>
   );
 }
 
@@ -83,6 +95,7 @@ export function UsersPage() {
   const nameOf = (id: string | null) =>
     id ? (staff.find((s) => s.id === id)?.display_name ?? "Ancien compte") : "Administration technique";
   const busy = run.isPending;
+  const skillsOf = (id: string) => w.data.people.find((p) => p.id === id)?.skills ?? [];
 
   function toggle(a: StaffAccount) {
     const active = a.status === "desactive";
@@ -92,9 +105,13 @@ export function UsersPage() {
   function submitNew(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
     const f = new FormData(e.currentTarget);
+    const skills = f.getAll("skills").map(String);
     run.mutate(
-      async () =>
-        (await create({ data: { name: String(f.get("name")), email: String(f.get("email")), role: f.get("role") as Role, invite: f.get("invite") === "on" } })).message,
+      async () => {
+        const made = await create({ data: { name: String(f.get("name")), email: String(f.get("email")), role: f.get("role") as Role, invite: f.get("invite") === "on" } });
+        if (made.userId && skills.length) await rpc(supabase.rpc("save_staff_skills", { p_user: made.userId, p_skills: skills }), "");
+        return made.message;
+      },
       { onSuccess: () => setAdding(false) },
     );
   }
@@ -104,10 +121,12 @@ export function UsersPage() {
     const role = f.get("role") as Role;
     const name = String(f.get("name")).trim();
     const email = String(f.get("email")).trim().toLowerCase();
+    const skills = f.getAll("skills").map(String);
     run.mutate(
       async () => {
         let message = "Compte modifié";
         if (role !== a.role) await rpc(supabase.rpc("set_staff_role", { p_user: a.id, p_role: role }), "");
+        await rpc(supabase.rpc("save_staff_skills", { p_user: a.id, p_skills: skills }), "");
         if (name !== a.display_name || email !== a.email.toLowerCase())
           message = (await update({ data: { userId: a.id, name, email } })).message;
         return message;
@@ -175,6 +194,9 @@ export function UsersPage() {
                   <span>Dernière connexion : {when(a.last_sign_in_at)}</span>
                   <span>Compte créé le {when(a.created_at)}</span>
                 </div>
+                {!DEMO_BUILD && a.role && a.status !== "desactive" && (
+                  <div className="users-work"><Skills list={skillsOf(a.id)} />{(isTechnician(a.role) || w.data.cases.some((c) => !c.returned_at && c.manager_id === a.id)) && <PersonLoad id={a.id} />}</div>
+                )}
                 <div className="users-actions">
                   {a.manageable ? (
                     <>
@@ -220,7 +242,7 @@ export function UsersPage() {
               <tbody>
                 {list.data?.history.map((h) => {
                   const label = (r: string) => roleLabels[r as Role] ?? r;
-                  const detail = h.action === "role" ? `${label(h.old_role)} → ${label(h.new_role)}` : h.action === "creation" ? label(h.new_role) : h.note;
+                  const detail = h.action === "role" ? `${label(h.old_role)} → ${label(h.new_role)}` : h.action === "creation" ? label(h.new_role) : h.action === "specialites" ? h.note.split(", ").map((k) => skillLabels[k] ?? k).join(", ") || "aucune" : h.note;
                   return (
                     <tr key={h.id}>
                       <td>{when(h.created_at)}</td>
@@ -241,6 +263,7 @@ export function UsersPage() {
             <Field label="Prénom et nom" name="name" required />
             <Field label="Adresse e-mail" name="email" type="email" required />
             <RoleSelect roles={roles} value="technicien" />
+            <SkillPicker value={[]} />
             <label className="plan-check"><input type="checkbox" name="invite" defaultChecked /> Envoyer l’invitation par e-mail maintenant</label>
             <div className="modal-actions">
               <button type="button" className="button secondary" onClick={() => setAdding(false)}>Annuler</button>
@@ -255,6 +278,7 @@ export function UsersPage() {
             <Field label="Prénom et nom" name="name" required value={editing.display_name} />
             <Field label="Adresse e-mail" name="email" type="email" required value={editing.email} />
             <RoleSelect roles={roles} value={editing.role ?? "technicien"} />
+            <SkillPicker value={skillsOf(editing.id)} />
             <div className="modal-actions">
               <button type="button" className="button secondary" onClick={() => setEditing(null)}>Annuler</button>
               <button className="button primary" disabled={busy}>{busy ? "Enregistrement…" : "Enregistrer"}</button>

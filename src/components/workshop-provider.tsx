@@ -2,8 +2,6 @@ import { createContext, useContext, useEffect, useRef, useState, type ReactNode 
 import { leaveApp, supabase } from "@/lib/supabase";
 import { DEMO_BUILD } from "@/lib/demo";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { useServerFn } from "@tanstack/react-start";
-import { updateTaskStatus } from "@/lib/ready-email.functions";
 import type { User } from "@supabase/supabase-js";
 import { toast } from "sonner";
 import {
@@ -15,7 +13,6 @@ import {
   toTask,
   type WorkshopData,
   type Role,
-  type TaskStatus,
 } from "@/lib/workshop";
 
 const empty: WorkshopData = {
@@ -53,6 +50,9 @@ type Context = {
   busy: boolean;
   selected: string | null;
   openCase: (id: string | null) => void;
+  /** Fenêtre d’affectation d’un véhicule, ouverte depuis n’importe quelle liste. */
+  assigning: string | null;
+  openAssign: (id: string | null) => void;
   selectedTask: string | null;
   openTask: (id: string | null) => void;
   newOpen: boolean;
@@ -69,9 +69,9 @@ export function WorkshopProvider({ children }: { children: ReactNode }) {
   const signingOut = useRef(false);
   const [selected, openCase] = useState<string | null>(null);
   const [selectedTask, openTask] = useState<string | null>(null);
+  const [assigning, openAssign] = useState<string | null>(null);
   const [newOpen, setNewOpen] = useState(false);
   const qc = useQueryClient();
-  const runTaskStatus = useServerFn(updateTaskStatus);
 
   useEffect(() => {
     let alive = true;
@@ -86,6 +86,7 @@ export function WorkshopProvider({ children }: { children: ReactNode }) {
         qc.clear();
         openCase(null);
         openTask(null);
+        openAssign(null);
         if (!DEMO_BUILD && !signingOut.current) void leaveApp("session");
       }
     });
@@ -154,6 +155,7 @@ export function WorkshopProvider({ children }: { children: ReactNode }) {
         supabase.from("absences").select("id,person_id,kind,start_date,end_date,note").order("start_date").limit(500).abortSignal(signal),
         supabase.rpc("staff_directory").abortSignal(signal),
         supabase.from("task_categories").select("name").eq("active", true).order("position").abortSignal(signal),
+        supabase.from("staff_skills").select("person_id,skills").abortSignal(signal),
       ]);
       // L’accueil et l’encadrement lisent les horaires ; un technicien garde les horaires par défaut.
       const settings = await supabase
@@ -174,7 +176,7 @@ export function WorkshopProvider({ children }: { children: ReactNode }) {
         people: (results[3].data ?? [])
           .map((p) => {
             const account = results[5].data?.find((a) => a.id === p.id);
-            return { ...p, active: !!account, assignable: !!account?.assignable, role: account?.role ?? null };
+            return { ...p, active: !!account, assignable: !!account?.assignable, role: account?.role ?? null, skills: results[7].data?.find((s) => s.person_id === p.id)?.skills ?? [] };
           })
           .sort((a, b) => a.display_name.localeCompare(b.display_name, "fr")),
         categories: (results[6].data ?? []).map((c) => c.name),
@@ -264,6 +266,8 @@ export function WorkshopProvider({ children }: { children: ReactNode }) {
     void qc.invalidateQueries({ queryKey: ["profit"] });
     void qc.invalidateQueries({ queryKey: ["task-detail"] });
     void qc.invalidateQueries({ queryKey: ["assignment-log"] });
+    void qc.invalidateQueries({ queryKey: ["quality-checks"] });
+    void qc.invalidateQueries({ queryKey: ["vehicle-history"] });
   }
   const run: Context["run"] = async (live, demo, success) => {
     setBusy(true);
@@ -303,29 +307,6 @@ export function WorkshopProvider({ children }: { children: ReactNode }) {
     try {
       if (DEMO_BUILD) setDemoData((d) => demoAction(d, a, id, p, new Date().toISOString()));
       else {
-        if (a === "task_status") {
-          const result = await runTaskStatus({
-            data: {
-              taskId: id!,
-              input: {
-                status: (p["status"] ?? "À faire") as TaskStatus,
-                part: p["part"] ?? "",
-                delivery_date: p["delivery_date"] ?? "",
-                notes: p["notes"] ?? "",
-                block_reason: p["block_reason"] ?? "",
-              },
-            },
-          });
-          await qc.invalidateQueries({ queryKey: ["atelier"] });
-          await qc.invalidateQueries({ queryKey: ["case-search"] });
-          void qc.invalidateQueries({ queryKey: ["profit"] });
-          if (result.emailStatus === "not_ready" || result.emailStatus === "ignored")
-            toast.success("Intervention enregistrée");
-          else if (result.emailStatus === "sent") toast.success(`Intervention enregistrée. ${result.message}`);
-          else if (result.message) toast.warning(`Intervention enregistrée. ${result.message}`);
-          else toast.success("Modification enregistrée");
-          return;
-        }
         const { error } =
           a === "case_edit"
             ? await supabase.rpc("edit_case", { p_id: id!, p_data: p })
@@ -359,7 +340,7 @@ export function WorkshopProvider({ children }: { children: ReactNode }) {
             : a === "return"
               ? "Restitution enregistrée"
               : a === "quality"
-                ? "Contrôle qualité validé · restitution possible"
+                ? "Contrôle qualité conforme"
               : a === "sms_retry"
                 ? "SMS simulé enregistré"
                 : a === "task_plan"
@@ -397,6 +378,8 @@ export function WorkshopProvider({ children }: { children: ReactNode }) {
         unread: DEMO_BUILD ? demoData.notifications.filter((n) => !n.read_at).length : (pulse.data?.unread ?? 0),
         selectedTask,
         openTask,
+        assigning,
+        openAssign,
         refresh: () => {
           void qc.invalidateQueries({ queryKey: ["atelier"] });
           void qc.invalidateQueries({ queryKey: ["case-search"] });

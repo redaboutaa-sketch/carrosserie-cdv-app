@@ -12,7 +12,6 @@ import {
   Trash2,
 } from "lucide-react";
 import { toast } from "sonner";
-import { isAdmin } from "@/lib/roles";
 import { supabase } from "@/lib/supabase";
 import {
   accessories as commonAccessories,
@@ -40,7 +39,8 @@ import {
   type Prestation,
 } from "@/lib/inspections";
 import { ReturnOverride } from "@/components/pilotage/case-followup";
-import { caseStatus } from "@/lib/workshop";
+import { QualityPanel } from "@/components/pilotage/quality";
+import { caseStatus, CONTROL, READY } from "@/lib/workshop";
 import {
   bodyLabels,
   bodyTypes,
@@ -111,10 +111,10 @@ export function InspectionEditor({
   const blocker =
     !out || vehicle?.returned_at || vehicle?.return_override_at
       ? null
-      : status !== "Prêt à restituer"
+      : status !== READY && status !== CONTROL
         ? "Toutes les interventions du dossier doivent être terminées"
         : !vehicle?.quality_checked_at
-          ? "Le contrôle qualité du dossier doit être validé par le responsable"
+          ? "Le contrôle qualité du dossier doit être conforme"
           : null;
 
   async function discard() {
@@ -175,7 +175,7 @@ export function InspectionEditor({
           </button>
         </div>
       )}
-      {out && vehicle && (status !== "Prêt à restituer" || vehicle.return_override_at) && (
+      {out && vehicle && (status !== READY || vehicle.return_override_at) && (
         <ReturnOverride c={vehicle} />
       )}
       <nav className="edl-steps" aria-label="Étapes de la fiche">
@@ -791,6 +791,9 @@ function Quality({
           </li>
         ))}
       </ul>
+      {vehicle && caseStatus(vehicle, w.data.tasks) === CONTROL && (
+        <QualityPanel c={vehicle} hint={done < d.checks.length ? "Complétez d’abord la checklist ci-dessus." : undefined} />
+      )}
       {blocker ? (
         <div className="alert-box">
           <ShieldCheck size={22} />
@@ -798,25 +801,6 @@ function Quality({
             <b>{blocker}</b>
             <p>La restitution reste bloquée jusque-là, comme dans le dossier atelier.</p>
           </div>
-          {vehicle &&
-            caseStatus(vehicle, w.data.tasks) === "Prêt à restituer" &&
-            isAdmin(w.role) && (
-              <button
-                type="button"
-                className="button primary"
-                disabled={w.busy || done < d.checks.length}
-                title={done < d.checks.length ? "Complétez d’abord la checklist" : undefined}
-                onClick={() =>
-                  w
-                    .action("quality", vehicle.id, {
-                      notes: "Contrôle fait sur la fiche de restitution",
-                    })
-                    .catch(() => {})
-                }
-              >
-                Valider le contrôle qualité
-              </button>
-            )}
         </div>
       ) : (
         <div className="ready-box">

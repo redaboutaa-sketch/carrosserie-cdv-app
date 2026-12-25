@@ -112,7 +112,20 @@ export function ReturnOverride({ c }: { c: Case }) {
         {admin && <button type="button" className="button secondary small" disabled={w.busy} onClick={() => void authorizeReturn(c.id, "")}><Undo2 size={15} /> Annuler</button>}
       </div>
     );
-  if (!open.length && c.quality_checked_at) return null;
+  const ask = asking && (
+    <ReasonDialog
+      title="Autoriser une restitution sans les étapes habituelles"
+      description="Travaux terminés, contrôle qualité ou état des lieux signé ne seront plus exigés. La dérogation est inscrite au dossier avec votre nom. Elle s’annule si une intervention est ajoutée."
+      label="Motif de la dérogation"
+      confirm="Autoriser la restitution"
+      min={5}
+      busy={w.busy}
+      onConfirm={(reason) => authorizeReturn(c.id, reason)}
+      close={() => setAsking(false)}
+    />
+  );
+  if (!open.length && c.quality_checked_at)
+    return admin ? <p><button type="button" className="text-button" onClick={() => setAsking(true)}>Rendre sans état des lieux signé (dérogation)</button>{ask}</p> : null;
   return (
     <div className="alert-box pil-override">
       <AlertTriangle size={20} />
@@ -121,18 +134,7 @@ export function ReturnOverride({ c }: { c: Case }) {
         <p>{open.length ? open.map((t) => t.title).join(", ") : "Toutes les interventions sont terminées."}{admin ? "" : " · Seul l’administrateur peut autoriser une restitution anticipée."}</p>
       </div>
       {admin && <button type="button" className="button secondary small" onClick={() => setAsking(true)}>Autoriser quand même</button>}
-      {asking && (
-        <ReasonDialog
-          title="Autoriser une restitution anticipée"
-          description="La dérogation est inscrite au dossier avec votre nom. Elle s’annule si une intervention est ajoutée."
-          label="Motif de la dérogation"
-          confirm="Autoriser la restitution"
-          min={5}
-          busy={w.busy}
-          onConfirm={(reason) => authorizeReturn(c.id, reason)}
-          close={() => setAsking(false)}
-        />
-      )}
+      {ask}
     </div>
   );
 }

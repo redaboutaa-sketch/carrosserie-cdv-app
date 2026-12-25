@@ -1,6 +1,6 @@
 import type { Absence, Case, PlanningSettings, Priority, Task, WorkshopData } from "./workshop";
-import { priorities, taskDefaults } from "./workshop";
-import { conflicts, dayKey, isLate, isRunning, isWorkingDay, occupancy, taskSlot, workersOf } from "./planning";
+import { assignablePeople, caseStatus, CONTROL, priorities, READY, taskDefaults } from "./workshop";
+import { absenceOn, conflicts, dayKey, isLate, isRunning, isWorkingDay, occupancy, taskSlot, workersOf } from "./planning";
 
 /** Pilotage de l’atelier : états affichés, tris et alertes. Les règles qui font foi sont dans la base (0026). */
 export const taskStates = ["À affecter", "À faire", "En cours", "En pause", "Bloquée", "Terminée", "Validée"] as const;
@@ -13,6 +13,40 @@ export function taskState(t: Pick<Task, "status" | "assignee_id" | "validated_at
   if (t.status === "En cours de réparation") return isRunning(t) ? "En cours" : "En pause";
   return t.assignee_id ? "À faire" : "À affecter";
 }
+/** Spécialités proposées dans « Utilisateurs ». Elles orientent l’affectation, sans jamais l’empêcher. */
+export const skillLabels: Record<string, string> = {
+  carrosserie: "Carrosserie",
+  peinture: "Peinture",
+  mecanique: "Mécanique",
+  preparation: "Préparation",
+  controle_qualite: "Contrôle qualité",
+};
+/** Spécialité attendue pour une catégorie ; les catégories sont modifiables, on se fie donc aux mots. */
+export function skillFor(category: string): string | null {
+  const c = category.normalize("NFD").replace(/\p{Diacritic}/gu, "").toLowerCase();
+  if (/controle/.test(c)) return "controle_qualite";
+  if (/prepar|nettoy/.test(c)) return "preparation";
+  if (/peint|vernis/.test(c)) return "peinture";
+  if (/mecan|diagnos|rapide|frein|pneu/.test(c)) return "mecanique";
+  if (/carross|debossel|demont|remont|pieces|pare-brise|vitrage/.test(c)) return "carrosserie";
+  return null;
+}
+/** Personnes affectables, celles de la spécialité d’abord, avec leur absence éventuelle le jour prévu. */
+export function suggestPeople(
+  task: Pick<Task, "category" | "planned_start"> & Partial<Pick<Task, "assignee_id">>,
+  data: Pick<WorkshopData, "people" | "absences">,
+  today: string,
+) {
+  const skill = skillFor(task.category);
+  const day = task.planned_start ? dayKey(new Date(task.planned_start)) : today;
+  return assignablePeople(data.people, task.assignee_id)
+    .map((person) => ({ person, match: !!skill && !!person.skills?.includes(skill), absent: !!absenceOn(person.id, day, data.absences) }))
+    .sort((a, b) => Number(b.match) - Number(a.match));
+}
+/** Avancement d’une intervention : terminée = 100 %, sinon temps passé sur temps prévu, plafonné à 95 %. */
+export const taskProgress = (t: Pick<Task, "status" | "planned_minutes">, seconds: number) =>
+  t.status === "Terminée" ? 100 : Math.min(95, Math.round((seconds / 60 / t.planned_minutes) * 100));
+
 export const isOpen = (t: Pick<Task, "status">) => t.status !== "Terminée";
 export const blockText = (t: Pick<Task, "status" | "part" | "block_reason">) =>
   t.status === "En attente de pièces" ? `Pièce attendue : ${t.part || t.block_reason || "référence non renseignée"}` : t.block_reason;
@@ -43,7 +77,7 @@ export function dependencyChoices(taskId: string | null, caseId: string, tasks: 
 export function isForToday(t: Task, nowMs: number) {
   const today = dayKey(new Date(nowMs));
   const day = taskSlot(t)?.day;
-  return t.status === "En cours de réparation" || t.priority === "urgente" || (!!day && day <= today) || (!!t.due_date && t.due_date <= today);
+  return t.status === "En cours de réparation" || t.priority === "urgente" || !day || day <= today || (!!t.due_date && t.due_date <= today);
 }
 
 /** Travail restant d’une personne : temps prévu moins temps déjà passé, partagé entre les personnes affectées. */
@@ -68,8 +102,11 @@ export function boardCounts(data: WorkshopData, nowMs: number) {
   const active = new Map(data.cases.filter((c) => !c.returned_at).map((c) => [c.id, c]));
   const tasks = data.tasks.filter((t) => active.has(t.case_id));
   const idle = (t: Task) => isOpen(t) && needsAssignee(t, data);
+  const cases = [...active.values()];
   return {
     tasks,
+    control: cases.filter((c) => caseStatus(c, data.tasks) === CONTROL),
+    ready: cases.filter((c) => caseStatus(c, data.tasks) === READY),
     focus: {
       "a-affecter": tasks.filter(idle),
       retard: tasks.filter((t) => isLate(t, nowMs)),

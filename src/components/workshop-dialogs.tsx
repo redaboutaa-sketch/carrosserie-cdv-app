@@ -29,11 +29,15 @@ import { previewReadyEmail, sendReadyEmail } from "@/lib/ready-email.functions";
 import { supabase } from "@/lib/supabase";
 import { useWorkshop } from "./workshop-provider";
 import { Plate, PriorityBadge, StatusBadge, Category, Progress, dateLabel } from "./workshop-shared";
-import { caseStatus, smsStatusLabel, taskStatuses, type Task } from "@/lib/workshop";
-import { blockText, taskState } from "@/lib/pilotage";
+import { caseStatus, READY, smsStatusLabel, taskStatuses, type Task } from "@/lib/workshop";
+import { blockText, isOpen, taskState } from "@/lib/pilotage";
 import { workersOf } from "@/lib/planning";
 import { TaskForm, type TaskPrefill } from "./pilotage/task-form";
 import { CaseFollowup, ReturnOverride } from "./pilotage/case-followup";
+import { TaskProgress } from "./pilotage/assign";
+import { QuickAssign } from "./pilotage/people";
+import { QualityPanel } from "./pilotage/quality";
+import { useNow } from "./pilotage/task-actions";
 import { ReceptionPanel } from "./pilotage/reception";
 import { caseLabel } from "@/lib/inspections";
 import { PlanForm, planSummary } from "./plan-form";
@@ -170,6 +174,7 @@ function TaskCard({ task, canEdit }: { task: Task; canEdit: boolean }) {
   const [editing, setEditing] = useState(false);
   const [assigning, setAssigning] = useState(false);
   const [planning, setPlanning] = useState(false);
+  const now = useNow(false);
   const lead = DEMO_BUILD || isLead(w.role);
   const canUpdate = lead || task.assignee_id === w.user?.id;
   return (
@@ -191,6 +196,8 @@ function TaskCard({ task, canEdit }: { task: Task; canEdit: boolean }) {
           <User size={13} />
           {workersOf(task).map((id) => w.data.people.find((p) => p.id === id)?.display_name ?? "Collaborateur").join(", ") || "Non assignée"}
         </span>
+        <TaskProgress task={task} now={now} />
+        {canEdit && lead && isOpen(task) && <QuickAssign task={task} />}
         {task.status === "Bloquée" && <span className="warning-text">{blockText(task)}</span>}
         <button className="text-button" onClick={() => w.openTask(task.id)}>
           Ouvrir l’intervention
@@ -208,7 +215,7 @@ function TaskCard({ task, canEdit }: { task: Task; canEdit: boolean }) {
         )}
         {canEdit && lead && (
           <button className="text-button" onClick={() => setAssigning(!assigning)}>
-            {assigning ? "Fermer" : "Affecter ou modifier"}
+            {assigning ? "Fermer" : "Modifier ou ajouter un renfort"}
           </button>
         )}
         {canEdit && (DEMO_BUILD || isSupervisor(w.role)) && (
@@ -336,10 +343,10 @@ function ReadyEmailControl({ caseId, returned }: { caseId: string; returned: boo
         {status === "Échec" && <p className="warning-text">Échec confirmé : {c.ready_email_error || "Brevo a refusé l’envoi"}.</p>}
         {status === "Résultat à vérifier" && <p className="warning-text">Résultat à vérifier : aucune relance tant que l’envoi précédent n’est pas confirmé.</p>}
         {status === "En cours" && <p>Envoi en cours ; les doubles clics et relances simultanées sont bloqués.</p>}
-        {!status && <p>Le véhicule est prêt. Vérifiez le destinataire et le contenu avant l’envoi.</p>}
+        {!status && <p>Le client n’a pas encore été prévenu. L’accueil peut envoyer l’e-mail d’ici.</p>}
         {c.ready_email_error && !["Échec", "Résultat à vérifier"].includes(status) && <p>{c.ready_email_error}</p>}
       </div>
-      {status !== "Envoyé" && status !== "En cours" && (
+      {isOffice(w.role) && status !== "Envoyé" && status !== "En cours" && (
         <button className="button secondary small" disabled={busy} onClick={status === "Résultat à vérifier" ? confirmSend : openPreview}>
           {busy ? "Veuillez patienter…" : status === "Résultat à vérifier" ? "Vérifier l’envoi précédent" : status === "Échec" || status === "Adresse manquante" ? "Réessayer l’envoi" : returned ? "Prévisualiser l’e-mail de restitution" : "Prévisualiser l’e-mail"}
         </button>
@@ -439,7 +446,7 @@ export function VehicleDetail({ id }: { id: string }) {
         </Link>
       )}
       {!DEMO_BUILD && supervisor && (
-        <Link className="button secondary small generate-quote" to="/etats-des-lieux" search={{ case: c.id, tab: status === "Prêt à restituer" || status === "Restitué" ? "restitution" : "reception" }} onClick={() => w.openCase(null)}>
+        <Link className="button secondary small generate-quote" to="/etats-des-lieux" search={{ case: c.id, tab: status === READY || status === "Restitué" ? "restitution" : "reception" }} onClick={() => w.openCase(null)}>
           <ClipboardCheck size={14} /> État des lieux
         </Link>
       )}
@@ -514,6 +521,7 @@ export function VehicleDetail({ id }: { id: string }) {
               <h3>Suivi des interventions</h3>
               <Progress vehicle={c} tasks={w.data.tasks} />
             </div>
+            <QualityPanel c={c} />
             <CaseFollowup c={c} />
             {!c.quote_validated_at && (
               <div className="alert-box">
@@ -551,37 +559,36 @@ export function VehicleDetail({ id }: { id: string }) {
                 <TaskForm caseId={id} {...(typeof add === "object" ? { prefill: add } : {})} onDone={() => setAdd(false)} />
               </div>
             )}
-            {!DEMO_BUILD && office && ts.length > 0 && (status === "Prêt à restituer" || status === "Restitué") && (
+            {!DEMO_BUILD && supervisor && ts.length > 0 && (status === READY || status === "Restitué") && (
               <ReadyEmailControl caseId={id} returned={status === "Restitué"} />
             )}
-            {(status === "Prêt à restituer" || status === "Restitué") && (
-              <QualityControl caseId={id} />
-            )}
             {supervisor && ts.length > 0 && <ReturnOverride c={c} />}
-            {(status === "Prêt à restituer" || (c.return_override_at && !c.returned_at)) && supervisor && (
+            {(status === READY || (c.return_override_at && !c.returned_at)) && supervisor && (
               <div className="ready-box">
                 <Check size={20} />
                 <div>
-                  <b>{status === "Prêt à restituer" ? "Le véhicule est prêt à être récupéré" : "Restitution anticipée autorisée"}</b>
+                  <b>{status === READY && !c.return_override_at ? "Le véhicule est prêt à être récupéré" : "Restitution anticipée autorisée"}</b>
                   <p>
                     {c.return_override_at
                       ? "La restitution se fera par dérogation ; les chronomètres encore ouverts seront arrêtés."
-                      : c.quality_checked_at
-                      ? "Toutes les interventions sont terminées et le contrôle qualité est validé."
-                      : "Toutes les interventions sont terminées. La restitution sera possible après le contrôle qualité du responsable."}
+                      : "Contrôle qualité conforme. La restitution s’enregistre avec l’état des lieux de sortie signé par le client."}
                   </p>
                 </div>
-                <button
-                  className="button primary small"
-                  disabled={(!c.quality_checked_at && !c.return_override_at) || w.busy}
-                  title={c.quality_checked_at || c.return_override_at ? undefined : "Le contrôle qualité doit d’abord être validé par le responsable"}
+                {!DEMO_BUILD && (
+                  <Link className="button primary small" to="/etats-des-lieux" search={{ case: c.id, tab: "restitution" }} onClick={() => w.openCase(null)}>
+                    <ClipboardCheck size={15} /> État des lieux de sortie
+                  </Link>
+                )}
+                {(DEMO_BUILD || c.return_override_at) && <button
+                  className="button secondary small"
+                  disabled={w.busy}
                   onClick={() => {
                     if (window.confirm("Confirmer la restitution du véhicule au client ?"))
                       w.action("return", id, {}).catch(() => {});
                   }}
                 >
                   Enregistrer la restitution
-                </button>
+                </button>}
               </div>
             )}
           </>
@@ -709,10 +716,10 @@ export function VehicleDetail({ id }: { id: string }) {
               ))}
             {w.data.sms.filter((s) => s.case_id === id).length === 0 && (
               <div className="empty-small">
-                Aucun SMS. Le message sera enregistré après la dernière intervention terminée.
+                Aucun SMS. Le message sera enregistré après un contrôle qualité conforme.
               </div>
             )}
-            {office && ["Prêt à restituer", "Restitué"].includes(status) && (
+            {office && [READY, "Restitué"].includes(status) && (
               <button
                 className="button secondary"
                 onClick={() => {
@@ -837,61 +844,6 @@ function Documents({
           <ArrowRight size={15} />
         </a>
       ))}
-    </div>
-  );
-}
-
-/** Contrôle qualité : validé par le responsable uniquement, obligatoire avant la restitution. */
-function QualityControl({ caseId }: { caseId: string }) {
-  const w = useWorkshop();
-  const [notes, setNotes] = useState("");
-  const c = w.data.cases.find((x) => x.id === caseId);
-  if (!c) return null;
-  const canValidate = DEMO_BUILD || isAdmin(w.role);
-  if (c.quality_checked_at)
-    return (
-      <div className="ready-box quality-box">
-        <ShieldCheck size={20} />
-        <div>
-          <b>Contrôle qualité validé</b>
-          <p>
-            {new Date(c.quality_checked_at).toLocaleString("fr-FR")} ·{" "}
-            {w.data.people.find((p) => p.id === c.quality_checked_by)?.display_name ?? "Responsable"}
-            {c.quality_notes ? ` · ${c.quality_notes}` : ""}
-          </p>
-        </div>
-      </div>
-    );
-  if (c.returned_at) return null;
-  return (
-    <div className="ready-box quality-box pending">
-      <ShieldCheck size={20} />
-      <div>
-        <b>Contrôle qualité à valider</b>
-        <p>
-          {canValidate
-            ? "Vérifiez le véhicule avant sa remise au client. La restitution reste bloquée jusqu’à votre validation."
-            : "La restitution reste bloquée tant que le responsable n’a pas validé le contrôle qualité."}
-        </p>
-        {canValidate && (
-          <textarea
-            aria-label="Remarques du contrôle qualité"
-            placeholder="Remarques (facultatif)"
-            maxLength={2000}
-            value={notes}
-            onChange={(e) => setNotes(e.target.value)}
-          />
-        )}
-      </div>
-      {canValidate && (
-        <button
-          className="button primary small"
-          disabled={w.busy}
-          onClick={() => w.action("quality", caseId, { notes }).catch(() => {})}
-        >
-          Valider le contrôle qualité
-        </button>
-      )}
     </div>
   );
 }

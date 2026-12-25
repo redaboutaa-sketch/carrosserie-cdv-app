@@ -106,7 +106,7 @@ export type Case = {
   quote_method: string | null;
   quote_validated_by: string | null;
   returned_at: string | null;
-  /** Contrôle qualité validé par le responsable : obligatoire avant la restitution. */
+  /** Contrôle qualité conforme : obligatoire avant de prévenir le client et de restituer. */
   quality_checked_at?: string | null;
   quality_checked_by?: string | null;
   quality_notes?: string;
@@ -160,6 +160,8 @@ export type Person = {
   /** Compte actif ; les autres restent connus pour l’historique. */
   active?: boolean;
   role?: Role | null;
+  /** Spécialités, pour orienter l’affectation ; elles ne donnent aucun droit. */
+  skills?: string[];
 };
 /** Comptes actifs, pour le responsable et l’équipe d’un dossier. */
 export const activePeople = (people: Person[]) => people.filter((p) => p.active !== false);
@@ -195,11 +197,15 @@ export function pageOf<T>(rows: T[], page: number, size: number) {
   const from = (Math.max(1, Math.floor(page)) - 1) * size;
   return { rows: rows.slice(from, from + size), total: rows.length };
 }
+export const READY = "Prêt à restituer";
+export const CONTROL = "En attente de contrôle qualité";
+export const caseStatuses = ["Devis à valider", "À planifier", "En réparation", "En attente de pièces", "Bloqué", CONTROL, READY, "Restitué"];
+/** Tous les travaux sont terminés ; le véhicule n’est prêt qu’après un contrôle qualité conforme. */
 export function caseStatus(c: Case, tasks: Task[]): string {
   if (c.returned_at) return "Restitué";
   if (!c.quote_validated_at) return "Devis à valider";
   const ts = tasks.filter((t) => t.case_id === c.id);
-  if (ts.length > 0 && ts.every((t) => t.status === "Terminée")) return "Prêt à restituer";
+  if (ts.length > 0 && ts.every((t) => t.status === "Terminée")) return c.quality_checked_at ? READY : CONTROL;
   if (ts.some((t) => t.status === "En attente de pièces")) return "En attente de pièces";
   if (ts.some((t) => t.status === "Bloquée")) return "Bloqué";
   if (ts.some((t) => t.status === "En cours de réparation" || t.status === "Terminée"))
@@ -456,27 +462,26 @@ export function demoAction(
     });
   }
   if (action === "quality") {
-    if (caseStatus(c, d.tasks) !== "Prêt à restituer")
-      throw Error("Toutes les interventions doivent être terminées");
+    if (![CONTROL, READY].includes(caseStatus(c, d.tasks))) throw Error("Toutes les interventions doivent être terminées");
     if (c.quality_checked_at) throw Error("Le contrôle qualité est déjà validé");
     c.quality_checked_at = now;
     c.quality_checked_by = "demo";
     c.quality_notes = (p["notes"] ?? "").slice(0, 2000);
-    title = "Contrôle qualité validé par le responsable";
+    title = "Contrôle qualité conforme · véhicule prêt à restituer";
     d.notifications.unshift({
       id: `quality-${now}`,
       case_id: c.id,
-      title: `Contrôle qualité validé · restitution possible · ${c.plate}`,
+      title: `Contrôle qualité conforme · véhicule prêt à restituer · ${c.plate}`,
       created_at: now,
       recipient_id: null,
       read_at: null,
     });
   }
   if (action === "return") {
-    if (caseStatus(c, d.tasks) !== "Prêt à restituer" && !c.return_override_at)
+    if (![CONTROL, READY].includes(caseStatus(c, d.tasks)) && !c.return_override_at)
       throw Error("Toutes les interventions doivent être terminées");
     if (!c.quality_checked_at && !c.return_override_at)
-      throw Error("Le contrôle qualité doit être validé par le responsable avant la restitution");
+      throw Error("Le contrôle qualité doit être validé avant la restitution");
     c.returned_at = now;
     title = "Véhicule restitué au client";
   }
@@ -494,8 +499,7 @@ export function demoAction(
     title = "Relance SMS manuelle · mode test";
   }
   if (
-    action === "task_status" &&
-    caseStatus(c, d.tasks) === "Prêt à restituer" &&
+    action === "quality" &&
     !d.sms.some((s) => s.case_id === c?.id && s.automatic)
   ) {
     d.sms.unshift({
@@ -505,14 +509,6 @@ export function demoAction(
       status: c.phone ? "Test enregistré" : "Numéro manquant",
       automatic: true,
       created_at: now,
-    });
-    d.notifications.unshift({
-      id: `ready-${now}`,
-      case_id: c.id,
-      title: `Véhicule prêt à restituer · ${c.plate}`,
-      created_at: now,
-      recipient_id: null,
-      read_at: null,
     });
   }
   d.events.unshift({ id: `event-${now}`, case_id: c.id, title, created_at: now, actor_id: null });
@@ -595,6 +591,8 @@ export function makeDemo(now: Date = new Date()): WorkshopData {
     ready_email_provider_id: "",
     ready_email_error: "",
     ready_email_attempt_id: null,
+    // Golf : contrôle à faire ; Yaris : contrôlée, prête à partir
+    quality_checked_at: i === 5 ? "2026-12-10T08:00:00Z" : null,
   }));
   const tasks: Task[] = cases
     .filter((c) => c.quote_validated_at)
@@ -677,7 +675,7 @@ export function makeDemo(now: Date = new Date()): WorkshopData {
       {
         id: "n1",
         case_id: "demo-2",
-        title: "Volkswagen Golf VII prête à restituer",
+        title: "Volkswagen Golf VII · contrôle qualité à faire",
         created_at: "2026-12-10T08:45:00Z",
         recipient_id: null,
         read_at: null,

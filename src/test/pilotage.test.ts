@@ -1,3 +1,4 @@
+import { skillFor, suggestPeople, taskProgress } from "@/lib/pilotage";
 import { describe, expect, it } from "vitest";
 import {
   assignmentWarnings,
@@ -60,7 +61,8 @@ describe("Pilotage de l’atelier", () => {
     expect(isForToday(task("a", { due_date: "2026-12-18" }), now)).toBe(true);
     expect(isForToday(task("a", { priority: "urgente" }), now)).toBe(true);
     expect(isForToday(task("a", { status: "En cours de réparation" }), now)).toBe(true);
-    expect(isForToday(task("a"), now)).toBe(false);
+    // Affectée sans date : visible dès la connexion
+    expect(isForToday(task("a"), now)).toBe(true);
   });
 
   it("trie par priorité puis par échéance", () => {
@@ -135,5 +137,26 @@ describe("Pilotage de l’atelier", () => {
     expect(scopesFor([{ category: "Intervention mécanique" }, { category: "Pare-brise" }, { category: "Démontage" }]).sort()).toEqual(["carrosserie", "mecanique", "vitrage"]);
     expect(scopesFor([{ category: "Nettoyage" }, { category: "Contrôle qualité" }])).toEqual([]);
     expect(scopesFor([{ category: "Mécanique" }, { category: "Carrosserie" }]).sort()).toEqual(["carrosserie", "mecanique"]);
+  });
+});
+
+describe("Spécialités et progression", () => {
+  it("rattache les catégories aux spécialités, même renommées", () => {
+    expect([ "Peinture", "Débosselage", "Intervention mécanique", "Préparation peinture", "Contrôle qualité", "Autre"].map(skillFor))
+      .toEqual(["peinture", "carrosserie", "mecanique", "preparation", "controle_qualite", null]);
+  });
+  it("place la spécialité d’abord et signale les absents, sans écarter personne", () => {
+    const person = (id: string, skills: string[]) => ({ id, display_name: id, assignable: true, skills });
+    const data = {
+      people: [person("a", []), person("b", ["peinture"])],
+      absences: [{ id: "x", person_id: "b", start_date: "2026-12-10", end_date: "2026-12-11", kind: "Congé" }],
+    } as unknown as Parameters<typeof suggestPeople>[1];
+    const list = suggestPeople({ category: "Peinture", planned_start: null }, data, "2026-12-10");
+    expect(list.map((x) => [x.person.id, x.match, x.absent])).toEqual([["b", true, true], ["a", false, false]]);
+  });
+  it("n’affiche 100 % qu’une fois l’intervention terminée", () => {
+    expect(taskProgress({ status: "En cours de réparation", planned_minutes: 60 }, 1800)).toBe(50);
+    expect(taskProgress({ status: "En cours de réparation", planned_minutes: 60 }, 99999)).toBe(95);
+    expect(taskProgress({ status: "Terminée", planned_minutes: 60 }, 0)).toBe(100);
   });
 });

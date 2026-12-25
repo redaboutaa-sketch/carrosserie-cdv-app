@@ -18,7 +18,7 @@ export const roleDescriptions: Record<Role, string> = {
   super_admin: "Tous les droits, y compris la gestion des administrateurs.",
   responsable: "Gère l’atelier, les devis et factures, les tarifs et les comptes de l’équipe.",
   accueil: "Clients, véhicules, rendez-vous et restitutions ; consulte les devis et factures.",
-  chef_atelier: "Dossiers véhicules, planning, affectation et suivi de toutes les interventions ; consulte les clients.",
+  chef_atelier: "Dossiers véhicules, planning, affectation, suivi des interventions et contrôle qualité ; consulte les clients.",
   technicien: "Uniquement les interventions qui lui sont affectées.",
   carrossier: "Uniquement les interventions qui lui sont affectées.",
   peintre: "Uniquement les interventions qui lui sont affectées.",
@@ -83,4 +83,5 @@ export const auditLabels: Record<string, string> = {
   reinitialisation: "Réinitialisation du mot de passe envoyée",
   desactivation: "Compte désactivé",
   reactivation: "Compte réactivé",
+  specialites: "Spécialités modifiées",
 };

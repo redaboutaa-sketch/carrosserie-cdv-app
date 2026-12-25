@@ -2,7 +2,8 @@ import { isLead } from "@/lib/roles";
 import { useState } from "react";
 import { AlertTriangle } from "lucide-react";
 import { useWorkshop } from "./workshop-provider";
-import { assignablePeople, type Task } from "@/lib/workshop";
+import { PersonOptions } from "./pilotage/people";
+import type { Task } from "@/lib/workshop";
 import { DEMO_BUILD } from "@/lib/demo";
 import { conflicts, dayKey, durationLabel, minutesOf, taskSlot, timeOf, toIso } from "@/lib/planning";
 
@@ -85,9 +86,7 @@ export function PlanForm({ task, onDone }: { task: Task; onDone: () => void }) {
           <span>Salarié affecté</span>
           <select value={assignee} disabled={!DEMO_BUILD && !isLead(w.role)} onChange={(e) => setAssignee(e.target.value)}>
             <option value="">Non assignée</option>
-            {assignablePeople(w.data.people, task.assignee_id).map((p) => (
-              <option key={p.id} value={p.id}>{p.display_name}</option>
-            ))}
+            <PersonOptions task={{ ...task, planned_start: start || null }} />
           </select>
         </label>
         <label className="form-field">

@@ -7,6 +7,9 @@ import { WorkshopShell } from "./workshop-shell";
 import { useWorkshop } from "./workshop-provider";
 import { Modal } from "./workshop-dialogs";
 import { PlanForm, planSummary } from "./plan-form";
+import { CaseTeam, TaskProgress } from "./pilotage/assign";
+import { QuickAssign } from "./pilotage/people";
+import { taskState } from "@/lib/pilotage";
 import { TechnicianWorkspace } from "./technician-workspace";
 import { Category, Plate, StatusBadge } from "./workshop-shared";
 import { type Task } from "@/lib/workshop";
@@ -136,7 +139,7 @@ function Planning() {
         <b>{c.plate} · {task.title}</b>
         <span>{c.brand} {c.model} · {c.client_name}</span>
         <span>
-          {byStation || view !== "jour" ? name(task.assignee_id) : task.workstation || "Sans poste"} · {task.status}
+          {byStation || view !== "jour" ? workersOf(task).map(name).join(", ") || "À affecter" : task.workstation || "Sans poste"} · {taskState(task)}
         </span>
         <span>
           {worked ? `${durationLabel(worked / 60)} travaillé / ` : ""}
@@ -348,11 +351,14 @@ function Planning() {
             {unplanned.map((t) => {
               const c = cases.get(t.case_id);
               return c ? (
-                <button key={t.id} draggable onDragStart={(e) => startDrag(e, t.id, false)} onClick={() => setEditing(t.id)} className={`plan-todo cat-${categorySlug(t.category)}`}>
-                  <b>{c.plate} · {t.title}</b>
-                  <span>{c.brand} {c.model} · {name(t.assignee_id)}</span>
-                  <span>{durationLabel(t.planned_minutes)} · {t.status}{t.urgent ? " · Urgent" : ""}</span>
-                </button>
+                <div key={t.id} className="plan-todo-row">
+                  <button draggable onDragStart={(e) => startDrag(e, t.id, false)} onClick={() => setEditing(t.id)} className={`plan-todo cat-${categorySlug(t.category)}`}>
+                    <b>{c.plate} · {t.title}</b>
+                    <span>{c.brand} {c.model} · {name(t.assignee_id)}</span>
+                    <span>{durationLabel(t.planned_minutes)} · {taskState(t)}{t.urgent ? " · Urgent" : ""}</span>
+                  </button>
+                  {(DEMO_BUILD || isLead(w.role)) && <QuickAssign task={t} />}
+                </div>
               ) : null;
             })}
             {!unplanned.length && <p>Toutes les interventions ouvertes ont un créneau.</p>}
@@ -403,7 +409,7 @@ function Planning() {
         if (!c) return null;
         return (
           <Modal title={editingTask.title} description={planSummary(editingTask)} close={() => setEditing(null)} wide>
-            <div className="detail-summary"><Plate value={c.plate} /><StatusBadge status={editingTask.status} /><Category name={editingTask.category} /></div>
+            <div className="detail-summary"><Plate value={c.plate} /><StatusBadge status={taskState(editingTask)} /><Category name={editingTask.category} /><TaskProgress task={editingTask} now={now} /></div>
             <dl className="plan-facts">
               <div><dt>Véhicule</dt><dd>{c.brand} {c.model}</dd></div>
               <div><dt>Client</dt><dd>{c.client_name}</dd></div>
@@ -415,6 +421,7 @@ function Planning() {
             </dl>
             <button className="text-button" onClick={() => { setEditing(null); w.openTask(editingTask.id); }}>Ouvrir l’intervention <ChevronRight size={13} /></button>{" "}
             <button className="text-button" onClick={() => { setEditing(null); w.openCase(c.id); }}>Ouvrir le dossier du véhicule <ChevronRight size={13} /></button>
+            <div><CaseTeam c={c} /></div>
             <PlanForm key={editingTask.id} task={editingTask} onDone={() => setEditing(null)} />
           </Modal>
         );
