@@ -1,4 +1,5 @@
-import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from "react";
+import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from "react";
+import { useNavigate, useRouterState } from "@tanstack/react-router";
 import { leaveApp, supabase } from "@/lib/supabase";
 import { DEMO_BUILD } from "@/lib/demo";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
@@ -66,7 +67,13 @@ export function WorkshopProvider({ children }: { children: ReactNode }) {
   const [authLoading, setAuthLoading] = useState(true);
   const [busy, setBusy] = useState(false);
   const signingOut = useRef(false);
-  const [selected, openCase] = useState<string | null>(null);
+  // Le dossier ouvert est celui de l’adresse de la page : un lien, un retour ou un rechargement ramènent au même endroit.
+  const navigate = useNavigate();
+  const pathname = useRouterState({ select: (s) => s.location.pathname });
+  const selected = /^\/dossiers\/([^/]+)/.exec(pathname)?.[1] ?? null;
+  const openCase = useCallback((id: string | null) => {
+    if (id) void navigate({ to: "/dossiers/$id", params: { id }, search: {} });
+  }, [navigate]);
   const [selectedTask, openTask] = useState<string | null>(null);
   const [assigning, openAssign] = useState<string | null>(null);
   const qc = useQueryClient();
@@ -82,7 +89,6 @@ export function WorkshopProvider({ children }: { children: ReactNode }) {
       if (event === "SIGNED_OUT") {
         // Session expirée, révoquée ou fermée dans un autre onglet : aucune donnée métier ne reste affichée.
         qc.clear();
-        openCase(null);
         openTask(null);
         openAssign(null);
         if (!DEMO_BUILD && !signingOut.current) void leaveApp("session");
@@ -198,15 +204,17 @@ export function WorkshopProvider({ children }: { children: ReactNode }) {
 
   const detail = useQuery({
     queryKey: ["atelier", user?.id, "detail", selected],
-    enabled: !DEMO_BUILD && !!user && !!role && !!selected,
+    enabled: !DEMO_BUILD && !!user && !!role && !!selected && /^[0-9a-f-]{36}$/i.test(selected),
     queryFn: async ({ signal }): Promise<WorkshopData> => {
       const { data: vehicleCase, error } = await supabase
         .from("cases")
         .select(CASE_COLUMNS)
         .eq("id", selected!)
         .abortSignal(signal)
-        .single();
+        .maybeSingle();
       if (error) throw error;
+      // Dossier inconnu ou non attribué : la page l’indique, sans erreur.
+      if (!vehicleCase) return empty;
       const result: WorkshopData = { ...empty, cases: [toCase(vehicleCase)] };
       for (const table of ["tasks", "events", "sms_logs", "notifications"] as const) {
         const rows: unknown[] = [];

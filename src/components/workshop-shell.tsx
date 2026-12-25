@@ -27,7 +27,6 @@ import {
 } from "lucide-react";
 import { useState, type ReactNode } from "react";
 import { useWorkshop } from "./workshop-provider";
-import { VehicleDetail } from "./workshop-dialogs";
 import { AssignDialog } from "./pilotage/assign";
 import { TaskSheet } from "./pilotage/task-sheet";
 import logo from "@/assets/logo-carrosserie-vendeville.png.asset.json";
@@ -66,7 +65,7 @@ export function WorkshopShell({ children }: { children: ReactNode }) {
   const visibleNav = technician
     ? nav.filter((n) => ["/interventions", "/pieces", "/notifications", "/aide"].includes(n.to))
     : nav.filter((n) => !hidden.includes(n.to));
-  const title = technician && !["/pieces", "/notifications", "/aide"].includes(pathname) ? "Mes interventions" : (nav.find((n) => n.to === pathname)?.label ?? "Atelier");
+  const title = pathname.startsWith("/dossiers/") ? "Dossier véhicule" : technician && !["/pieces", "/notifications", "/aide"].includes(pathname) ? "Mes interventions" : (nav.find((n) => n.to === pathname)?.label ?? "Atelier");
   return (
     <div className="app-shell">
       <aside className={`sidebar ${mobile ? "mobile-open" : ""}`}>
@@ -205,7 +204,7 @@ export function WorkshopShell({ children }: { children: ReactNode }) {
           </span>
         </footer>
       </div>
-      {w.selected && <VehicleDetail key={w.selected} id={w.selected} />} {w.assigning && <AssignDialog key={w.assigning} id={w.assigning} />} {w.selectedTask && <TaskSheet key={w.selectedTask} id={w.selectedTask} />}
+      {w.assigning && <AssignDialog key={w.assigning} id={w.assigning} />} {w.selectedTask && <TaskSheet key={w.selectedTask} id={w.selectedTask} />}
     </div>
   );
 }

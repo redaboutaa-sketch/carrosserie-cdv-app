@@ -147,7 +147,7 @@ export function InspectionEditor({
           className="button secondary"
           onClick={() => void draft.flush().then(close)}
         >
-          <ArrowLeft size={18} /> Liste
+          <ArrowLeft size={18} /> Retour
         </button>
         <div>
           <h1>

@@ -73,7 +73,7 @@ export function CaseFollowup({ c }: { c: Case }) {
         </div>
       ) : (
         <p className="detail-reason">
-          Responsable : {name(c.manager_id)}{c.expected_return_date ? ` · restitution prévue le ${dateLabel(c.expected_return_date)}` : ""} <PriorityBadge value={c.priority} />
+          Responsable : {c.manager_id ? name(c.manager_id) : "à désigner"}{c.expected_return_date ? ` · restitution prévue le ${dateLabel(c.expected_return_date)}` : ""} <PriorityBadge value={c.priority} />
         </p>
       )}
       <div className="pil-team">

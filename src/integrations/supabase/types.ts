@@ -2485,6 +2485,7 @@ export type Database = {
         Returns: string
       }
       case_billing: { Args: { p_case: string }; Returns: Json }
+      case_facts: { Args: { p_cases: string[] }; Returns: Json }
       case_reception: { Args: { p_case: string }; Returns: Json }
       check_inspection: { Args: { p_id: string }; Returns: boolean }
       check_staff_action: {
