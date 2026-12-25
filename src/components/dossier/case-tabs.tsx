@@ -20,7 +20,7 @@ import { DraftDetail, QuoteDetail, QuoteForm, useDrafts, useQuote } from "@/comp
 import { CaseParts } from "@/components/parts-page";
 import { ExpertiseReports } from "@/components/expertise-reports";
 import { Field, payload } from "@/components/workshop-dialogs";
-import { Progress, dateLabel } from "@/components/workshop-shared";
+import { Progress, ReadyBadge, dateLabel } from "@/components/workshop-shared";
 import { PlanForm, planSummary } from "@/components/plan-form";
 import { errorText, startInspection, useInspectionList } from "@/components/inspections/use-inspection";
 import { CaseFollowup, ReturnOverride } from "@/components/pilotage/case-followup";
@@ -32,6 +32,7 @@ import { BillingCheck, InvoicesPanel } from "./billing";
 import { Documents } from "./documents";
 import { EarlyWorkPanel } from "./early-work";
 import { ReadyEmailControl } from "./ready-email";
+import { QuoteWork, useQuoteWork } from "./quote-work";
 import { TaskCard } from "./task-card";
 
 export type TabContext = {
@@ -113,6 +114,7 @@ function TaskLine({ t }: { t: Task }) {
         <b>{t.title}</b>
         <span>{workersOf(t).map(name).join(", ") || "Non affectée"} · {t.status === "Terminée" ? "Terminée" : planSummary(t)}</span>
       </button>
+      <ReadyBadge task={t} />
       <span className={`badge ${t.status === "Terminée" ? "success" : ["Bloquée", "En attente de pièces"].includes(t.status) ? "warning" : "neutral"}`}>{t.status}</span>
     </li>
   );
@@ -231,19 +233,22 @@ function Work({ ctx: { c, supervisor, intent, clear } }: Props) {
   const w = useWorkshop();
   const tasks = useTasks(c);
   const lead = DEMO_BUILD || isLead(w.role);
-  const [add, setAdd] = useState<boolean | TaskPrefill>(intent?.key === "creer");
+  const [add, setAdd] = useState<boolean | TaskPrefill>(false);
+  const work = useQuoteWork(c, supervisor);
   const early = !c.quote_validated_at;
   const canAdd = supervisor && !c.returned_at && (!early || !!c.authorizations?.length);
   const unassigned = tasks.filter((t) => isOpen(t) && !workersOf(t).length);
+  const showAdd = add || (intent?.key === "creer" && !work.loading && !work.lines.length && !tasks.length);
   return (
     <>
+      {work.todo.length > 0 && !c.returned_at && <QuoteWork key={work.todo.map((l) => `${l.quote_id}${l.line}`).join()} c={c} lines={work.lines} tasks={tasks} lead={lead} />}
       <CaseFollowup c={c} />
       {early && !canAdd && <EarlyWorkPanel c={c} />}
       {lead && unassigned.length > 0 && <div className="dos-note warn"><div><b>{unassigned.length} intervention(s) sans technicien</b><p>{unassigned.map((t) => t.title).join(", ")}</p></div><button type="button" className="button primary small" onClick={() => w.openAssign(unassigned[0]!.id)}>Affecter</button></div>}
       {tasks.map((t) => <TaskCard key={t.id} task={t} canEdit={!c.returned_at && (supervisor || workersOf(t).includes(w.user?.id ?? ""))} />)}
-      {!tasks.length && <div className="empty-small">{early ? "Les interventions se créent après l’accord du client sur le devis." : "Aucune intervention. Ajoutez les travaux prévus au devis."}</div>}
-      {canAdd && !add && <button type="button" className="button secondary dashed" onClick={() => setAdd(true)}><Plus size={16} /> {early ? "Ajouter un diagnostic ou un démontage" : "Ajouter une intervention"}</button>}
-      {canAdd && add && (
+      {!tasks.length && !work.todo.length && <div className="empty-small">{early ? "Les interventions se créent après l’accord du client sur le devis." : "Aucune intervention. Ajoutez les travaux prévus au devis."}</div>}
+      {canAdd && !showAdd && <button type="button" className="button secondary dashed" onClick={() => setAdd(true)}><Plus size={16} /> {early ? "Ajouter un diagnostic ou un démontage" : "Ajouter une intervention"}</button>}
+      {canAdd && showAdd && (
         <section className="section-card"><div className="section-row"><h2>Nouvelle intervention</h2><button type="button" className="text-button" onClick={() => { setAdd(false); clear(); }}>Fermer</button></div>
           <TaskForm caseId={c.id} {...(typeof add === "object" ? { prefill: add } : {})} onDone={() => { setAdd(false); clear(); }} />
         </section>
@@ -281,7 +286,7 @@ function Parts({ ctx: { c, supervisor } }: Props) {
   const tasks = useTasks(c);
   return (
     <>
-      <CaseParts tasks={tasks} closed={!!c.returned_at} />
+      <CaseParts caseId={c.id} tasks={tasks} closed={!!c.returned_at} />
       {supervisor && <p><Link className="text-button" to="/pieces"><PackagePlus size={14} /> Commandes, stock et fournisseurs</Link></p>}
     </>
   );

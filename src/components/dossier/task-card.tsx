@@ -8,7 +8,7 @@ import { blockText, isOpen, taskState } from "@/lib/pilotage";
 import { workersOf } from "@/lib/planning";
 import { useWorkshop } from "@/components/workshop-provider";
 import { Field, payload } from "@/components/workshop-dialogs";
-import { Category, PriorityBadge, StatusBadge, dateLabel } from "@/components/workshop-shared";
+import { Category, PriorityBadge, ReadyBadge, StatusBadge, dateLabel } from "@/components/workshop-shared";
 import { TaskProgress } from "@/components/pilotage/assign";
 import { QuickAssign } from "@/components/pilotage/people";
 import { useNow } from "@/components/pilotage/task-actions";
@@ -34,6 +34,7 @@ export function TaskCard({ task, canEdit }: { task: Task; canEdit: boolean }) {
           <p>{task.description}</p>
         </div>
         <PriorityBadge value={task.priority} />
+        <ReadyBadge task={task} />
         <StatusBadge status={taskState(task)} />
       </div>
       <div className="task-meta">

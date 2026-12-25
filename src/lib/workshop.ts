@@ -47,6 +47,8 @@ export type Task = {
   priority: Priority;
   due_date: string | null;
   block_reason: string;
+  /** Pièces reçues : prête à reprendre, chronomètre toujours arrêté. */
+  ready_at: string | null;
   finished_at: string | null;
   validated_at: string | null;
   /** Créée avant l’accord sur le devis (diagnostic, démontage) : ne compte pas comme réparation. */
@@ -63,6 +65,7 @@ export const taskDefaults = {
   block_reason: "",
   finished_at: null,
   validated_at: null,
+  ready_at: null as string | null,
   damage_ids: [] as string[],
   members: [] as Task["members"],
   depends_on: [] as string[],

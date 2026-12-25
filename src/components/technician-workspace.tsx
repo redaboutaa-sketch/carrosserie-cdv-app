@@ -2,7 +2,7 @@ import { useState } from "react";
 import { AlertTriangle, CalendarDays, Check, ChevronRight, ClipboardList, Users } from "lucide-react";
 import { WorkshopShell } from "@/components/workshop-shell";
 import { useWorkshop } from "@/components/workshop-provider";
-import { Category, Plate, PriorityBadge, Progress, StatusBadge, dateLabel } from "@/components/workshop-shared";
+import { Category, Plate, PriorityBadge, Progress, ReadyBadge, StatusBadge, dateLabel } from "@/components/workshop-shared";
 import { planSummary } from "@/components/plan-form";
 import { TaskActions, TimerLine, useNow } from "@/components/pilotage/task-actions";
 import { useNames } from "@/components/pilotage/people";
@@ -38,6 +38,7 @@ export function TechnicianWorkspace() {
         <div className="pil-tech-head">
           <Plate value={c.plate} />
           <StatusBadge status={state} />
+          <ReadyBadge task={task} />
           <PriorityBadge value={task.priority} />
           {now !== null && isLate(task, now) && <span className="badge late">En retard</span>}
         </div>

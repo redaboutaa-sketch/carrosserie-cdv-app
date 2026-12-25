@@ -1,6 +1,6 @@
 import { isAdmin, isOffice } from "@/lib/roles";
 import { DEMO_BUILD } from "@/lib/demo";
-import { useEffect, useState } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import { ClientOnly, getRouteApi } from "@tanstack/react-router";
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import {
@@ -18,7 +18,7 @@ import { Modal } from "./workshop-dialogs";
 import { Plate } from "./workshop-shared";
 import { PlanForm } from "./plan-form";
 import {
-  OrderForm, PartForm, PartRequestForm, PriceRuleForm, ReceiptForm, ReturnForm,
+  LinkPartForm, OrderForm, PartForm, PartRequestForm, PriceRuleForm, ReceiptForm, ReturnForm,
   StockAdjustForm, SupplierForm,
 } from "./parts-forms";
 import { downloadPurchaseOrder } from "@/lib/parts-pdf";
@@ -214,6 +214,7 @@ export function PartsPage() {
   const [partEditor, setPartEditor] = useState<Part | "new" | null>(null);
   const [ruleOpen, setRuleOpen] = useState(false);
   const [orderRequest, setOrderRequest] = useState<PartRequest | "new" | null>(null);
+  const [linkRequest, setLinkRequest] = useState<PartRequest | null>(null);
   const [receiptLine, setReceiptLine] = useState<PurchaseOrderLine | null>(null);
   const [returnLine, setReturnLine] = useState<PurchaseOrderLine | null>(null);
   const [adjustPart, setAdjustPart] = useState<Part | null>(null);
@@ -265,7 +266,7 @@ export function PartsPage() {
       {list.error ? <div className="empty-state"><AlertTriangle size={30} /><h2>Chargement impossible</h2><p>Les données n’ont pas pu être lues. Aucune modification n’a été effectuée.</p><button className="button secondary" onClick={() => { p.retry(); void list.refetch(); }}>Réessayer</button></div>
         : list.loading ? <div className="empty-small">Chargement des données…</div>
         : <>
-          {tab === "demandes" && <Requests list={list.data.requests} technician={technician} taskFor={taskFor} caseFor={caseFor} partFor={partFor} stock={allStock} requestAction={requestAction} order={(request) => setOrderRequest(request)} plan={(task) => setPlanTask(task)} />}
+          {tab === "demandes" && <Requests list={list.data.requests} technician={technician} taskFor={taskFor} caseFor={caseFor} partFor={partFor} stock={allStock} requestAction={requestAction} order={(request) => setOrderRequest(request)} plan={(task) => setPlanTask(task)} link={setLinkRequest} />}
           {(tab === "commandes" || tab === "retours") && <Orders orders={list.data.orders} returns={tab === "retours"} supplierFor={supplierFor} updateOrder={updateOrder} pdf={pdf} returnLine={setReturnLine} />}
           {tab === "receptions" && <Receipts rows={list.data.receipts} supplierFor={supplierFor} receive={setReceiptLine} returnLine={setReturnLine} />}
           {tab === "stock" && <Stock parts={list.data.parts} data={p.demoData} demo={DEMO_BUILD} edit={setPartEditor} adjust={setAdjustPart} compare={(part) => { setComparePart(part); setCompareReference(part.oem_reference || part.aftermarket_reference || part.sku); }} />}
@@ -284,6 +285,7 @@ export function PartsPage() {
     {partEditor && <PartForm row={partEditor === "new" ? null : partEditor} close={() => setPartEditor(null)} />}
     {ruleOpen && <PriceRuleForm close={() => setRuleOpen(false)} />}
     {orderRequest && <OrderForm request={orderRequest === "new" ? undefined : orderRequest} close={() => setOrderRequest(null)} />}
+    {linkRequest && <LinkPartForm request={linkRequest} close={() => setLinkRequest(null)} done={setOrderRequest} />}
     {receiptLine && <ReceiptForm line={receiptLine} close={() => setReceiptLine(null)} />}
     {returnLine && <ReturnForm line={returnLine} close={() => setReturnLine(null)} />}
     {adjustPart && <StockAdjustForm part={adjustPart} close={() => setAdjustPart(null)} />}
@@ -295,11 +297,12 @@ export function PartsPage() {
   </WorkshopShell>;
 }
 
-function Requests({ list, technician, taskFor, caseFor, partFor, stock, requestAction, order, plan }: {
+function Requests({ list, technician, taskFor, caseFor, partFor, stock, requestAction, order, plan, link, delivery }: {
   list: PartRequest[]; technician: boolean;
   taskFor: (r: PartRequest) => Task | undefined; caseFor: (r: PartRequest) => ReturnType<typeof caseForPlaceholder>;
   partFor: (id: string | null) => Part | undefined; stock: Record<string, { available: number }>;
   requestAction: (r: PartRequest, action: string) => void; order: (r: PartRequest) => void; plan: (task: Task) => void;
+  link: (r: PartRequest) => void; delivery?: (r: PartRequest) => ReactNode;
 }) {
   if (!list.length) return <div className="empty-small">Aucune demande dans cette vue.</div>;
   return <div className="parts-card-list">{list.map((request) => {
@@ -308,13 +311,15 @@ function Requests({ list, technician, taskFor, caseFor, partFor, stock, requestA
     const part = partFor(request.part_id);
     const available = request.part_id ? stock[request.part_id]?.available ?? 0 : 0;
     return <article className="part-request-card" key={request.id}>
-      <div className="part-card-head"><div>{c && <Plate value={c.plate} />}<h2>{request.designation}</h2><p>{c ? `${c.brand} ${c.model} · ${c.client_name}` : "Dossier véhicule"} · {task?.title ?? "Intervention"}</p></div><PartStatus status={request.status} /></div>
+      <div className="part-card-head"><div>{c && <Plate value={c.plate} />}<h2>{request.designation}</h2><p>{c ? `${c.brand} ${c.model} · ${c.client_name} · ` : ""}{task?.title ?? "Intervention"}</p></div><PartStatus status={request.status} /></div>
       <div className="part-request-facts"><span>Quantité <b>{quantity(request.quantity)}</b></span><span>OEM <b>{request.oem_reference || "—"}</b></span><span>Équipementier <b>{request.aftermarket_reference || "—"}</b></span><span>Demandée le <b>{dateTime(request.created_at)}</b></span></div>
-      <div className="quote-actions">{request.urgent && <span className="badge warning">Urgent</span>}{request.blocking && <span className="badge warning">Travaux bloqués</span>}<PrivateFile path={request.photo_path} label="Voir la photo" /></div>
+      <div className="quote-actions">{request.urgent && <span className="badge warning">Urgent</span>}{request.blocking && !["Reçue", "Réservée", "Utilisée", "Refusée", "Annulée"].includes(request.status) && <span className="badge warning">Travaux bloqués</span>}<PrivateFile path={request.photo_path} label="Voir la photo" /></div>
+      {delivery?.(request)}
       {request.comment && <p className="internal-note">{request.comment}</p>}
       <div className="quote-actions">
         {!technician && request.status === "En validation" && <><button className="button primary small" onClick={() => requestAction(request, "validate")}><Check size={14} /> Valider</button><button className="button secondary small" onClick={() => requestAction(request, "refuse")}><X size={14} /> Refuser</button></>}
-        {!technician && request.status === "Validée" && <><button className="button primary small" disabled={!part} onClick={() => order(request)}><ShoppingCart size={14} /> Transformer en commande</button><button className="button secondary small" disabled={!part || available < request.quantity} title={!part ? "Associez une pièce du catalogue" : available < request.quantity ? "Stock disponible insuffisant" : ""} onClick={() => requestAction(request, "reserve")}><PackageCheck size={14} /> Réserver ({quantity(available)} dispo)</button></>}
+        {!technician && request.status === "Validée" && !request.part_id && <button className="button primary small" onClick={() => link(request)}><ShoppingCart size={14} /> Associer une référence et commander</button>}
+        {!technician && request.status === "Validée" && request.part_id && <><button className="button primary small" disabled={!part} onClick={() => order(request)}><ShoppingCart size={14} /> Transformer en commande</button><button className="button secondary small" disabled={!part || available < request.quantity} title={!part ? "Associez une pièce du catalogue" : available < request.quantity ? "Stock disponible insuffisant" : ""} onClick={() => requestAction(request, "reserve")}><PackageCheck size={14} /> Réserver ({quantity(available)} dispo)</button></>}
         {["Réservée", "Reçue"].includes(request.status) && <><button className="button primary small" onClick={() => requestAction(request, "consume")}><ArrowDownToLine size={14} /> Consommer sur le dossier</button>{task && <button className="button secondary small" onClick={() => plan(task)}><FileClock size={14} /> Proposer un créneau</button>}</>}
         {["En validation", "Validée", "Réservée", "Refusée"].includes(request.status) && <button className="button secondary small" onClick={() => requestAction(request, "cancel")}>Annuler</button>}
       </div>
@@ -322,7 +327,7 @@ function Requests({ list, technician, taskFor, caseFor, partFor, stock, requestA
   })}</div>;
 }
 /** Demandes de pièces d’un dossier, avec les mêmes actions que la page Pièces. */
-export function CaseParts({ tasks, closed }: { tasks: Task[]; closed: boolean }) {
+export function CaseParts({ caseId, tasks, closed }: { caseId: string; tasks: Task[]; closed: boolean }) {
   const w = useWorkshop();
   const p = useParts();
   const technician = !DEMO_BUILD && !isOffice(w.role);
@@ -340,13 +345,49 @@ export function CaseParts({ tasks, closed }: { tasks: Task[]; closed: boolean })
     },
   });
   const list = DEMO_BUILD ? p.demoData.requests.filter((r) => ids.includes(r.task_id)) : (q.data ?? []);
+  const [linking, setLinking] = useState<PartRequest | null>(null);
+  const [receiving, setReceiving] = useState<PurchaseOrderLine | null>(null);
+  // Dates sans prix ni fournisseur, lisibles par toute l’équipe du dossier.
+  const dates = useQuery({
+    queryKey: ["parts", "deliveries", w.user?.id, caseId, ids],
+    enabled: !DEMO_BUILD && list.length > 0,
+    queryFn: async () => {
+      const r = await supabase.rpc("case_part_deliveries", { p_case: caseId });
+      if (r.error) throw r.error;
+      return r.data as Record<string, { expected: string | null; received: number }>;
+    },
+  });
+  const orders = useQuery({
+    queryKey: ["parts", "case-orders", w.user?.id, caseId, list.map((r) => r.id)],
+    enabled: !DEMO_BUILD && !technician && list.length > 0,
+    queryFn: async () => {
+      const r = await supabase.from("purchase_order_lines").select("*,order:purchase_orders(*)").in("request_id", list.map((x) => x.id)).order("created_at", { ascending: false });
+      if (r.error) throw r.error;
+      return r.data as unknown as (PurchaseOrderLine & { order: PurchaseOrder })[];
+    },
+  });
+  const delivery = (r: PartRequest) => {
+    const d = dates.data?.[r.id], line = orders.data?.find((l) => l.request_id === r.id);
+    if (!d && !line) return null;
+    const waiting = ["À commander", "Commandée", "Partiellement reçue"].includes(r.status);
+    const late = waiting && !!d?.expected && d.expected < dayKey(new Date());
+    return <div className="quote-actions dos-delivery">
+      {waiting && <span className={late ? "warning-text" : ""}><Truck size={14} /> {d?.expected ? `${late ? "En retard, prévue" : "Livraison prévue"} le ${new Date(`${d.expected}T12:00`).toLocaleDateString("fr-FR")}` : "Date de livraison non renseignée"}{line ? ` · ${line.order.number}` : ""}</span>}
+      {!closed && line?.order.status === "À commander" && <button type="button" className="button primary small" disabled={p.busy} onClick={() => void p.act("order_status", line.order.id, { status: "Commandée" }).catch(() => undefined)}>Commande passée au fournisseur</button>}
+      {!closed && line && line.received_quantity < line.quantity && ["Commandée", "Expédiée", "Partiellement réceptionnée", "En retard"].includes(line.order.status) && <button type="button" className="button primary small" onClick={() => setReceiving(line)}><PackageCheck size={14} /> Réceptionner</button>}
+    </div>;
+  };
+  const totals = requestStatuses.map((s) => [s, list.filter((r) => r.status === s).length] as const).filter(([, n]) => n > 0);
   const stock = Object.fromEntries(p.catalog.map((item) => [item.id, { available: item.available }]));
   const open = tasks.filter((t) => t.status !== "Terminée");
   return <section className="section-card">
     <div className="section-row"><h2>Pièces du dossier</h2>{!closed && open.length > 0 && <button type="button" className="button secondary small" onClick={() => setAsking(true)}><PackagePlus size={15} /> Demander une pièce</button>}</div>
+    {totals.length > 0 && <p className="dos-totals">{totals.map(([s, n]) => <span key={s}><b>{n}</b> {s.toLowerCase()}</span>)}</p>}
     {q.isError ? <p className="form-hint">Les demandes n’ont pas pu être chargées. <button type="button" className="text-button" onClick={() => void q.refetch()}>Réessayer</button></p>
       : <Requests list={list} technician={technician} taskFor={(r) => tasks.find((t) => t.id === r.task_id)} caseFor={() => undefined} partFor={(id) => p.parts.find((part) => part.id === id)} stock={stock}
-        requestAction={(r, action) => void p.act("request_action", r.id, { action, operation_key: crypto.randomUUID() }).catch(() => undefined)} order={setOrder} plan={setPlan} />}
+        requestAction={(r, action) => void p.act("request_action", r.id, { action, operation_key: crypto.randomUUID() }).catch(() => undefined)} order={setOrder} plan={setPlan} link={setLinking} delivery={delivery} />}
+    {linking && <LinkPartForm request={linking} close={() => setLinking(null)} done={setOrder} />}
+    {receiving && <ReceiptForm line={receiving} close={() => setReceiving(null)} />}
     {asking && <PartRequestForm taskId={open.length === 1 ? open[0]!.id : undefined} close={() => setAsking(false)} />}
     {order && <OrderForm request={order} close={() => setOrder(null)} />}
     {plan && <Modal title="Reprendre les travaux" description="La pièce est disponible. Proposez un créneau ; les conflits sont signalés avant l’enregistrement." close={() => setPlan(null)} wide><PlanForm task={plan} onDone={() => setPlan(null)} /></Modal>}

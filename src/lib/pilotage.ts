@@ -196,3 +196,78 @@ export function demoTaskAction(data: WorkshopData, id: string, action: TaskComma
   log(d, t.case_id, `${t.title} · ${taskState(t)}`, now);
   return d;
 }
+
+/* — Du devis aux interventions — */
+export type QuoteLine = { quote_id: string; number: string; line: number; type: "travail" | "piece" | "autre"; kind: string; label: string; qty: number; minutes: number | null; task_id: string | null };
+const plain = (s: string) => s.normalize("NFD").replace(/\p{Diacritic}/gu, "").toLowerCase();
+/** Catégorie proposée pour une ligne de devis, parmi celles de l’atelier. Le chef d’atelier la modifie librement. */
+export function categoryFor(line: Pick<QuoteLine, "kind" | "label">, categories: string[]) {
+  const text = plain(line.label);
+  const rules: [RegExp, string[]][] = [
+    [/prepar|poncage|appret/, ["Préparation peinture", "Peinture"]],
+    [/peint|peind|vernis|\blaque|raccord/, ["Peinture"]],
+    [/pare-brise|vitrage|lunette/, ["Pare-brise"]],
+    [/nettoy|lavage/, ["Nettoyage"]],
+    [/diagnos|recherche de panne/, ["Diagnostic"]],
+    [/debossel|redress/, ["Débosselage"]],
+    [/remplac|depose.*repose|echange/, ["Remplacement de pièces"]],
+    [/remont/, ["Remontage"]],
+    [/demont|depose/, ["Démontage"]],
+    [/frein|vidange|moteur|mecan|geometrie|pneu|suspension|climat/, ["Intervention mécanique", "Mécanique"]],
+  ];
+  if (line.kind === "Peinture" && !/prepar|poncage|appret/.test(text)) rules.unshift([/./, ["Peinture"]]);
+  for (const [re, names] of rules) if (re.test(text)) for (const n of names) if (categories.includes(n)) return n;
+  return ["Réparation carrosserie", "Carrosserie"].find((n) => categories.includes(n)) ?? categories[0] ?? "";
+}
+/** Ordre habituel des travaux : démontage, tôlerie et mécanique, préparation, peinture, remontage, nettoyage. */
+export function workRank(category: string) {
+  const c = plain(category);
+  if (/diagnos/.test(c)) return 0;
+  if (/demont/.test(c)) return 1;
+  if (/prepar/.test(c)) return 3;
+  if (/peint/.test(c)) return 4;
+  if (/remont/.test(c)) return 5;
+  if (/nettoy|controle/.test(c)) return 6;
+  return 2;
+}
+export type WorkItem = { key: string; on: boolean; lines: QuoteLine[]; task_id: string; title: string; description: string; category: string; minutes: number; assignee_id: string; member_ids: string[]; after: string };
+const itemOf = (l: QuoteLine, categories: string[]): WorkItem => ({
+  key: `${l.quote_id}-${l.line}`, on: true, lines: [l], task_id: "", title: l.label.slice(0, 200), description: "", category: categoryFor(l, categories),
+  minutes: Math.max(15, Math.min(6000, l.minutes ?? 60)), assignee_id: "", member_ids: [], after: "",
+});
+/** Une intervention proposée par ligne de main-d’œuvre pas encore prévue, dans l’ordre habituel des travaux. Aucun technicien n’est choisi. */
+export function proposeWork(lines: QuoteLine[], categories: string[]): WorkItem[] {
+  const items = lines.filter((l) => l.type === "travail" && !l.task_id).map((l) => itemOf(l, categories)).sort((a, b) => workRank(a.category) - workRank(b.category));
+  return items.map((item, i) => ({ ...item, after: items.slice(0, i).reverse().find((x) => workRank(x.category) < workRank(item.category))?.key ?? "" }));
+}
+export function mergeWork(items: WorkItem[], from: string, into: string): WorkItem[] {
+  const source = items.find((x) => x.key === from);
+  if (!source || from === into) return items;
+  const rest = items.filter((x) => x.key !== from);
+  return rest.map((x, i) => {
+    const next = x.key === into ? { ...x, on: true, lines: [...x.lines, ...source.lines], minutes: Math.min(6000, x.minutes + source.minutes) } : x;
+    const after = next.after === from ? into : next.after;
+    return { ...next, after: after && rest.findIndex((y) => y.key === after) < i ? after : "" };
+  });
+}
+export function splitWork(items: WorkItem[], key: string, categories: string[]): WorkItem[] {
+  return items.flatMap((x) => {
+    if (x.key !== key) return [x];
+    const [first, ...others] = x.lines.map((l) => itemOf(l, categories));
+    return [{ ...first!, key, assignee_id: x.assignee_id, member_ids: x.member_ids, after: x.after }, ...others];
+  });
+}
+/** Envoi à la base : seules les interventions cochées ; « après » devient un rang. */
+export function workPayload(items: WorkItem[]) {
+  const on = items.filter((x) => x.on);
+  return on.map((x) => {
+    const lines = x.lines.map(({ quote_id, line }) => ({ quote_id, line }));
+    if (x.task_id) return { task_id: x.task_id, lines };
+    const after = on.findIndex((y) => y.key === x.after);
+    return {
+      title: x.title.trim(), description: x.description, category: x.category, planned_minutes: x.minutes, lines,
+      ...(x.assignee_id ? { assignee_id: x.assignee_id, member_ids: x.member_ids.filter((id) => id !== x.assignee_id) } : {}),
+      ...(after >= 0 && after < on.indexOf(x) ? { after: after + 1 } : {}),
+    };
+  });
+}

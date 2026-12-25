@@ -11,3 +11,8 @@ export function Progress({vehicle,tasks}:{vehicle:Case;tasks:Task[]}){const p=pr
 export const categoryIcons:Record<string,typeof Car>={'Carrosserie':Car,'Pare-brise':FileClock,'Mécanique':Wrench,'Peinture':Paintbrush,'Débosselage':Hammer,'Service rapide':Zap,'Diagnostic':Search,'Démontage':PackageOpen,'Réparation carrosserie':Car,'Remplacement de pièces':Package,'Préparation peinture':Layers,'Remontage':Settings2,'Intervention mécanique':Wrench,'Nettoyage':Wind,'Contrôle qualité':ShieldCheck};
 export function Category({name}:{name:string}){const Icon=categoryIcons[name]??Car;return <span className={`category cat-${categorySlug(name)}`}><span className="cat-dot"/><Icon size={13}/>{name}</span>;}
 export function dateLabel(s:string){return new Date(s+'T12:00:00').toLocaleDateString('fr-FR',{day:'2-digit',month:'short'});}
+
+/** Les pièces attendues sont arrivées ; le chronomètre reste à l’arrêt jusqu’à la reprise par le technicien. */
+export function ReadyBadge({ task }: { task: { ready_at: string | null; status: string } }) {
+  return task.ready_at && task.status === "À faire" ? <span className="badge success">Pièces reçues · prête à reprendre</span> : null;
+}
