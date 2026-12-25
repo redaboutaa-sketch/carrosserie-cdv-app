@@ -1,3 +1,4 @@
+import { toTask } from "@/lib/workshop";
 import { isOffice, isSupervisor } from "@/lib/roles";
 import { DEMO_BUILD } from "@/lib/demo";
 import { useState } from "react";
@@ -594,7 +595,7 @@ function History({
         for (let offset = 0; ; offset += 200) {
           const result = await supabase
             .from("tasks")
-            .select("*")
+            .select("*,task_members(person_id,timer_started_at),task_dependencies!task_dependencies_task_id_fkey(depends_on)")
             .in(
               "case_id",
               data.map((c) => c.id),
@@ -603,7 +604,7 @@ function History({
             .range(offset, offset + 199)
             .abortSignal(signal);
           if (result.error) throw result.error;
-          tasks.push(...((result.data ?? []) as Task[]));
+          tasks.push(...(result.data ?? []).map(toTask));
           if ((result.data?.length ?? 0) < 200) break;
         }
       return { cases: (data ?? []) as Case[], total: count ?? 0, tasks };

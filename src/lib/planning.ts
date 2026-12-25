@@ -1,9 +1,13 @@
 import type { Absence, PlanningSettings, Task } from "./workshop";
 
+/** Technicien principal et collaborateurs supplémentaires. */
+export const workersOf = (task: Pick<Task, "assignee_id"> & Partial<Pick<Task, "members">>) =>
+  [task.assignee_id, ...(task.members ?? []).map((m) => m.person_id)].filter((id): id is string => !!id);
+
 export const planViews = ["jour", "semaine", "mois"] as const;
 export type PlanView = (typeof planViews)[number];
-type Timed = Pick<Task, "worked_seconds" | "timer_started_at">;
-type Planned = Pick<Task, "id" | "assignee_id" | "status" | "planned_start" | "planned_minutes" | "workstation">;
+type Timed = Pick<Task, "worked_seconds" | "timer_started_at"> & Partial<Pick<Task, "members">>;
+type Planned = Pick<Task, "id" | "assignee_id" | "status" | "planned_start" | "planned_minutes" | "workstation"> & Partial<Pick<Task, "members">>;
 
 export function minutesOf(time: string) {
   const [h, m] = time.split(":");
@@ -77,12 +81,16 @@ export function taskSlot(task: Pick<Task, "planned_start" | "planned_minutes">) 
 }
 /** Temps réellement travaillé : le cumul enregistré plus le chronomètre en cours. */
 export function elapsedSeconds(task: Timed, nowMs: number) {
-  if (!task.timer_started_at) return task.worked_seconds;
-  return task.worked_seconds + Math.max(0, Math.floor((nowMs - new Date(task.timer_started_at).getTime()) / 1000));
+  return [task.timer_started_at, ...(task.members ?? []).map((m) => m.timer_started_at)].reduce(
+    (sum, from) => (from ? sum + Math.max(0, Math.floor((nowMs - new Date(from).getTime()) / 1000)) : sum),
+    task.worked_seconds,
+  );
 }
+export const isRunning = (task: Partial<Pick<Task, "timer_started_at" | "members">>) =>
+  !!task.timer_started_at || !!task.members?.some((m) => m.timer_started_at);
 export function timerState(task: Timed & Pick<Task, "status">) {
   if (task.status !== "En cours de réparation") return "idle" as const;
-  return task.timer_started_at ? ("running" as const) : ("paused" as const);
+  return isRunning(task) ? ("running" as const) : ("paused" as const);
 }
 export function clock(seconds: number) {
   const s = Math.max(0, Math.floor(seconds));
@@ -116,7 +124,8 @@ export function conflicts(tasks: Planned[], absences: Absence[], settings: Plann
     const reasons: string[] = [];
     if (!isWorkingDay(slot.day)) reasons.push("Jour de fermeture");
     else if (slot.start < open || slot.end > close) reasons.push("Hors des horaires d’ouverture");
-    if (absenceOn(task.assignee_id, slot.day, absences)) reasons.push("Salarié absent ce jour");
+    const workers = workersOf(task);
+    if (workers.some((id) => absenceOn(id, slot.day, absences))) reasons.push("Salarié absent ce jour");
     const overlapping = planned.filter(
       (other) =>
         other.task.id !== task.id &&
@@ -124,7 +133,7 @@ export function conflicts(tasks: Planned[], absences: Absence[], settings: Plann
         other.slot.start < slot.end &&
         slot.start < other.slot.end,
     );
-    if (task.assignee_id && overlapping.some((o) => o.task.assignee_id === task.assignee_id))
+    if (overlapping.some((o) => workersOf(o.task).some((id) => workers.includes(id))))
       reasons.push("Salarié déjà occupé sur ce créneau");
     if (task.workstation && overlapping.some((o) => o.task.workstation === task.workstation))
       reasons.push("Poste déjà occupé sur ce créneau");
@@ -143,7 +152,7 @@ export function occupancy(
   const perDay = openMinutes(settings);
   const available = days.filter((day) => isWorkingDay(day) && !absenceOn(personId, day, absences)).length * perDay;
   const planned = tasks.reduce((sum, task) => {
-    const slot = task.assignee_id === personId ? taskSlot(task) : null;
+    const slot = workersOf(task).includes(personId) ? taskSlot(task) : null;
     return slot && days.includes(slot.day) ? sum + task.planned_minutes : sum;
   }, 0);
   return { planned, available, rate: available ? Math.round((planned / available) * 100) : planned ? 100 : 0 };
@@ -158,7 +167,7 @@ export function freeSlots(
 ) {
   if (!isWorkingDay(day) || absenceOn(personId, day, absences)) return [];
   const busy = tasks.flatMap((task) => {
-    const slot = task.assignee_id === personId && task.status !== "Terminée" ? taskSlot(task) : null;
+    const slot = workersOf(task).includes(personId) && task.status !== "Terminée" ? taskSlot(task) : null;
     return slot && slot.day === day ? [{ start: slot.start, end: slot.end }] : [];
   });
   if (settings.break_start && settings.break_end)
@@ -174,8 +183,11 @@ export function freeSlots(
   if (close - cursor >= 15) free.push({ start: cursor, end: close });
   return free.filter((slot) => slot.end > slot.start);
 }
-export function isLate(task: Pick<Task, "status" | "planned_start" | "planned_minutes">, nowMs: number) {
-  if (task.status === "Terminée" || !task.planned_start) return false;
+/** L’échéance fait foi ; sans échéance, la fin du créneau prévu. Même règle que `workshop_pulse` en base. */
+export function isLate(task: Pick<Task, "status" | "planned_start" | "planned_minutes"> & Partial<Pick<Task, "due_date">>, nowMs: number) {
+  if (task.status === "Terminée") return false;
+  if (task.due_date) return task.due_date < dayKey(new Date(nowMs));
+  if (!task.planned_start) return false;
   return new Date(task.planned_start).getTime() + task.planned_minutes * 60_000 < nowMs;
 }
 /** Répartit en colonnes les interventions qui se chevauchent dans une même colonne du planning. */

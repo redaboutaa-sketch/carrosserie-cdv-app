@@ -27,6 +27,7 @@ import {
 import { useState, type ReactNode } from "react";
 import { useWorkshop } from "./workshop-provider";
 import { VehicleDetail, NewVehicle } from "./workshop-dialogs";
+import { TaskSheet } from "./pilotage/task-sheet";
 import logo from "@/assets/logo-carrosserie-vendeville.png.asset.json";
 const nav = [
   { to: "/" as const, label: "Tableau de bord", icon: LayoutDashboard },
@@ -35,7 +36,7 @@ const nav = [
   { to: "/vehicules" as const, label: "Véhicules", icon: Car },
   { to: "/etats-des-lieux" as const, label: "États des lieux", icon: ClipboardCheck },
   { to: "/devis" as const, label: "Devis et factures", icon: FileText },
-  { to: "/interventions" as const, label: "Interventions", icon: ClipboardList },
+  { to: "/interventions" as const, label: "Pilotage atelier", icon: ClipboardList },
   { to: "/pieces" as const, label: "Pièces et fournisseurs", icon: Package },
   { to: "/rentabilite" as const, label: "Rentabilité", icon: TrendingUp },
   { to: "/objectifs" as const, label: "Objectifs", icon: Target },
@@ -59,7 +60,7 @@ export function WorkshopShell({ children }: { children: ReactNode }) {
   const visibleNav = technician
     ? nav.filter((n) => ["/interventions", "/pieces", "/notifications"].includes(n.to))
     : nav.filter((n) => !hidden.includes(n.to));
-  const title = technician ? "Mes interventions" : (nav.find((n) => n.to === pathname)?.label ?? "Atelier");
+  const title = technician && !["/pieces", "/notifications"].includes(pathname) ? "Mes interventions" : (nav.find((n) => n.to === pathname)?.label ?? "Atelier");
   return (
     <div className="app-shell">
       <aside className={`sidebar ${mobile ? "mobile-open" : ""}`}>
@@ -82,10 +83,10 @@ export function WorkshopShell({ children }: { children: ReactNode }) {
               className={pathname === n.to ? "nav-item selected" : "nav-item"}
             >
               <n.icon size={18} />
-              <span>{n.label}</span>
-              {n.label === "Notifications" && w.data.notifications.length > 0 && (
+              <span>{technician && n.to === "/interventions" ? "Mes interventions" : n.label}</span>
+              {n.label === "Notifications" && w.unread > 0 && (
                 <span className="nav-count">
-                  {w.data.notifications.filter((n) => !n.read_at).length}
+                  {w.unread > 99 ? "99+" : w.unread}
                 </span>
               )}
             </Link>
@@ -145,11 +146,11 @@ export function WorkshopShell({ children }: { children: ReactNode }) {
             </span>
             <Link
               className="icon-button notification-bell"
-              aria-label="Ouvrir les notifications"
+              aria-label={w.unread ? `Ouvrir les notifications, ${w.unread} non lues` : "Ouvrir les notifications"}
               to="/notifications"
             >
               <Bell size={18} />
-              <span />
+              {w.unread > 0 && <span />}
             </Link>
             <button
               className="icon-button"
@@ -203,7 +204,7 @@ export function WorkshopShell({ children }: { children: ReactNode }) {
           </span>
         </footer>
       </div>
-      {w.selected && <VehicleDetail id={w.selected} />} {w.newOpen && <NewVehicle />}
+      {w.selected && <VehicleDetail key={w.selected} id={w.selected} />} {w.selectedTask && <TaskSheet key={w.selectedTask} id={w.selectedTask} />} {w.newOpen && <NewVehicle />}
     </div>
   );
 }

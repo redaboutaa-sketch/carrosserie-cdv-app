@@ -183,6 +183,13 @@
       "when": 1798200000000,
       "tag": "0025_etats_des_lieux",
       "breakpoints": true
+    },
+    {
+      "idx": 26,
+      "version": "7",
+      "when": 1798286400000,
+      "tag": "0026_pilotage_atelier",
+      "breakpoints": true
     }
   ]
 }

@@ -1,0 +1,161 @@
+import type { Absence, Case, PlanningSettings, Priority, Task, WorkshopData } from "./workshop";
+import { priorities, taskDefaults } from "./workshop";
+import { conflicts, dayKey, isLate, isRunning, isWorkingDay, occupancy, taskSlot, workersOf } from "./planning";
+
+/** Pilotage de l’atelier : états affichés, tris et alertes. Les règles qui font foi sont dans la base (0026). */
+export const taskStates = ["À affecter", "À faire", "En cours", "En pause", "Bloquée", "Terminée", "Validée"] as const;
+export type TaskState = (typeof taskStates)[number];
+
+/** État affiché, déduit du statut enregistré, de l’affectation, des chronomètres et de la validation. */
+export function taskState(t: Pick<Task, "status" | "assignee_id" | "validated_at" | "timer_started_at" | "members">): TaskState {
+  if (t.status === "Terminée") return t.validated_at ? "Validée" : "Terminée";
+  if (t.status === "Bloquée" || t.status === "En attente de pièces") return "Bloquée";
+  if (t.status === "En cours de réparation") return isRunning(t) ? "En cours" : "En pause";
+  return t.assignee_id ? "À faire" : "À affecter";
+}
+export const isOpen = (t: Pick<Task, "status">) => t.status !== "Terminée";
+export const blockText = (t: Pick<Task, "status" | "part" | "block_reason">) =>
+  t.status === "En attente de pièces" ? `Pièce attendue : ${t.part || t.block_reason || "référence non renseignée"}` : t.block_reason;
+
+const rank = (p?: Priority) => priorities.indexOf(p ?? "normale");
+export const byPriority = (a: Pick<Task, "priority" | "due_date" | "planned_start">, b: Pick<Task, "priority" | "due_date" | "planned_start">) =>
+  rank(a.priority) - rank(b.priority) ||
+  (a.due_date ?? a.planned_start ?? "9999").localeCompare(b.due_date ?? b.planned_start ?? "9999");
+export const casePriority = (a: Case, b: Case) =>
+  rank(a.priority) - rank(b.priority) || (a.expected_return_date ?? "9999").localeCompare(b.expected_return_date ?? "9999");
+
+/** Interventions à terminer avant de commencer celle-ci. */
+export const waitingFor = (task: Pick<Task, "depends_on">, tasks: Task[]) => tasks.filter((t) => task.depends_on.includes(t.id) && isOpen(t));
+
+/** Dépendances possibles : même dossier, sans créer de boucle. */
+export function dependencyChoices(taskId: string | null, caseId: string, tasks: Task[]) {
+  const own = tasks.filter((t) => t.case_id === caseId && t.id !== taskId);
+  if (!taskId) return own;
+  const after = new Set([taskId]);
+  for (let size = 0; size !== after.size; ) {
+    size = after.size;
+    for (const t of own) if (t.depends_on.some((d) => after.has(d))) after.add(t.id);
+  }
+  return own.filter((t) => !after.has(t.id));
+}
+
+/** Aujourd’hui : déjà commencé, prévu ou dû au plus tard aujourd’hui, ou urgent. Le reste est à venir. */
+export function isForToday(t: Task, nowMs: number) {
+  const today = dayKey(new Date(nowMs));
+  const day = taskSlot(t)?.day;
+  return t.status === "En cours de réparation" || t.priority === "urgente" || (!!day && day <= today) || (!!t.due_date && t.due_date <= today);
+}
+
+/** Travail restant d’une personne : temps prévu moins temps déjà passé, partagé entre les personnes affectées. */
+export function workload(personId: string, tasks: Task[]) {
+  const own = tasks.filter((t) => isOpen(t) && workersOf(t).includes(personId));
+  const minutes = own.reduce((sum, t) => sum + Math.max(0, t.planned_minutes - t.worked_seconds / 60) / workersOf(t).length, 0);
+  return { count: own.length, minutes: Math.round(minutes) };
+}
+
+/** Alertes données après une affectation : elles préviennent, sans jamais empêcher. */
+export function assignmentWarnings(task: Task, tasks: Task[], absences: Absence[], settings: PlanningSettings) {
+  const all = [...tasks.filter((t) => t.id !== task.id), task];
+  const out = [...(conflicts(all, absences, settings)[task.id] ?? [])];
+  const day = taskSlot(task)?.day;
+  if (day && isWorkingDay(day))
+    for (const id of workersOf(task)) if (occupancy(id, [day], all, absences, settings).rate > 100) out.push("Journée surchargée");
+  return [...new Set(out)];
+}
+
+export type Focus = "a-affecter" | "retard" | "bloquees" | "a-valider";
+export function boardCounts(data: WorkshopData, nowMs: number) {
+  const active = new Map(data.cases.filter((c) => !c.returned_at).map((c) => [c.id, c]));
+  const tasks = data.tasks.filter((t) => active.has(t.case_id));
+  const idle = (t: Task) => isOpen(t) && needsAssignee(t, data);
+  return {
+    tasks,
+    focus: {
+      "a-affecter": tasks.filter(idle),
+      retard: tasks.filter((t) => isLate(t, nowMs)),
+      bloquees: tasks.filter((t) => taskState(t) === "Bloquée"),
+      "a-valider": tasks.filter((t) => taskState(t) === "Terminée"),
+    } satisfies Record<Focus, Task[]>,
+  };
+}
+/** Sans technicien, ou affectée à un compte qui ne peut plus travailler (désactivé, changement de rôle). */
+export const needsAssignee = (t: Pick<Task, "assignee_id">, data: Pick<WorkshopData, "people">) =>
+  !t.assignee_id || data.people.find((p) => p.id === t.assignee_id)?.assignable === false;
+
+/** Écart entre temps réel et temps prévu, en pourcentage du prévu. */
+export const drift = (t: Pick<Task, "planned_minutes">, seconds: number) => Math.round((seconds / 60 / t.planned_minutes - 1) * 100);
+
+/* — Démonstration locale : même comportement visible que les fonctions de la base, sans les droits. — */
+export type TaskInput = Partial<{
+  title: string;
+  description: string;
+  category: string;
+  assignee_id: string;
+  member_ids: string[];
+  priority: Priority;
+  planned_start: string;
+  planned_minutes: string;
+  due_date: string;
+  workstation: string;
+  depends_on: string[];
+  damage_ids: string[];
+}>;
+export type FollowupInput = Partial<{ manager_id: string; member_ids: string[]; priority: Priority; expected_return_date: string }>;
+export type TaskCommand = "start" | "pause" | "block" | "finish" | "validate" | "reopen";
+
+const log = (d: WorkshopData, case_id: string, title: string, now: string) =>
+  d.events.unshift({ id: `event-${now}-${d.events.length}`, case_id, title, created_at: now, actor_id: null });
+
+export function demoSaveTask(data: WorkshopData, id: string | null, caseId: string, p: TaskInput, now: string) {
+  const d = structuredClone(data);
+  let t = d.tasks.find((x) => x.id === id);
+  if (!t) {
+    t = {
+      ...taskDefaults, id: `task-${now}`, case_id: caseId, title: "", description: "", category: "", assignee_id: null, status: "À faire", part: "",
+      delivery_date: null, notes: "", planned_start: null, planned_minutes: 60, workstation: "", urgent: false, timer_started_at: null, worked_seconds: 0,
+    };
+    d.tasks.push(t);
+  }
+  const { member_ids, planned_minutes, planned_start, due_date, assignee_id, ...rest } = p;
+  Object.assign(t, rest);
+  if (assignee_id !== undefined) t.assignee_id = assignee_id || null;
+  if (planned_start !== undefined) t.planned_start = planned_start || null;
+  if (due_date !== undefined) t.due_date = due_date || null;
+  if (planned_minutes) t.planned_minutes = Number(planned_minutes);
+  if (member_ids) t.members = member_ids.map((person_id) => ({ person_id, timer_started_at: null }));
+  t.members = t.members.filter((m) => m.person_id !== t.assignee_id);
+  t.urgent = t.priority === "urgente";
+  if (!t.title.trim()) throw Error("Renseignez l’intitulé de l’intervention");
+  log(d, t.case_id, `${id ? "Intervention modifiée" : "Intervention ajoutée"} · ${t.title}`, now);
+  return d;
+}
+export function demoFollowup(data: WorkshopData, caseId: string, p: FollowupInput, now: string) {
+  const d = structuredClone(data);
+  const c = d.cases.find((x) => x.id === caseId);
+  if (!c) throw Error("Dossier introuvable");
+  if (p.manager_id !== undefined) c.manager_id = p.manager_id || null;
+  if (p.member_ids) c.member_ids = p.member_ids;
+  if (p.priority) c.priority = p.priority;
+  if (p.expected_return_date !== undefined) c.expected_return_date = p.expected_return_date || null;
+  log(d, caseId, "Suivi du dossier modifié", now);
+  return d;
+}
+export function demoTaskAction(data: WorkshopData, id: string, action: TaskCommand, reason: string, parts: boolean, now: string) {
+  const d = structuredClone(data);
+  const t = d.tasks.find((x) => x.id === id);
+  if (!t) throw Error("Intervention introuvable");
+  if (action === "start" && !t.assignee_id) throw Error("Affectez d’abord un technicien");
+  if ((action === "block" || action === "reopen") && reason.trim().length < 3) throw Error("Indiquez un motif");
+  t.worked_seconds += t.timer_started_at ? Math.max(0, Math.round((Date.parse(now) - Date.parse(t.timer_started_at)) / 1000)) : 0;
+  t.timer_started_at = action === "start" ? now : null;
+  if (action === "start") t.status = "En cours de réparation";
+  if (action === "block") t.status = parts ? "En attente de pièces" : "Bloquée";
+  if (action === "finish") t.status = "Terminée";
+  if (action === "reopen") t.status = "À faire";
+  t.block_reason = action === "block" ? reason : "";
+  t.finished_at = t.status === "Terminée" ? (t.finished_at ?? now) : null;
+  t.validated_at = action === "validate" ? now : null;
+  if (t.status !== "Terminée") for (const c of d.cases) if (c.id === t.case_id) c.quality_checked_at = null;
+  log(d, t.case_id, `${t.title} · ${taskState(t)}`, now);
+  return d;
+}

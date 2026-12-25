@@ -3,10 +3,10 @@ import { DEMO_BUILD } from "@/lib/demo";
 import { createFileRoute } from "@tanstack/react-router";
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { z } from "zod";
-import { Bell, ArrowRight, ChevronLeft, ChevronRight, FlaskConical, MessageSquare } from "lucide-react";
+import { AlertTriangle, Bell, CheckCheck, ArrowRight, ChevronLeft, ChevronRight, FlaskConical, MessageSquare } from "lucide-react";
 import { supabase } from "@/lib/supabase";
 import { WorkshopShell } from "@/components/workshop-shell";
-import { useWorkshop } from "@/components/workshop-provider";
+import { toNotice, useWorkshop } from "@/components/workshop-provider";
 import { pageOf, smsStatusLabel, type Notice, type SMS } from "@/lib/workshop";
 
 export const Route = createFileRoute("/notifications")({
@@ -38,13 +38,13 @@ function useHistory<T extends { id: string }>(table: "notifications" | "sms_logs
       const from = (page - 1) * PAGE_SIZE;
       const r = await supabase
         .from(table)
-        .select("*", { count: "exact" })
+        .select(table === "notifications" ? "*,notification_reads(read_at)" : "*", { count: "exact" })
         .order("created_at", { ascending: false })
         .order("id")
         .range(from, from + PAGE_SIZE - 1)
         .abortSignal(signal);
       if (r.error && r.error.code !== "PGRST103") throw r.error;
-      return { rows: (r.data ?? []) as unknown as T[], total: r.count ?? 0 };
+      return { rows: (table === "notifications" ? ((r.data ?? []) as unknown as Record<string, unknown>[]).map(toNotice) : (r.data ?? [])) as unknown as T[], total: r.count ?? 0 };
     },
   });
   if (DEMO_BUILD) return { page, ...pageOf(demoRows, page, PAGE_SIZE), loading: false, error: false };
@@ -81,6 +81,17 @@ function Notifications() {
   const plate = (caseId: string) => w.data.cases.find((c) => c.id === caseId)?.plate ?? "Dossier";
   const go = (key: "page" | "sms") => (page: number) =>
     void navigate({ to: ".", search: (prev) => ({ ...prev, [key]: page > 1 ? page : undefined }) });
+  const read = (ids?: string[]) =>
+    w.run(
+      () => supabase.rpc("mark_notifications_read", ids ? { p_ids: ids } : {}),
+      (d, now) => ({ ...d, notifications: d.notifications.map((n) => (!ids || ids.includes(n.id) ? { ...n, read_at: n.read_at ?? now } : n)) }),
+      "",
+    ).catch(() => undefined);
+  function open(n: Notice) {
+    if (!n.read_at) void read([n.id]);
+    if (n.task_id && w.data.tasks.some((t) => t.id === n.task_id)) w.openTask(n.task_id);
+    else w.openCase(n.case_id);
+  }
   return (
     <WorkshopShell>
       <div className="page-heading">
@@ -91,16 +102,16 @@ function Notifications() {
         </div>
         <span className="badge active">
           <Bell size={13} />
-          {notices.total} notifications
+          {w.unread} non lues
         </span>
       </div>
       <section className="section-card">
-        <h2>Activité de l’équipe</h2>
+        <div className="section-row"><h2>Activité de l’équipe</h2>{w.unread > 0 && <button className="button secondary small" disabled={w.busy} onClick={() => void read()}><CheckCheck size={15} /> Tout marquer comme lu</button>}</div>
         {notices.error && <div className="empty-small">Les notifications n’ont pas pu être chargées.</div>}
         {notices.rows.map((n) => (
-          <button className="notice-row" key={n.id} onClick={() => w.openCase(n.case_id)}>
-            <span className="activity-icon green">
-              <Bell size={18} />
+          <button className={`notice-row${n.read_at ? "" : " unread"}`} key={n.id} onClick={() => open(n)}>
+            <span className={`activity-icon ${["blocage", "retard"].includes(n.kind ?? "") ? "amber" : "green"}`}>
+              {["blocage", "retard"].includes(n.kind ?? "") ? <AlertTriangle size={18} /> : <Bell size={18} />}
             </span>
             <div>
               <b>{n.title}</b>

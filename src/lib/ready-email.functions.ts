@@ -11,6 +11,7 @@ const inputSchema = z.object({
     part: z.string().max(500),
     delivery_date: z.union([z.literal(""), z.iso.date()]),
     notes: z.string().max(3000),
+    block_reason: z.string().max(500).optional(),
   }),
 });
 const previewSchema = z.object({
@@ -34,6 +35,16 @@ export const updateTaskStatus = createServerFn({ method: "POST" })
       p_data: data.input,
     });
     if (actionError) throw new Error(actionError.message);
+    return sendReadyEmailForCase(context.supabase, caseId);
+  });
+
+/** Fin d’une intervention : mêmes suites que le changement de statut (e-mail « prêt » après la dernière). */
+export const finishTask = createServerFn({ method: "POST" })
+  .middleware([requireStaff])
+  .inputValidator((input) => z.object({ taskId: z.uuid() }).parse(input))
+  .handler(async ({ data, context }) => {
+    const { data: caseId, error } = await context.supabase.rpc("task_action", { p_id: data.taskId, p_action: "finish" });
+    if (error) throw new Error(error.message);
     return sendReadyEmailForCase(context.supabase, caseId);
   });
 

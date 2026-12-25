@@ -1,4 +1,3 @@
-import { assignablePeople } from "@/lib/workshop";
 import { isAdmin, isLead, isOffice, isSupervisor } from "@/lib/roles";
 import { DEMO_BUILD } from "@/lib/demo";
 import { useState, useEffect, type ReactNode, type FormEvent } from "react";
@@ -29,8 +28,13 @@ import { useServerFn } from "@tanstack/react-start";
 import { previewReadyEmail, sendReadyEmail } from "@/lib/ready-email.functions";
 import { supabase } from "@/lib/supabase";
 import { useWorkshop } from "./workshop-provider";
-import { Plate, StatusBadge, Category, Progress, dateLabel } from "./workshop-shared";
-import { caseStatus, smsStatusLabel, taskCategories, taskStatuses, type Task } from "@/lib/workshop";
+import { Plate, PriorityBadge, StatusBadge, Category, Progress, dateLabel } from "./workshop-shared";
+import { caseStatus, smsStatusLabel, taskStatuses, type Task } from "@/lib/workshop";
+import { blockText, taskState } from "@/lib/pilotage";
+import { workersOf } from "@/lib/planning";
+import { TaskForm, type TaskPrefill } from "./pilotage/task-form";
+import { CaseFollowup, ReturnOverride } from "./pilotage/case-followup";
+import { ReceptionPanel } from "./pilotage/reception";
 import { caseLabel } from "@/lib/inspections";
 import { PlanForm, planSummary } from "./plan-form";
 import { acceptMethods } from "@/lib/quotes";
@@ -178,14 +182,19 @@ function TaskCard({ task, canEdit }: { task: Task; canEdit: boolean }) {
           <b>{task.title}</b>
           <p>{task.description}</p>
         </div>
-        <StatusBadge status={task.status} />
+        <PriorityBadge value={task.priority} />
+        <StatusBadge status={taskState(task)} />
       </div>
       <div className="task-meta">
         <Category name={task.category} />
         <span>
           <User size={13} />
-          {w.data.people.find((p) => p.id === task.assignee_id)?.display_name ?? "Non assignée"}
+          {workersOf(task).map((id) => w.data.people.find((p) => p.id === id)?.display_name ?? "Collaborateur").join(", ") || "Non assignée"}
         </span>
+        {task.status === "Bloquée" && <span className="warning-text">{blockText(task)}</span>}
+        <button className="text-button" onClick={() => w.openTask(task.id)}>
+          Ouvrir l’intervention
+        </button>
         {task.part && task.status === "En attente de pièces" && (
           <span className="warning-text">
             {task.part}
@@ -199,7 +208,7 @@ function TaskCard({ task, canEdit }: { task: Task; canEdit: boolean }) {
         )}
         {canEdit && lead && (
           <button className="text-button" onClick={() => setAssigning(!assigning)}>
-            Modifier l’affectation
+            {assigning ? "Fermer" : "Affecter ou modifier"}
           </button>
         )}
         {canEdit && (DEMO_BUILD || isSupervisor(w.role)) && (
@@ -220,37 +229,9 @@ function TaskCard({ task, canEdit }: { task: Task; canEdit: boolean }) {
         </div>
       )}
       {assigning && (
-        <form
-          className="task-edit"
-          onSubmit={async (e) => {
-            const p = payload(e);
-            try {
-              await w.action("task_edit", task.id, p);
-              setAssigning(false);
-            } catch {
-              // erreur déjà signalée par le fournisseur
-            }
-          }}
-        >
-          <label className="form-field">
-            <span>Technicien assigné</span>
-            <select name="assignee_id" defaultValue={task.assignee_id ?? ""}>
-              <option value="">Non assignée</option>
-              {assignablePeople(w.data.people, task.assignee_id).map((p) => (
-                <option key={p.id} value={p.id}>
-                  {p.display_name}
-                </option>
-              ))}
-            </select>
-          </label>
-          <label className="form-field">
-            <span>Description de l’intervention</span>
-            <textarea name="description" defaultValue={task.description} maxLength={2000} />
-          </label>
-          <button className="button primary small" disabled={w.busy}>
-            Enregistrer l’affectation
-          </button>
-        </form>
+        <div className="task-edit">
+          <TaskForm caseId={task.case_id} task={task} onDone={() => setAssigning(false)} />
+        </div>
       )}
       {task.notes && <p className="task-notes">{task.notes}</p>}
       {editing && (
@@ -283,6 +264,7 @@ function TaskCard({ task, canEdit }: { task: Task; canEdit: boolean }) {
               value={task.delivery_date ?? ""}
             />
           </div>
+          <Field label="Motif du blocage (si l’intervention est bloquée)" name="block_reason" value={task.block_reason} />
           <label className="form-field">
             <span>Notes internes de l’intervention</span>
             <textarea name="notes" defaultValue={task.notes} maxLength={3000} />
@@ -384,7 +366,7 @@ export function VehicleDetail({ id }: { id: string }) {
   const w = useWorkshop();
   const c = w.data.cases.find((c) => c.id === id);
   const [tab, setTab] = useState("Interventions"),
-    [add, setAdd] = useState(false);
+    [add, setAdd] = useState<boolean | TaskPrefill>(false);
   const [editReception, setEditReception] = useState(false);
   if (!c)
     return (
@@ -400,7 +382,9 @@ export function VehicleDetail({ id }: { id: string }) {
         <p>{w.loading ? "Chargement…" : "Dossier indisponible"}</p>
       </Modal>
     );
-  const ts = w.data.tasks.filter((t) => t.case_id === id);
+  const ts = w.data.tasks
+    .filter((t) => t.case_id === id)
+    .sort((a, b) => (a.planned_start ?? "9999").localeCompare(b.planned_start ?? "9999"));
   const status = caseStatus(c, w.data.tasks);
   const office = DEMO_BUILD || isOffice(w.role);
   const lead = DEMO_BUILD || isLead(w.role);
@@ -420,6 +404,7 @@ export function VehicleDetail({ id }: { id: string }) {
       <div className="detail-summary">
         <Plate value={c.plate} />
         <StatusBadge status={status} />
+        <PriorityBadge value={c.priority} />
         <span className="muted">{c.mileage.toLocaleString("fr-FR")} km</span>
       </div>
       <div className="client-summary">
@@ -509,7 +494,7 @@ export function VehicleDetail({ id }: { id: string }) {
         </div>
       )}
       <div className="detail-tabs" role="tablist">
-        {["Interventions", "Devis", ...(office ? ["Expertises"] : []), "Documents", "Historique", "SMS"].map((t) => (
+        {["Interventions", "Réception", "Devis", ...(office ? ["Expertises"] : []), "Documents", "Historique", "SMS"].map((t) => (
           <button
             role="tab"
             aria-selected={tab === t}
@@ -529,6 +514,7 @@ export function VehicleDetail({ id }: { id: string }) {
               <h3>Suivi des interventions</h3>
               <Progress vehicle={c} tasks={w.data.tasks} />
             </div>
+            <CaseFollowup c={c} />
             {!c.quote_validated_at && (
               <div className="alert-box">
                 <FileText size={18} />
@@ -547,7 +533,7 @@ export function VehicleDetail({ id }: { id: string }) {
               <TaskCard
                 key={t.id}
                 task={t}
-                canEdit={!c.returned_at && (supervisor || t.assignee_id === w.user?.id)}
+                canEdit={!c.returned_at && (supervisor || workersOf(t).includes(w.user?.id ?? ""))}
               />
             ))}
             {ts.length === 0 && c.quote_validated_at && (
@@ -561,50 +547,9 @@ export function VehicleDetail({ id }: { id: string }) {
               </button>
             )}
             {add && (
-              <form
-                className="task-edit"
-                onSubmit={async (e) => {
-                  const p = payload(e);
-                  try {
-                    await w.action("task_add", id, p);
-                    setAdd(false);
-                  } catch {
-                    // erreur déjà signalée par le fournisseur
-                  }
-                }}
-              >
-                <Field label="Intitulé de l’intervention" name="title" required />
-                <label className="form-field">
-                  <span>Description précise</span>
-                  <textarea name="description" maxLength={2000} />
-                </label>
-                <div className="form-grid">
-                  <label className="form-field">
-                    <span>Catégorie</span>
-                    <select name="category">
-                      {taskCategories.map((n) => (
-                        <option key={n}>{n}</option>
-                      ))}
-                    </select>
-                  </label>
-                  {lead && (
-                    <label className="form-field">
-                      <span>Technicien assigné</span>
-                      <select name="assignee_id">
-                        <option value="">Non assignée</option>
-                        {assignablePeople(w.data.people).map((p) => (
-                          <option key={p.id} value={p.id}>
-                            {p.display_name}
-                          </option>
-                        ))}
-                      </select>
-                    </label>
-                  )}
-                </div>
-                <button className="button primary" disabled={w.busy}>
-                  Ajouter l’intervention
-                </button>
-              </form>
+              <div className="task-edit">
+                <TaskForm caseId={id} {...(typeof add === "object" ? { prefill: add } : {})} onDone={() => setAdd(false)} />
+              </div>
             )}
             {!DEMO_BUILD && office && ts.length > 0 && (status === "Prêt à restituer" || status === "Restitué") && (
               <ReadyEmailControl caseId={id} returned={status === "Restitué"} />
@@ -612,21 +557,24 @@ export function VehicleDetail({ id }: { id: string }) {
             {(status === "Prêt à restituer" || status === "Restitué") && (
               <QualityControl caseId={id} />
             )}
-            {status === "Prêt à restituer" && supervisor && (
+            {supervisor && ts.length > 0 && <ReturnOverride c={c} />}
+            {(status === "Prêt à restituer" || (c.return_override_at && !c.returned_at)) && supervisor && (
               <div className="ready-box">
                 <Check size={20} />
                 <div>
-                  <b>Le véhicule est prêt à être récupéré</b>
+                  <b>{status === "Prêt à restituer" ? "Le véhicule est prêt à être récupéré" : "Restitution anticipée autorisée"}</b>
                   <p>
-                    {c.quality_checked_at
+                    {c.return_override_at
+                      ? "La restitution se fera par dérogation ; les chronomètres encore ouverts seront arrêtés."
+                      : c.quality_checked_at
                       ? "Toutes les interventions sont terminées et le contrôle qualité est validé."
                       : "Toutes les interventions sont terminées. La restitution sera possible après le contrôle qualité du responsable."}
                   </p>
                 </div>
                 <button
                   className="button primary small"
-                  disabled={!c.quality_checked_at || w.busy}
-                  title={c.quality_checked_at ? undefined : "Le contrôle qualité doit d’abord être validé par le responsable"}
+                  disabled={(!c.quality_checked_at && !c.return_override_at) || w.busy}
+                  title={c.quality_checked_at || c.return_override_at ? undefined : "Le contrôle qualité doit d’abord être validé par le responsable"}
                   onClick={() => {
                     if (window.confirm("Confirmer la restitution du véhicule au client ?"))
                       w.action("return", id, {}).catch(() => {});
@@ -637,6 +585,14 @@ export function VehicleDetail({ id }: { id: string }) {
               </div>
             )}
           </>
+        )}
+        {tab === "Réception" && (
+          <ReceptionPanel
+            caseId={id}
+            {...(supervisor && c.quote_validated_at && !c.returned_at
+              ? { onCreate: (prefill: TaskPrefill) => { setAdd(prefill); setTab("Interventions"); } }
+              : {})}
+          />
         )}
         {tab === "Devis" && (
           <>

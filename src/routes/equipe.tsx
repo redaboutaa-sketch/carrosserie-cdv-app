@@ -1,3 +1,4 @@
+import { workersOf } from "@/lib/planning";
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { ShieldCheck, Users } from "lucide-react";
 import { WorkshopShell } from "@/components/workshop-shell";
@@ -47,7 +48,7 @@ function Team() {
           <section className="person-card" key={p.id}>
             <span className="avatar">{p.display_name.split(" ").map((n) => n[0]).slice(0, 2).join("")}</span>
             <h2>{p.display_name}</h2>
-            <p>{w.data.tasks.filter((t) => t.assignee_id === p.id && t.status !== "Terminée").length} interventions en cours</p>
+            <p>{w.data.tasks.filter((t) => workersOf(t).includes(p.id) && t.status !== "Terminée").length} interventions en cours</p>
           </section>
         ))}
       </div>

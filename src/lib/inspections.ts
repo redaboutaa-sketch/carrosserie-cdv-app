@@ -250,12 +250,14 @@ export function fromLocalInput(value: string) {
 }
 
 export function scopesFor(tasks: { category: string }[]): Prestation[] {
-  const of = (c: string): Prestation =>
-    c === "Pare-brise"
+  const of = (c: string): Prestation | null =>
+    /pare-brise|vitrage/i.test(c)
       ? "vitrage"
-      : c === "Mécanique" || c === "Service rapide"
+      : /mécani|service rapide|diagnostic/i.test(c)
         ? "mecanique"
-        : "carrosserie";
+        : /nettoyage|contrôle/i.test(c)
+          ? null
+          : "carrosserie";
   const found = new Set(tasks.map((t) => of(t.category)));
   return prestations.filter((p) => found.has(p));
 }
