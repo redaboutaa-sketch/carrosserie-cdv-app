@@ -60,7 +60,7 @@ function ErrorComponent({ error, reset }: ErrorComponentProps) {
           Cette page n’a pas pu être chargée
         </h1>
         <p className="mt-2 text-sm text-muted-foreground">
-          Réessayez ou revenez au tableau de bord.
+          Réessayez ou revenez à l’accueil.
         </p>
         <div className="mt-6 flex flex-wrap justify-center gap-2">
           <button

@@ -292,3 +292,12 @@ Mise en production : mêmes étapes que pour la migration 0026 (sauvegarde, copi
 
 Retour arrière : `scripts/rollback.sh previous`, sans toucher à la base. L'ancienne version, testée sur la base migrée, n'envoie plus d'e-mail
 automatique : l'accueil l'envoie depuis le dossier après le contrôle. Son bouton « Enregistrer la restitution » renvoie vers l'état des lieux de sortie.
+
+## Parcours unique du véhicule (migrations 0028 à 0033)
+
+- Une réception, un dossier : état des lieux d'entrée obligatoire ou dispensé avec motif, puis transmission à l'atelier.
+- Contrôle qualité et restitution sont séparés : `inspection_checklist.phase` vaut `controle` ou `sortie`. Une sortie après contrôle validé ne redemande que les points `sortie`.
+- Restitution physique (`cases.returned_at`) et clôture administrative (`cases.closed_at`) sont distinctes. Un dossier rendu avec un solde reste dans « Livraison ». La clôture avec solde est réservée à l'administrateur, avec motif.
+- À la migration, les dossiers déjà rendus et sans somme due sont marqués clos. Les dossiers ouverts sans état des lieux d'entrée en sont dispensés.
+- Anciennes adresses conservées par redirection : `/interventions`, `/planning`, `/equipe`, `/?status=…`.
+- Retour arrière : les migrations n'ajoutent que des colonnes, tables et fonctions ; l'image précédente fonctionne sur la base migrée.

@@ -67,7 +67,7 @@ describe("états des lieux : règles", () => {
       "2 dommages",
     );
     expect(messages(problems("restitution", { ...returned, checks: [] }, received))).toContain(
-      "contrôle qualité",
+      "vérifications de sortie",
     );
     expect(
       messages(
@@ -94,8 +94,8 @@ describe("états des lieux : règles", () => {
   });
   it("checklist : points propres à chaque prestation, réponses conservées", () => {
     const items: ChecklistItem[] = [
-      { id: "v", label: "Collage", scope: "vitrage", position: 2 },
-      { id: "t", label: "Finitions", scope: "toutes", position: 1 },
+      { id: "v", label: "Collage", scope: "vitrage", position: 2, phase: "controle" },
+      { id: "t", label: "Finitions", scope: "toutes", position: 1, phase: "sortie" },
     ];
     expect(scopesFor([{ category: "Pare-brise" }, { category: "Peinture" }])).toEqual([
       "carrosserie",

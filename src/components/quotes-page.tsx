@@ -262,7 +262,7 @@ export function QuotesPage({
           <div className="page-heading">
             <div>
               <div className="eyebrow">DEVIS ET FACTURATION</div>
-              <h1>Devis</h1>
+              <h1>{tab === "factures" ? "Factures" : "Devis"}</h1>
               <p>Chiffrez, faites accepter, envoyez au client puis transformez en facture.</p>
             </div>
             {s.canWrite ? (

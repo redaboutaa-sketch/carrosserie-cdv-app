@@ -132,6 +132,10 @@ export type Case = {
   return_override_by?: string | null;
   return_override_reason?: string;
   created_at: string;
+  /** Clôture administrative et financière, distincte de la restitution (`returned_at`). */
+  closed_at?: string | null;
+  closed_by?: string | null;
+  closing_note?: string;
   ready_email_status: string;
   ready_email_recipient: string;
   ready_email_attempted_at: string | null;

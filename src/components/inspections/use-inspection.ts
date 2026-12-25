@@ -109,14 +109,15 @@ export function useInspection(id: string) {
 }
 export type InspectionBundle = NonNullable<ReturnType<typeof useInspection>["data"]>;
 
-export function useChecklist() {
+export function useChecklist(enabled = true) {
   return useQuery({
+    enabled,
     queryKey: ["inspection-checklist"],
     queryFn: () =>
       rows(
         supabase
           .from("inspection_checklist")
-          .select("id,label,scope,position")
+          .select("id,label,scope,position,phase")
           .eq("active", true)
           .order("position"),
       ) as Promise<ChecklistItem[]>,

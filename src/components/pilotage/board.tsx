@@ -1,22 +1,24 @@
 import { useState, type DragEvent, type ReactNode } from "react";
-import { getRouteApi, Link } from "@tanstack/react-router";
-import { AlertTriangle, CalendarDays, Check, CheckCheck, Clock, ShieldCheck, UserPlus, Users } from "lucide-react";
+import { getRouteApi } from "@tanstack/react-router";
+import { CalendarDays, ShieldCheck, Users } from "lucide-react";
 import { toast } from "sonner";
 import { WorkshopShell } from "@/components/workshop-shell";
 import { useWorkshop } from "@/components/workshop-provider";
-import { Category, Plate, PriorityBadge, Progress, StatusBadge, dateLabel } from "@/components/workshop-shared";
+import { Category, Plate, PriorityBadge, Progress, ReadyBadge, StatusBadge, dateLabel } from "@/components/workshop-shared";
 import { DEMO_BUILD } from "@/lib/demo";
 import { isLead, isSupervisor } from "@/lib/roles";
-import { assignablePeople, caseStatus, CONTROL, priorities, priorityLabels, type Case, type Priority, type Task } from "@/lib/workshop";
-import { dayKey, durationLabel, elapsedSeconds, isLate, isRunning, nextWorkingDay, occupancy, weekDays, workersOf } from "@/lib/planning";
+import { assignablePeople, caseStatus, CONTROL, priorities, priorityLabels, READY, type Case, type Priority, type Task } from "@/lib/workshop";
+import { absenceOn, dayKey, durationLabel, elapsedSeconds, isLate, isRunning, nextWorkingDay, occupancy, weekDays, workersOf } from "@/lib/planning";
 import { blockText, boardCounts, byPriority, casePriority, drift, isOpen, needsAssignee, taskState, taskStates, workload, type Focus, type TaskState } from "@/lib/pilotage";
 import { CaseTeam, TaskProgress } from "./assign";
 import { QuickAssign, initials, useNames } from "./people";
 import { CommandDialog, useNow } from "./task-actions";
 import { usePilotage } from "./use-pilotage";
+import { Skills } from "./person-load";
+import { Planning } from "@/components/planning-page";
 
-const route = getRouteApi("/interventions");
-const views = { statut: "Par statut", equipe: "Par collaborateur", vehicules: "Par véhicule", liste: "Liste", temps: "Temps estimé et réel" } as const;
+const route = getRouteApi("/atelier");
+const views = { vehicules: "Par véhicule", collaborateurs: "Par collaborateur", liste: "Liste des interventions" } as const;
 type View = keyof typeof views;
 const allowDrop = (e: DragEvent<HTMLElement>) => e.preventDefault();
 
@@ -32,30 +34,39 @@ function Board() {
   const w = useWorkshop();
   const search = route.useSearch();
   const navigate = route.useNavigate();
-  const now = useNow(w.data.tasks.some(isRunning) && search.view === "temps");
+  const now = useNow(w.data.tasks.some(isRunning) && search.vue === "liste");
   const name = useNames();
   const { act, assign } = usePilotage();
   const [dialog, setDialog] = useState<{ task: Task; command: "block" | "reopen" } | null>(null);
   if (now === null) return <div className="empty-small">Chargement de l’atelier…</div>;
 
   const lead = DEMO_BUILD || isLead(w.role);
-  const view: View = search.view && search.view in views ? (search.view as View) : "statut";
-  const go = (values: Partial<typeof search>) => void navigate({ to: ".", search: (prev) => ({ ...prev, ...values }) });
+  const view: View = search.vue && search.vue in views ? (search.vue as View) : "vehicules";
+  const columns = view === "liste" && search.affichage === "colonnes";
+  const calendar = view === "collaborateurs" && search.affichage !== "charge";
+  const go = (values: Partial<typeof search>) => void navigate({ to: ".", search: (prev) => ({ ...prev, ...values }), resetScroll: false });
   const cases = new Map(w.data.cases.filter((c) => !c.returned_at).map((c) => [c.id, c]));
-  const { tasks: all, focus, control, ready } = boardCounts(w.data, now);
-  const vehicleFocus = search.focus === "prets" ? ready : search.focus === "controle" ? control : null;
-  const focused = search.focus && search.focus in focus ? (search.focus as Focus) : null;
-  const tasks = (focused ? focus[focused] : all)
+  const { tasks: all, focus, control } = boardCounts(w.data, now);
+  // « arret » : tout ce qui est à l’arrêt, quel qu’en soit le motif.
+  const lists: Record<string, Task[]> = { ...focus, arret: [...focus.bloquees, ...focus.pieces] };
+  const focused = search.focus ? lists[search.focus] : undefined;
+  const controlOnly = search.focus === "controle";
+  const tasks = (controlOnly ? all.filter((t) => control.some((c) => c.id === t.case_id)) : (focused ?? all))
     .filter((t) => (!search.technician || workersOf(t).includes(search.technician)) && (!search.category || t.category === search.category))
     .sort(byPriority);
+  const filtered = !!(focused || search.technician || search.category);
+  /** Rien à faire à l’atelier : devis attendu ou véhicule prêt, affiché après les autres. */
+  const idleCase = (c: Case) => [READY, "Devis à valider"].includes(caseStatus(c, w.data.tasks));
+  const vehicles = (controlOnly ? control : [...cases.values()]).filter((c) => !filtered || tasks.some((t) => t.case_id === c.id)).sort((a, b) => Number(idleCase(a)) - Number(idleCase(b)) || casePriority(a, b));
 
-  const tiles: { key: Focus | "controle" | "prets"; label: string; value: number; icon: typeof Clock; style: string }[] = [
-    { key: "a-affecter", label: "À affecter", value: focus["a-affecter"].length, icon: UserPlus, style: "blue" },
-    { key: "retard", label: "En retard", value: focus.retard.length, icon: Clock, style: "amber" },
-    { key: "bloquees", label: "Bloquées", value: focus.bloquees.length, icon: AlertTriangle, style: "amber" },
-    { key: "a-valider", label: "Terminées à valider", value: focus["a-valider"].length, icon: Check, style: "blue" },
-    { key: "controle", label: "Contrôles qualité à faire", value: control.length, icon: ShieldCheck, style: "amber" },
-    { key: "prets", label: "Prêts à restituer", value: ready.length, icon: CheckCheck, style: "green" },
+  const chips: { key: Focus | "controle"; label: string; value: number; warn?: boolean }[] = [
+    { key: "aujourdhui", label: "Travaux du jour", value: focus.aujourdhui.length },
+    { key: "a-affecter", label: "Non affectées", value: focus["a-affecter"].length },
+    { key: "a-planifier", label: "Non planifiées", value: focus["a-planifier"].length },
+    { key: "bloquees", label: "Bloquées", value: focus.bloquees.length, warn: true },
+    { key: "pieces", label: "Pièces manquantes", value: focus.pieces.length, warn: true },
+    { key: "retard", label: "En retard", value: focus.retard.length, warn: true },
+    { key: "controle", label: "Contrôles à réaliser", value: control.length },
   ];
 
   /** Passe une carte d’une colonne à l’autre, à la souris ou par la liste « Déplacer vers ». */
@@ -113,38 +124,41 @@ function Board() {
       <div className="page-heading">
         <div>
           <div className="eyebrow">L’ATELIER EN ACTION</div>
-          <h1>Pilotage de l’atelier</h1>
-          <p>Qui fait quoi, ce qui bloque et ce qui est prêt à partir.</p>
+          <h1>Atelier et planning</h1>
+          <p>Affectez, planifiez et débloquez les travaux depuis la même page.</p>
         </div>
-        <Link className="button secondary" to="/planning"><CalendarDays size={17} /> Planning jour et semaine</Link>
       </div>
-      <div className="pil-tiles">
-        {tiles.map((t) => {
-          const vehicles = t.key === "prets" || t.key === "controle";
-          const on = vehicles ? view === "vehicules" && search.focus === t.key : focused === t.key;
-          return (
-            <button key={t.key} className={`stat-card ${t.style}${on ? " on" : ""}`} aria-pressed={on} onClick={() => go(on ? { focus: undefined } : vehicles ? { focus: t.key, view: "vehicules" } : { focus: t.key, view: view === "vehicules" ? "statut" : view })}>
-              <div className="stat-top"><span>{t.label}</span><span className="stat-icon"><t.icon size={18} /></span></div>
-              <div className="stat-value">{t.value}</div>
-            </button>
-          );
-        })}
+      <div className="vehicle-tabs quote-tabs atl-views" role="group" aria-label="Affichage de l’atelier">
+        {(Object.keys(views) as View[]).map((v) => <button key={v} aria-pressed={view === v} className={view === v ? "selected" : ""} onClick={() => go({ vue: v, affichage: undefined })}>{views[v]}</button>)}
       </div>
-      <div className="vehicle-tabs quote-tabs" role="group" aria-label="Affichage du pilotage">
-        {(Object.keys(views) as View[]).map((v) => <button key={v} aria-pressed={view === v} className={view === v ? "selected" : ""} onClick={() => go({ view: v, ...(vehicleFocus ? { focus: undefined } : {}) })}>{views[v]}</button>)}
-      </div>
+      {!calendar && (
+        <div className="atl-chips" role="group" aria-label="Filtrer les travaux">
+          {chips.map((t) => <button key={t.key} type="button" aria-pressed={search.focus === t.key} className={`${search.focus === t.key ? "on" : ""}${t.warn && t.value ? " warn" : ""}`} onClick={() => go({ focus: search.focus === t.key ? undefined : t.key })}>{t.label} <b>{t.value}</b></button>)}
+        </div>
+      )}
       <div className="subpage-toolbar">
-        <select aria-label="Technicien des interventions" value={search.technician ?? ""} onChange={(e) => go({ technician: e.target.value || undefined })}>
-          <option value="">Tous les techniciens</option>
-          {assignablePeople(w.data.people).map((p) => <option key={p.id} value={p.id}>{p.display_name}</option>)}
-        </select>
-        <select aria-label="Catégorie des interventions" value={search.category ?? ""} onChange={(e) => go({ category: e.target.value || undefined })}>
-          <option value="">Toutes les catégories</option>
-          {w.data.categories.map((c) => <option key={c}>{c}</option>)}
-        </select>
+        {view !== "vehicules" && (
+          <div className="atl-switch" role="group" aria-label="Présentation">
+            {(view === "liste" ? [["tableau", "Tableau"], ["colonnes", "Colonnes par statut"]] : [["calendrier", "Calendrier"], ["charge", "Charge et disponibilités"]]).map(([k, label]) => {
+              const on = view === "liste" ? (k === "colonnes") === columns : (k === "calendrier") === calendar;
+              return <button key={k} type="button" aria-pressed={on} className={`button small ${on ? "primary" : "secondary"}`} onClick={() => go({ affichage: k })}>{label}</button>;
+            })}
+          </div>
+        )}
+        {!calendar && <>
+          <select aria-label="Technicien des interventions" value={search.technician ?? ""} onChange={(e) => go({ technician: e.target.value || undefined })}>
+            <option value="">Tous les techniciens</option>
+            {assignablePeople(w.data.people).map((p) => <option key={p.id} value={p.id}>{p.display_name}</option>)}
+          </select>
+          <select aria-label="Catégorie des interventions" value={search.category ?? ""} onChange={(e) => go({ category: e.target.value || undefined })}>
+            <option value="">Toutes les catégories</option>
+            {w.data.categories.map((c) => <option key={c}>{c}</option>)}
+          </select>
+          {(filtered || controlOnly) && <button type="button" className="text-button" onClick={() => go({ focus: undefined, technician: undefined, category: undefined })}>Tout afficher</button>}
+        </>}
       </div>
 
-      {view === "statut" && (
+      {columns && (
         <div className="pil-board">
           {taskStates.map((s) => {
             const items = tasks.filter((t) => taskState(t) === s);
@@ -168,10 +182,10 @@ function Board() {
           })}
         </div>
       )}
-      {view === "equipe" && <TeamView tasks={tasks.filter(isOpen)} now={now} card={card} onDropTask={(e, id) => { const t = dropped(e); if (t && t.assignee_id !== (id || null) && isOpen(t)) void assign(t, id); }} />}
-      {view === "vehicules" && <VehicleView list={(vehicleFocus ?? [...cases.values()]).filter((c) => (!search.technician && !search.category) || tasks.some((t) => t.case_id === c.id)).sort(casePriority)} now={now} lead={lead} />}
-      {view === "liste" && <ListView tasks={tasks} cases={cases} now={now} lead={lead} />}
-      {view === "temps" && <TimeView tasks={tasks} cases={cases} now={now} />}
+      {calendar && <Planning search={{ view: search.periode, date: search.date, group: search.group, person: search.person }} go={({ view: periode, ...rest }) => go({ ...rest, ...(periode ? { periode } : {}) })} />}
+      {view === "collaborateurs" && !calendar && <TeamView tasks={tasks.filter(isOpen)} now={now} card={card} onDropTask={(e, id) => { const t = dropped(e); if (t && t.assignee_id !== (id || null) && isOpen(t)) void assign(t, id); }} />}
+      {view === "vehicules" && <VehicleView list={vehicles} now={now} lead={lead} />}
+      {view === "liste" && !columns && <ListView tasks={tasks} cases={cases} now={now} lead={lead} />}
       {dialog && <CommandDialog task={dialog.task} command={dialog.command} close={() => setDialog(null)} />}
     </div>
   );
@@ -192,16 +206,21 @@ function TeamView({ tasks, now, card, onDropTask }: { tasks: Task[]; now: number
       {people.map((p) => {
         const own = tasks.filter((t) => workersOf(t).includes(p.id));
         const load = workload(p.id, w.data.tasks);
+        const away = absenceOn(p.id, dayKey(new Date(now)), w.data.absences);
+        const managed = w.data.cases.filter((c) => !c.returned_at && c.manager_id === p.id);
         const rate = occupancy(p.id, days, w.data.tasks, w.data.absences, w.data.planning).rate;
         return (
           <section className="kanban-column" key={p.id} aria-label={p.display_name} onDragOver={allowDrop} onDrop={(e) => onDropTask(e, p.id)}>
             <div className="kanban-heading"><span className="pil-person"><span className="pil-initials">{initials(p.display_name)}</span>{p.display_name}</span><span>{load.count}</span></div>
+            <Skills list={p.skills} />
+            {away && <span className="badge warning">{away.kind} jusqu’au {new Date(`${away.end_date}T12:00:00`).toLocaleDateString("fr-FR")}</span>}
             <div className="pil-load">
               <span>{durationLabel(load.minutes)} restant · semaine {rate} %{rate > 100 ? " · surcharge" : ""}</span>
               <div className={`progress-track${rate > 100 ? " warning" : ""}`}><span style={{ width: `${Math.min(100, rate)}%` }} /></div>
             </div>
             {own.map((t) => card(t))}
-            {!own.length && <div className="empty-small">Disponible</div>}
+            {managed.length > 0 && <span className="pil-muted">Responsable de {managed.map((c) => c.plate).join(", ")}</span>}
+            {!own.length && <div className="empty-small">{away ? "Absent" : "Disponible"}</div>}
           </section>
         );
       })}
@@ -263,67 +282,36 @@ export function CaseQuickEdit({ c }: { c: Case }) {
   );
 }
 
-/** Toutes les interventions en tableau : affectation directe, statut et progression. */
+/** Toutes les interventions en tableau : affectation directe, date, temps estimé et réalisé. */
 function ListView({ tasks, cases, now, lead }: { tasks: Task[]; cases: Map<string, Case>; now: number; lead: boolean }) {
   const w = useWorkshop();
   const name = useNames();
   const rows = [...tasks].sort((a, b) => Number(isOpen(b)) - Number(isOpen(a)));
+  const planned = rows.reduce((n, t) => n + t.planned_minutes, 0), real = rows.reduce((n, t) => n + elapsedSeconds(t, now), 0) / 60;
   return (
     <section className="section-card">
+      {rows.length > 0 && <p className="dos-totals"><span><b>{rows.length}</b> intervention{rows.length > 1 ? "s" : ""}</span><span><b>{durationLabel(planned)}</b> estimées</span><span><b>{durationLabel(real)}</b> réalisées</span></p>}
       <div className="table-scroll">
         <table className="rates-table pil-table pil-list">
-          <thead><tr><th>Véhicule</th><th>Intervention</th><th>Technicien</th><th>Statut</th><th>Progression</th><th>Échéance</th></tr></thead>
+          <thead><tr><th>Véhicule</th><th>Intervention</th><th>Technicien</th><th>Statut</th><th>Réalisé / estimé</th><th>Prévue le</th></tr></thead>
           <tbody>
-            {rows.map((t) => (
-              <tr key={t.id}>
-                <td><button className="text-button" onClick={() => w.openCase(t.case_id)}>{cases.get(t.case_id)?.plate}</button></td>
-                <td><button className="text-button" onClick={() => w.openTask(t.id)}>{t.title}</button>{isLate(t, now) && <span className="badge late">En retard</span>}</td>
-                <td>{isOpen(t) && lead ? <QuickAssign task={t} /> : name(t.assignee_id)}{t.members.length > 0 && <span className="pil-muted">+ {t.members.map((m) => name(m.person_id)).join(", ")}</span>}</td>
-                <td><StatusBadge status={taskState(t)} /></td>
-                <td><TaskProgress task={t} now={now} /></td>
-                <td>{t.due_date ? dateLabel(t.due_date) : "—"}</td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </div>
-      {!rows.length && <div className="empty-small">Aucune intervention dans cette vue.</div>}
-    </section>
-  );
-}
-
-function TimeView({ tasks, cases, now }: { tasks: Task[]; cases: Map<string, Case>; now: number }) {
-  const w = useWorkshop();
-  const name = useNames();
-  const rows = tasks.map((t) => ({ t, seconds: elapsedSeconds(t, now) })).filter((r) => r.seconds > 0 || !isOpen(r.t));
-  const planned = rows.reduce((s, r) => s + r.t.planned_minutes, 0);
-  const real = rows.reduce((s, r) => s + r.seconds, 0) / 60;
-  return (
-    <section className="section-card">
-      <div className="section-row"><h2>Temps estimé et temps réel</h2><span className="pil-muted">{durationLabel(real)} réels pour {durationLabel(planned)} prévus</span></div>
-      <p>Interventions commencées ou terminées des véhicules présents à l’atelier.</p>
-      <div className="table-scroll">
-        <table className="rates-table pil-table">
-          <thead><tr><th>Intervention</th><th>Véhicule</th><th>Équipe</th><th>Statut</th><th>Prévu</th><th>Réel</th><th>Écart</th></tr></thead>
-          <tbody>
-            {rows.map(({ t, seconds }) => {
-              const gap = drift(t, seconds);
+            {rows.map((t) => {
+              const seconds = elapsedSeconds(t, now), gap = drift(t, seconds);
               return (
                 <tr key={t.id}>
-                  <td><button className="text-button" onClick={() => w.openTask(t.id)}>{t.title}</button></td>
-                  <td>{cases.get(t.case_id)?.plate}</td>
-                  <td>{workersOf(t).map(name).join(", ") || "Non affectée"}</td>
-                  <td><StatusBadge status={taskState(t)} /></td>
-                  <td>{durationLabel(t.planned_minutes)}</td>
-                  <td>{seconds ? durationLabel(seconds / 60) : "Non mesuré"}</td>
-                  <td className={gap > 10 && seconds ? "warning-text" : ""}>{seconds && (gap > 0 || !isOpen(t)) ? `${gap > 0 ? "+" : ""}${gap} %` : "—"}</td>
+                  <td><button className="text-button" onClick={() => w.openCase(t.case_id)}>{cases.get(t.case_id)?.plate}</button></td>
+                  <td><button className="text-button" onClick={() => w.openTask(t.id)}>{t.title}</button>{isLate(t, now) && <span className="badge late">En retard</span>}</td>
+                  <td>{isOpen(t) && lead ? <QuickAssign task={t} /> : name(t.assignee_id)}{t.members.length > 0 && <span className="pil-muted atl-extra">avec {t.members.map((m) => name(m.person_id)).join(", ")}</span>}</td>
+                  <td><ReadyBadge task={t} /><StatusBadge status={taskState(t)} /></td>
+                  <td><TaskProgress task={t} now={now} />{!isOpen(t) && seconds > 0 && gap !== 0 && <small className={gap > 10 ? "warning-text" : "pil-muted"}>{durationLabel(seconds / 60)} pour {durationLabel(t.planned_minutes)} ({gap > 0 ? "+" : ""}{gap} %)</small>}</td>
+                  <td>{t.planned_start ? new Date(t.planned_start).toLocaleString("fr-FR", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" }) : isOpen(t) ? <button className="text-button" onClick={() => w.openTask(t.id)}>À planifier</button> : "—"}{t.due_date && <span className="pil-muted atl-extra">pour le {dateLabel(t.due_date)}</span>}</td>
                 </tr>
               );
             })}
           </tbody>
         </table>
       </div>
-      {!rows.length && <div className="empty-small">Aucun temps enregistré pour le moment.</div>}
+      {!rows.length && <div className="empty-small">Aucune intervention dans cette vue.</div>}
     </section>
   );
 }

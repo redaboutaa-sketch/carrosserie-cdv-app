@@ -24,6 +24,7 @@ const done: Record<TaskCommand, string> = {
   reopen: "Intervention rouverte",
 };
 
+export type QualityPoint = { label: string; result: "conforme" | "non_conforme" | "non_applicable" };
 export type Rework = { reopen: string[]; create: { title: string; category: string; assignee_id: string; planned_minutes: string; priority: "haute" } | null };
 
 /** Écritures du pilotage. Chaque appel renvoie `true` s’il a abouti ; l’erreur est déjà affichée sinon. */
@@ -95,7 +96,7 @@ export function usePilotage() {
         ),
       ),
     /** Contrôle qualité : conforme, le client est prévenu une seule fois ; non conforme, les travaux reprennent. */
-    quality: (caseId: string, ok: boolean, notes: string, photos: File[], rework: Rework = { reopen: [], create: null }, participation = "") =>
+    quality: (caseId: string, ok: boolean, notes: string, photos: File[], rework: Rework = { reopen: [], create: null }, participation = "", checks: QualityPoint[] = []) =>
       attempt(
         w.run(
           async () => {
@@ -106,7 +107,7 @@ export function usePilotage() {
               if (error) throw new Error("La photo n’a pas pu être envoyée. Vérifiez la connexion puis réessayez.");
               files.push(path);
             }
-            const mail = await runCheck({ data: { caseId, ok, notes, files, participation, ...rework } });
+            const mail = await runCheck({ data: { caseId, ok, notes, files, participation, checks, ...rework } });
             if (mail?.emailStatus === "sent") toast.success("Le client a été prévenu par e-mail");
             else if (mail) toast.warning(mail.message);
             return undefined;

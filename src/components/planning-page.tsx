@@ -1,16 +1,13 @@
-import { isAdmin, isLead, isTechnician } from "@/lib/roles";
+import { isAdmin, isLead } from "@/lib/roles";
 import { DEMO_BUILD } from "@/lib/demo";
 import { useEffect, useRef, useState, type DragEvent } from "react";
-import { getRouteApi } from "@tanstack/react-router";
 import { AlertTriangle, CalendarDays, ChevronLeft, ChevronRight, Package, Plus, Trash2, Zap } from "lucide-react";
-import { WorkshopShell } from "./workshop-shell";
 import { useWorkshop } from "./workshop-provider";
 import { Modal } from "./workshop-dialogs";
 import { PlanForm, planSummary } from "./plan-form";
 import { CaseTeam, TaskProgress } from "./pilotage/assign";
 import { QuickAssign } from "./pilotage/people";
 import { taskState } from "@/lib/pilotage";
-import { TechnicianWorkspace } from "./technician-workspace";
 import { Category, Plate, StatusBadge } from "./workshop-shared";
 import { type Task } from "@/lib/workshop";
 import {
@@ -39,25 +36,14 @@ import {
   type PlanView,
 } from "@/lib/planning";
 
-const route = getRouteApi("/planning");
 const viewLabels: Record<PlanView, string> = { jour: "Jour", semaine: "Semaine", mois: "Mois" };
 const dayLabel = (key: string, long = false) =>
   parseDay(key).toLocaleDateString("fr-FR", long ? { weekday: "long", day: "numeric", month: "long", year: "numeric" } : { weekday: "short", day: "numeric", month: "short" });
 
-export function PlanningPage() {
+export type PlanningSearch = { view?: string | undefined; date?: string | undefined; group?: string | undefined; person?: string | undefined };
+/** Calendrier de l’atelier, affiché dans « Atelier et planning », vue « Par collaborateur ». */
+export function Planning({ search, go }: { search: PlanningSearch; go: (next: PlanningSearch) => void }) {
   const w = useWorkshop();
-  if (!DEMO_BUILD && isTechnician(w.role)) return <TechnicianWorkspace />;
-  return (
-    <WorkshopShell>
-      <Planning />
-    </WorkshopShell>
-  );
-}
-
-function Planning() {
-  const w = useWorkshop();
-  const search = route.useSearch();
-  const navigate = route.useNavigate();
   // Les créneaux dépendent du fuseau du navigateur : le planning s’affiche après le chargement de la page.
   const [now, setNow] = useState<number | null>(null);
   useEffect(() => setNow(Date.now()), []);
@@ -76,8 +62,6 @@ function Planning() {
   const close = minutesOf(settings.opening_end);
   const scale = view === "jour" ? 1.6 : 1.1;
   const canAbsence = DEMO_BUILD || isAdmin(w.role);
-  const go = (next: { view?: string; date?: string; group?: string; person?: string }) =>
-    void navigate({ to: ".", search: (prev) => ({ ...prev, ...next }) });
 
   const cases = new Map(w.data.cases.filter((c) => !c.returned_at).map((c) => [c.id, c]));
   const tasks = w.data.tasks.filter((t) => cases.has(t.case_id));
@@ -250,14 +234,7 @@ function Planning() {
 
   return (
     <>
-      <div className="page-heading">
-        <div>
-          <div className="eyebrow">L’ATELIER ORGANISÉ</div>
-          <h1>Planning</h1>
-          <p>Glissez une intervention sur un créneau, ou touchez-la pour la planifier.</p>
-        </div>
-        <span className="badge active"><CalendarDays size={13} /> {visible.length} interventions sur la période</span>
-      </div>
+      <p className="form-hint">Glissez une intervention sur un créneau, ou touchez-la pour la planifier.</p>
 
       <div className="plan-toolbar">
         <div className="vehicle-tabs quote-tabs" role="group" aria-label="Affichage du planning">
