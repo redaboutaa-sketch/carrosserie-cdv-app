@@ -12,5 +12,5 @@ docker exec cdvapp-it-db psql -U postgres -h localhost -d postgres -X -q -c "sel
 cd "$REPO"
 SUPABASE_IT_URL=http://127.0.0.1:3111 SUPABASE_IT_INVOICE_SEQ_START=41 \
 SUPABASE_IT_ANON_KEY=$(it_env ANON_KEY) SUPABASE_IT_SERVICE_KEY=$(it_env SERVICE_ROLE_KEY) \
-  bunx vitest run src/test/selfhosted.integration.test.ts src/test/rbac.integration.test.ts --no-file-parallelism
+  bunx vitest run src/test/selfhosted.integration.test.ts src/test/rbac.integration.test.ts src/test/inspections.integration.test.ts --no-file-parallelism
 [[ "${KEEP:-0}" == 1 ]] && echo "KEEP=1 : instance conservée dans $IT (nettoyage : source db/lib-disposable.sh; IT=$IT it_down)" || true

@@ -14,6 +14,7 @@ import { Route as ClientsRouteImport } from './routes/clients'
 import { Route as ConnexionRouteImport } from './routes/connexion'
 import { Route as DevisRouteImport } from './routes/devis'
 import { Route as EquipeRouteImport } from './routes/equipe'
+import { Route as EtatsDesLieuxRouteImport } from './routes/etats-des-lieux'
 import { Route as InterventionsRouteImport } from './routes/interventions'
 import { Route as NotificationsRouteImport } from './routes/notifications'
 import { Route as ObjectifsRouteImport } from './routes/objectifs'
@@ -49,6 +50,11 @@ const DevisRoute = DevisRouteImport.update({
 const EquipeRoute = EquipeRouteImport.update({
   id: '/equipe',
   path: '/equipe',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const EtatsDesLieuxRoute = EtatsDesLieuxRouteImport.update({
+  id: '/etats-des-lieux',
+  path: '/etats-des-lieux',
   getParentRoute: () => rootRouteImport,
 } as any)
 const InterventionsRoute = InterventionsRouteImport.update({
@@ -113,6 +119,7 @@ export interface FileRoutesByFullPath {
   '/connexion': typeof ConnexionRoute
   '/devis': typeof DevisRoute
   '/equipe': typeof EquipeRoute
+  '/etats-des-lieux': typeof EtatsDesLieuxRoute
   '/interventions': typeof InterventionsRoute
   '/notifications': typeof NotificationsRoute
   '/objectifs': typeof ObjectifsRoute
@@ -131,6 +138,7 @@ export interface FileRoutesByTo {
   '/connexion': typeof ConnexionRoute
   '/devis': typeof DevisRoute
   '/equipe': typeof EquipeRoute
+  '/etats-des-lieux': typeof EtatsDesLieuxRoute
   '/interventions': typeof InterventionsRoute
   '/notifications': typeof NotificationsRoute
   '/objectifs': typeof ObjectifsRoute
@@ -150,6 +158,7 @@ export interface FileRoutesById {
   '/connexion': typeof ConnexionRoute
   '/devis': typeof DevisRoute
   '/equipe': typeof EquipeRoute
+  '/etats-des-lieux': typeof EtatsDesLieuxRoute
   '/interventions': typeof InterventionsRoute
   '/notifications': typeof NotificationsRoute
   '/objectifs': typeof ObjectifsRoute
@@ -170,6 +179,7 @@ export interface FileRouteTypes {
     | '/connexion'
     | '/devis'
     | '/equipe'
+    | '/etats-des-lieux'
     | '/interventions'
     | '/notifications'
     | '/objectifs'
@@ -188,6 +198,7 @@ export interface FileRouteTypes {
     | '/connexion'
     | '/devis'
     | '/equipe'
+    | '/etats-des-lieux'
     | '/interventions'
     | '/notifications'
     | '/objectifs'
@@ -206,6 +217,7 @@ export interface FileRouteTypes {
     | '/connexion'
     | '/devis'
     | '/equipe'
+    | '/etats-des-lieux'
     | '/interventions'
     | '/notifications'
     | '/objectifs'
@@ -225,6 +237,7 @@ export interface RootRouteChildren {
   ConnexionRoute: typeof ConnexionRoute
   DevisRoute: typeof DevisRoute
   EquipeRoute: typeof EquipeRoute
+  EtatsDesLieuxRoute: typeof EtatsDesLieuxRoute
   InterventionsRoute: typeof InterventionsRoute
   NotificationsRoute: typeof NotificationsRoute
   ObjectifsRoute: typeof ObjectifsRoute
@@ -273,6 +286,13 @@ declare module '@tanstack/react-router' {
       path: '/equipe'
       fullPath: '/equipe'
       preLoaderRoute: typeof EquipeRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/etats-des-lieux': {
+      id: '/etats-des-lieux'
+      path: '/etats-des-lieux'
+      fullPath: '/etats-des-lieux'
+      preLoaderRoute: typeof EtatsDesLieuxRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/interventions': {
@@ -361,6 +381,7 @@ const rootRouteChildren: RootRouteChildren = {
   ConnexionRoute: ConnexionRoute,
   DevisRoute: DevisRoute,
   EquipeRoute: EquipeRoute,
+  EtatsDesLieuxRoute: EtatsDesLieuxRoute,
   InterventionsRoute: InterventionsRoute,
   NotificationsRoute: NotificationsRoute,
   ObjectifsRoute: ObjectifsRoute,

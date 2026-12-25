@@ -22,6 +22,7 @@ import {
   Mail,
   PackagePlus,
   FileSearch,
+  ClipboardCheck,
 } from "lucide-react";
 import { toast } from "sonner";
 import { useServerFn } from "@tanstack/react-start";
@@ -30,6 +31,7 @@ import { supabase } from "@/lib/supabase";
 import { useWorkshop } from "./workshop-provider";
 import { Plate, StatusBadge, Category, Progress, dateLabel } from "./workshop-shared";
 import { caseStatus, smsStatusLabel, taskCategories, taskStatuses, type Task } from "@/lib/workshop";
+import { caseLabel } from "@/lib/inspections";
 import { PlanForm, planSummary } from "./plan-form";
 import { acceptMethods } from "@/lib/quotes";
 import { ExpertiseReports } from "./expertise-reports";
@@ -412,7 +414,7 @@ export function VehicleDetail({ id }: { id: string }) {
     <Modal
       wide
       title={`${c.brand} ${c.model}`}
-      description={`Dossier véhicule · Entrée le ${dateLabel(c.entry_date)}`}
+      description={`Dossier ${c.number ? caseLabel(c.number) : "véhicule"} · Entrée le ${dateLabel(c.entry_date)}`}
       close={() => w.openCase(null)}
     >
       <div className="detail-summary">
@@ -449,6 +451,11 @@ export function VehicleDetail({ id }: { id: string }) {
       {(DEMO_BUILD || isAdmin(w.role)) && (
         <Link className="button secondary small generate-quote" to="/devis" search={{ tab: "factures", invoice: c.id }} onClick={() => w.openCase(null)}>
           <FileText size={14} /> Générer une facture
+        </Link>
+      )}
+      {!DEMO_BUILD && supervisor && (
+        <Link className="button secondary small generate-quote" to="/etats-des-lieux" search={{ case: c.id, tab: status === "Prêt à restituer" || status === "Restitué" ? "restitution" : "reception" }} onClick={() => w.openCase(null)}>
+          <ClipboardCheck size={14} /> État des lieux
         </Link>
       )}
       {supervisor && !c.returned_at && (

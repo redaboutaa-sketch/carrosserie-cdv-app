@@ -17,3 +17,9 @@ GRANT USAGE, SELECT ON ALL SEQUENCES IN SCHEMA public TO service_role;
 revoke truncate, trigger, references on all tables in schema public from anon, authenticated;
 -- Journal des comptes : en ajout seul, y compris pour service_role (migration 0024).
 do $$ begin if to_regclass('public.role_changes') is not null then revoke update, delete, truncate on public.role_changes from service_role; end if; end $$;
+-- États des lieux : écriture par les fonctions contrôlées uniquement, y compris pour service_role (migration 0025).
+do $$ declare t text; begin
+  foreach t in array array['inspections','inspection_photos','inspection_signatures','inspection_events','inspection_emails','inspection_checklist'] loop
+    if to_regclass('public.' || t) is not null then execute format('revoke insert, update, delete, truncate, references, trigger on public.%I from service_role', t); end if;
+  end loop;
+end $$;
