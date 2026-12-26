@@ -23,15 +23,17 @@ import {
   Target,
   UserCog,
   Wrench,
+  KeyRound,
 } from "lucide-react";
 import { useState, type ReactNode } from "react";
 import { useWorkshop } from "./workshop-provider";
-import { VehicleDetail, NewVehicle } from "./workshop-dialogs";
+import { VehicleDetail } from "./workshop-dialogs";
 import { AssignDialog } from "./pilotage/assign";
 import { TaskSheet } from "./pilotage/task-sheet";
 import logo from "@/assets/logo-carrosserie-vendeville.png.asset.json";
 const nav = [
   { to: "/" as const, label: "Tableau de bord", icon: LayoutDashboard },
+  { to: "/reception" as const, label: "Réception", icon: KeyRound },
   { to: "/planning" as const, label: "Planning", icon: CalendarDays },
   { to: "/clients" as const, label: "Clients", icon: Users },
   { to: "/vehicules" as const, label: "Véhicules", icon: Car },
@@ -203,7 +205,7 @@ export function WorkshopShell({ children }: { children: ReactNode }) {
           </span>
         </footer>
       </div>
-      {w.selected && <VehicleDetail key={w.selected} id={w.selected} />} {w.assigning && <AssignDialog key={w.assigning} id={w.assigning} />} {w.selectedTask && <TaskSheet key={w.selectedTask} id={w.selectedTask} />} {w.newOpen && <NewVehicle />}
+      {w.selected && <VehicleDetail key={w.selected} id={w.selected} />} {w.assigning && <AssignDialog key={w.assigning} id={w.assigning} />} {w.selectedTask && <TaskSheet key={w.selectedTask} id={w.selectedTask} />}
     </div>
   );
 }

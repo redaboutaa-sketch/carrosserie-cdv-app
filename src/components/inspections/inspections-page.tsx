@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { useNavigate } from "@tanstack/react-router";
+import { Link, useNavigate } from "@tanstack/react-router";
 import { useQueryClient } from "@tanstack/react-query";
 import { ClipboardCheck, FileCheck2, ListChecks, Plus, Search } from "lucide-react";
 import { toast } from "sonner";
@@ -73,14 +73,32 @@ function Notice({ title, text }: { title: string; text: string }) {
 
 function Opened({ id, search }: { id: string; search: InspectionSearch }) {
   const navigate = useNavigate();
+  return (
+    <OpenedInspection
+      id={id}
+      close={(kind) =>
+        void navigate({ to: "/etats-des-lieux", search: { tab: kind ?? search.tab } })
+      }
+      open={(fiche, tab) => void navigate({ to: "/etats-des-lieux", search: { tab, fiche } })}
+    />
+  );
+}
+
+/** Fiche en cours ou signée, utilisable depuis la liste comme depuis la réception d’un véhicule. */
+export function OpenedInspection({
+  id,
+  close: leave,
+  open,
+}: {
+  id: string;
+  close: (kind?: InspectionKind) => void;
+  open: (fiche: string, kind: InspectionKind) => void;
+}) {
   const qc = useQueryClient();
   const q = useInspection(id);
   const close = () => {
     void qc.invalidateQueries({ queryKey: ["inspections"] });
-    void navigate({
-      to: "/etats-des-lieux",
-      search: { tab: q.data?.inspection.kind ?? search.tab },
-    });
+    leave(q.data?.inspection.kind);
   };
   if (q.data) {
     return q.data.inspection.status === "brouillon" ? (
@@ -90,9 +108,10 @@ function Opened({ id, search }: { id: string; search: InspectionSearch }) {
         key={id}
         bundle={q.data}
         close={close}
-        open={(fiche) =>
-          void navigate({ to: "/etats-des-lieux", search: { tab: q.data.inspection.kind, fiche } })
-        }
+        open={(fiche) => {
+          void qc.invalidateQueries({ queryKey: ["inspections"] });
+          open(fiche, q.data.inspection.kind);
+        }}
       />
     );
   }
@@ -197,9 +216,9 @@ function Listing({ search }: { search: InspectionSearch }) {
               <ListChecks size={18} /> Checklist
             </button>
           )}
-          <button type="button" className="button primary" onClick={() => w.setNewOpen(true)}>
-            <Plus size={18} /> Nouveau véhicule
-          </button>
+          <Link className="button primary" to="/reception">
+            <Plus size={18} /> Réceptionner un véhicule
+          </Link>
         </div>
       </div>
       <div className="edl-tabs" role="tablist">

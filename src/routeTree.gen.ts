@@ -23,6 +23,7 @@ import { Route as ObjectifsRouteImport } from './routes/objectifs'
 import { Route as ParametresRouteImport } from './routes/parametres'
 import { Route as PiecesRouteImport } from './routes/pieces'
 import { Route as PlanningRouteImport } from './routes/planning'
+import { Route as ReceptionRouteImport } from './routes/reception'
 import { Route as RentabiliteRouteImport } from './routes/rentabilite'
 import { Route as ResetPasswordRouteImport } from './routes/reset-password'
 import { Route as UtilisateursRouteImport } from './routes/utilisateurs'
@@ -99,6 +100,11 @@ const PlanningRoute = PlanningRouteImport.update({
   path: '/planning',
   getParentRoute: () => rootRouteImport,
 } as any)
+const ReceptionRoute = ReceptionRouteImport.update({
+  id: '/reception',
+  path: '/reception',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const RentabiliteRoute = RentabiliteRouteImport.update({
   id: '/rentabilite',
   path: '/rentabilite',
@@ -140,6 +146,7 @@ export interface FileRoutesByFullPath {
   '/parametres': typeof ParametresRoute
   '/pieces': typeof PiecesRoute
   '/planning': typeof PlanningRoute
+  '/reception': typeof ReceptionRoute
   '/rentabilite': typeof RentabiliteRoute
   '/reset-password': typeof ResetPasswordRoute
   '/utilisateurs': typeof UtilisateursRoute
@@ -161,6 +168,7 @@ export interface FileRoutesByTo {
   '/parametres': typeof ParametresRoute
   '/pieces': typeof PiecesRoute
   '/planning': typeof PlanningRoute
+  '/reception': typeof ReceptionRoute
   '/rentabilite': typeof RentabiliteRoute
   '/reset-password': typeof ResetPasswordRoute
   '/utilisateurs': typeof UtilisateursRoute
@@ -183,6 +191,7 @@ export interface FileRoutesById {
   '/parametres': typeof ParametresRoute
   '/pieces': typeof PiecesRoute
   '/planning': typeof PlanningRoute
+  '/reception': typeof ReceptionRoute
   '/rentabilite': typeof RentabiliteRoute
   '/reset-password': typeof ResetPasswordRoute
   '/utilisateurs': typeof UtilisateursRoute
@@ -206,6 +215,7 @@ export interface FileRouteTypes {
     | '/parametres'
     | '/pieces'
     | '/planning'
+    | '/reception'
     | '/rentabilite'
     | '/reset-password'
     | '/utilisateurs'
@@ -227,6 +237,7 @@ export interface FileRouteTypes {
     | '/parametres'
     | '/pieces'
     | '/planning'
+    | '/reception'
     | '/rentabilite'
     | '/reset-password'
     | '/utilisateurs'
@@ -248,6 +259,7 @@ export interface FileRouteTypes {
     | '/parametres'
     | '/pieces'
     | '/planning'
+    | '/reception'
     | '/rentabilite'
     | '/reset-password'
     | '/utilisateurs'
@@ -270,6 +282,7 @@ export interface RootRouteChildren {
   ParametresRoute: typeof ParametresRoute
   PiecesRoute: typeof PiecesRoute
   PlanningRoute: typeof PlanningRoute
+  ReceptionRoute: typeof ReceptionRoute
   RentabiliteRoute: typeof RentabiliteRoute
   ResetPasswordRoute: typeof ResetPasswordRoute
   UtilisateursRoute: typeof UtilisateursRoute
@@ -377,6 +390,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof PlanningRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/reception': {
+      id: '/reception'
+      path: '/reception'
+      fullPath: '/reception'
+      preLoaderRoute: typeof ReceptionRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/rentabilite': {
       id: '/rentabilite'
       path: '/rentabilite'
@@ -430,6 +450,7 @@ const rootRouteChildren: RootRouteChildren = {
   ParametresRoute: ParametresRoute,
   PiecesRoute: PiecesRoute,
   PlanningRoute: PlanningRoute,
+  ReceptionRoute: ReceptionRoute,
   RentabiliteRoute: RentabiliteRoute,
   ResetPasswordRoute: ResetPasswordRoute,
   UtilisateursRoute: UtilisateursRoute,
