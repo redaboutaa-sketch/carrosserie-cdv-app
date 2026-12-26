@@ -2,7 +2,7 @@ import { useState } from "react";
 import { Plus, UserPlus } from "lucide-react";
 import { Modal } from "@/components/workshop-dialogs";
 import { useWorkshop } from "@/components/workshop-provider";
-import { Plate, Progress, StatusBadge } from "@/components/workshop-shared";
+import { Plate, Progress, ReadyBadge, StatusBadge } from "@/components/workshop-shared";
 import { DEMO_BUILD } from "@/lib/demo";
 import { isLead, isSupervisor } from "@/lib/roles";
 import { caseStatus, type Case, type Task } from "@/lib/workshop";
@@ -61,7 +61,7 @@ export function AssignDialog({ id }: { id: string }) {
         {tasks.map((t) => (
           <li key={t.id}>
             <button type="button" className="pil-line-open" onClick={() => { close(); w.openTask(t.id); }}><b>{t.title}</b>{t.members.length > 0 && <span className="pil-muted">+ {t.members.map((m) => name(m.person_id)).join(", ")}</span>}</button>
-            <StatusBadge status={taskState(t)} />
+            <ReadyBadge task={t} /><StatusBadge status={taskState(t)} />
             <TaskProgress task={t} now={now} />
             {isOpen(t) && lead && !c.returned_at ? <QuickAssign task={t} /> : <span className="pil-muted">{name(t.assignee_id)}</span>}
           </li>

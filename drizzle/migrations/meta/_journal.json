@@ -225,6 +225,13 @@
       "when": 1798304400000,
       "tag": "0031_fiche_dossier",
       "breakpoints": true
+    },
+    {
+      "idx": 32,
+      "version": "7",
+      "when": 1798308000000,
+      "tag": "0032_devis_interventions_pieces",
+      "breakpoints": true
     }
   ]
 }

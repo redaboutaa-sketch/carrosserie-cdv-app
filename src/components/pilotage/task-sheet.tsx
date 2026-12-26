@@ -3,7 +3,7 @@ import { Link } from "@tanstack/react-router";
 import { AlertTriangle, CalendarDays, ChevronRight, PackagePlus, Users } from "lucide-react";
 import { Modal } from "@/components/workshop-dialogs";
 import { useWorkshop } from "@/components/workshop-provider";
-import { Category, Plate, PriorityBadge, StatusBadge, dateLabel } from "@/components/workshop-shared";
+import { Category, Plate, PriorityBadge, ReadyBadge, StatusBadge, dateLabel } from "@/components/workshop-shared";
 import { planSummary } from "@/components/plan-form";
 import { DEMO_BUILD } from "@/lib/demo";
 import { isSupervisor } from "@/lib/roles";
@@ -41,6 +41,7 @@ export function TaskSheet({ id }: { id: string }) {
         <div className="detail-summary">
           <Plate value={c.plate} />
           <StatusBadge status={state} />
+          <ReadyBadge task={task} />
           <PriorityBadge value={task.priority} />
           {now !== null && isLate(task, now) && <span className="badge late"><AlertTriangle size={12} /> En retard</span>}
           <Category name={task.category} />

@@ -179,6 +179,47 @@ export function PartRequestForm({ taskId, close }: { taskId?: string | undefined
 }
 
 type DraftLine = { request_id: string; part_id: string; description: string; reference: string; quantity: number; unit_price: number; sale_price: number; discount_rate: number };
+/** Demande hors catalogue : référence existante, ou nouvelle référence créée sans quitter le dossier. La commande s’ouvre ensuite. */
+export function LinkPartForm({ request, close, done }: { request: PartRequest; close: () => void; done: (request: PartRequest) => void }) {
+  const parts = useParts();
+  const active = parts.parts.filter((p) => p.active);
+  const words = request.designation.toLowerCase().split(/\s+/).filter((x) => x.length > 3);
+  const likely = (p: Part) => words.some((x) => p.name.toLowerCase().includes(x)) || [p.oem_reference, p.aftermarket_reference].some((x) => x && (x === request.oem_reference || x === request.aftermarket_reference));
+  const sorted = [...active].sort((a, b) => Number(likely(b)) - Number(likely(a)) || a.name.localeCompare(b.name, "fr"));
+  const [mode, setMode] = useState<"nouvelle" | "existante">(active.some(likely) ? "existante" : "nouvelle");
+  const [f, setF] = useState({ part_id: "", sku: request.aftermarket_reference || request.oem_reference, supplier_id: "", supplier_name: "", purchase_price: "", sale_price: "" });
+  const set = (patch: Partial<typeof f>) => setF((old) => ({ ...old, ...patch }));
+  const fresh = f.supplier_id === "nouveau";
+  async function submit(e: FormEvent) {
+    e.preventDefault();
+    try {
+      const part_id = await parts.act("request_link", request.id, mode === "existante" ? { part_id: f.part_id } : {
+        sku: f.sku, supplier_id: fresh ? "" : f.supplier_id, supplier_name: fresh ? f.supplier_name : "", purchase_price: Number(f.purchase_price) || 0, sale_price: Number(f.sale_price) || 0,
+      });
+      close();
+      done({ ...request, part_id });
+    } catch { /* erreur affichée */ }
+  }
+  return <Modal title={`Référence pour « ${request.designation} »`} description="La demande est hors catalogue. Associez-la à une référence fournisseur ; le bon de commande s’ouvre ensuite." close={close}>
+    <form onSubmit={(e) => void submit(e)}>
+      <div className="quote-actions" role="group" aria-label="Référence">
+        <button type="button" aria-pressed={mode === "nouvelle"} className={`button small ${mode === "nouvelle" ? "primary" : "secondary"}`} onClick={() => setMode("nouvelle")}>Nouvelle référence</button>
+        <button type="button" aria-pressed={mode === "existante"} className={`button small ${mode === "existante" ? "primary" : "secondary"}`} disabled={!active.length} onClick={() => setMode("existante")}>Déjà au catalogue</button>
+      </div>
+      {mode === "existante" ? <label className="form-field"><span>Pièce du catalogue *</span><select required value={f.part_id} onChange={(e) => set({ part_id: e.target.value })}><option value="">Choisir</option>{sorted.map((p) => <option key={p.id} value={p.id}>{p.name} · {p.sku}</option>)}</select></label> : <>
+        <div className="form-grid">
+          <label className="form-field"><span>Référence fournisseur *</span><input required maxLength={120} value={f.sku} onChange={(e) => set({ sku: e.target.value })} /></label>
+          <label className="form-field"><span>Fournisseur *</span><select required value={f.supplier_id} onChange={(e) => set({ supplier_id: e.target.value })}><option value="">Choisir</option>{parts.suppliers.filter((x) => x.active).map((x) => <option key={x.id} value={x.id}>{x.name}</option>)}<option value="nouveau">Nouveau fournisseur…</option></select></label>
+          {fresh && <label className="form-field"><span>Nom du nouveau fournisseur *</span><input required maxLength={160} value={f.supplier_name} onChange={(e) => set({ supplier_name: e.target.value })} /></label>}
+          <label className="form-field"><span>Prix d’achat HT</span><input type="number" min={0} step="0.01" value={f.purchase_price} onChange={(e) => set({ purchase_price: e.target.value })} /></label>
+          <label className="form-field"><span>Prix de vente HT</span><input type="number" min={0} step="0.01" value={f.sale_price} onChange={(e) => set({ sale_price: e.target.value })} /></label>
+        </div>
+      </>}
+      <div className="modal-actions"><button type="button" className="button secondary" onClick={close}>Annuler</button><button className="button primary" disabled={parts.busy}>Associer et préparer la commande</button></div>
+    </form>
+  </Modal>;
+}
+
 export function OrderForm({ request, close }: { request?: PartRequest | undefined; close: () => void }) {
   const parts = useParts();
   const makeLine = (source?: PartRequest): DraftLine => {

@@ -2158,6 +2158,44 @@ export type Database = {
           },
         ]
       }
+      task_quote_lines: {
+        Row: {
+          created_at: string
+          created_by: string | null
+          line: number
+          quote_id: string
+          task_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          created_at?: string
+          created_by?: string | null
+          line: number
+          quote_id: string
+          task_id: string
+        }
+        Update: {
+          created_at?: string
+          created_by?: string | null
+          line?: number
+          quote_id?: string
+          task_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "task_quote_lines_quote_id_fkey"
+            columns: ["quote_id"]
+            referencedRelation: "quotes"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "task_quote_lines_task_id_fkey"
+            columns: ["task_id"]
+            referencedRelation: "tasks"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       task_time_log: {
         Row: {
           actor_id: string | null
@@ -2230,6 +2268,7 @@ export type Database = {
           planned_minutes: number
           planned_start: string | null
           priority: string
+          ready_at: string | null
           status: string
           timer_started_at: string | null
           title: string
@@ -2261,6 +2300,7 @@ export type Database = {
           planned_minutes?: number
           planned_start?: string | null
           priority?: string
+          ready_at?: string | null
           status?: string
           timer_started_at?: string | null
           title: string
@@ -2291,6 +2331,7 @@ export type Database = {
           planned_minutes?: number
           planned_start?: string | null
           priority?: string
+          ready_at?: string | null
           status?: string
           timer_started_at?: string | null
           title?: string
@@ -2486,6 +2527,7 @@ export type Database = {
       }
       case_billing: { Args: { p_case: string }; Returns: Json }
       case_facts: { Args: { p_cases: string[] }; Returns: Json }
+      case_part_deliveries: { Args: { p_case: string }; Returns: Json }
       case_reception: { Args: { p_case: string }; Returns: Json }
       check_inspection: { Args: { p_id: string }; Returns: boolean }
       check_staff_action: {
@@ -2611,6 +2653,10 @@ export type Database = {
         Args: { p_case: string; p_vehicle: string }
         Returns: undefined
       }
+      link_part_request: {
+        Args: { p_data: Json; p_id: string }
+        Returns: string
+      }
       list_staff: {
         Args: Record<PropertyKey, never>
         Returns: {
@@ -2668,6 +2714,10 @@ export type Database = {
         Args: { p_action: string; p_data: Json; p_id: string }
         Returns: string
       }
+      plan_quote_work: {
+        Args: { p_case: string; p_items: Json }
+        Returns: number
+      }
       plan_task: { Args: { p_data: Json; p_id: string }; Returns: undefined }
       profitability_report: {
         Args: { p_from: string; p_to: string }
@@ -2688,6 +2738,8 @@ export type Database = {
         Returns: string
       }
       quote_declined: { Args: { p_case: string }; Returns: boolean }
+      quote_line_type: { Args: { p_kind: string }; Returns: string }
+      quote_work: { Args: { p_case: string }; Returns: Json }
       ready_email_preview: { Args: { p_case: string }; Returns: Json }
       receive_order_line: {
         Args: { p_data: Json; p_id: string }

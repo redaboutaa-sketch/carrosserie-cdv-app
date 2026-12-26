@@ -145,6 +145,10 @@ export function PartsProvider({ children }: { children: ReactNode }) {
         const r = await supabase.rpc("part_request_action", { p_id: id!, p_action: String(p["action"] ?? ""), p_data: p as never });
         if (r.error) throw r.error;
         result = r.data;
+      } else if (action === "request_link") {
+        const r = await supabase.rpc("link_part_request", { p_id: id!, p_data: p as never });
+        if (r.error) throw r.error;
+        result = r.data;
       } else if (action === "order_save") {
         const r = await supabase.rpc("create_purchase_order", { p_data: p as never });
         if (r.error) throw r.error;
@@ -178,7 +182,7 @@ export function PartsProvider({ children }: { children: ReactNode }) {
       const labels: Record<string, string> = {
         supplier_save: "Fournisseur enregistré", part_save: "Pièce enregistrée",
         price_rule_save: "Règle de prix ajoutée à l’historique", request_save: "Demande envoyée pour validation",
-        request_action: "Demande mise à jour", order_save: "Commande créée à l’état « À commander »",
+        request_action: "Demande mise à jour", request_link: "Référence associée à la demande", order_save: "Commande créée à l’état « À commander »",
         order_status: "Commande mise à jour", receipt_save: "Réception enregistrée · stock et réservation mis à jour",
         return_save: "Retour enregistré · stock mis à jour une seule fois", stock_adjust: "Stock ajusté",
       };
