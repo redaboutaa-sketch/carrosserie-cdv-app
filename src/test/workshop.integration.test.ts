@@ -86,7 +86,7 @@ describe.skipIf(!(URL && ANON && SERVICE))("pilotage de l’atelier", { timeout:
     refused(await by.technicien.rpc("save_task", { p_id: null, p_case: caseId, p_data: { title: "X", category: "Peinture" } }), "Réservé");
     refused(await by.accueil.rpc("save_task", { p_id: null, p_case: caseId, p_data: { title: "X", category: "Peinture", assignee_id: ids.peintre } }), "réservée");
     refused(await by.chef_atelier.rpc("save_task", { p_id: null, p_case: caseId, p_data: { title: "X", category: "Inconnue" } }), "catégorie");
-    refused(await by.chef_atelier.rpc("save_task", { p_id: null, p_case: caseId, p_data: { title: "X", category: "Peinture", assignee_id: ids.accueil } }), "Choisissez un mécanicien");
+    refused(await by.chef_atelier.rpc("save_task", { p_id: null, p_case: caseId, p_data: { title: "X", category: "Peinture", assignee_id: ids.accueil } }), "Choisissez un technicien");
     refused(await by.chef_atelier.rpc("save_task", { p_id: null, p_case: caseId, p_data: { title: "X", category: "Peinture", member_ids: [ids.peintre] } }), "technicien principal");
     const id = await task({ assignee_id: ids.peintre, member_ids: [ids.carrossier, ids.peintre], priority: "urgente", due_date: "2030-01-10", planned_minutes: 90 });
     expect(await row(id)).toMatchObject({ assignee_id: ids.peintre, urgent: true, planned_minutes: 90, due_date: "2030-01-10" });

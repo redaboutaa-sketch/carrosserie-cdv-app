@@ -25,7 +25,7 @@ export const taskCategories = [
 export const priorities = ["urgente", "haute", "normale", "basse"] as const;
 export type Priority = (typeof priorities)[number];
 export const priorityLabels: Record<Priority, string> = { urgente: "Urgente", haute: "Haute", normale: "Normale", basse: "Basse" };
-export type Role = "accueil" | "technicien" | "responsable" | "super_admin" | "chef_atelier" | "carrossier" | "peintre";
+export type Role = "accueil" | "administratif" | "technicien" | "responsable" | "super_admin" | "chef_atelier" | "carrossier" | "peintre";
 export type Task = {
   id: string;
   case_id: string;
@@ -49,6 +49,8 @@ export type Task = {
   block_reason: string;
   finished_at: string | null;
   validated_at: string | null;
+  /** Créée avant l’accord sur le devis (diagnostic, démontage) : ne compte pas comme réparation. */
+  before_quote?: boolean;
   damage_ids: string[];
   /** Collaborateurs supplémentaires, chacun avec son chronomètre. */
   members: { person_id: string; timer_started_at: string | null }[];
@@ -114,6 +116,8 @@ export type Case = {
   manager_id?: string | null;
   priority?: Priority;
   member_ids?: string[];
+  /** Accords du client pour un diagnostic ou un démontage avant devis. */
+  authorizations?: Authorization[];
   /** Restitution autorisée malgré des travaux ouverts (administration, motif obligatoire). */
   return_override_at?: string | null;
   return_override_by?: string | null;
@@ -126,6 +130,16 @@ export type Case = {
   ready_email_provider_id: string;
   ready_email_error: string;
   ready_email_attempt_id: string | null;
+};
+export type Authorization = {
+  id: string;
+  method: string;
+  obtained_at: string;
+  collected_by: string;
+  notes: string;
+  proof_path: string;
+  actor_id: string | null;
+  created_at: string;
 };
 export type Notice = {
   id: string;
@@ -178,6 +192,8 @@ export type WorkshopData = {
   absences: Absence[];
   planning: PlanningSettings;
   categories: string[];
+  /** Catégories autorisées avant l’accord sur le devis. */
+  earlyCategories: string[];
 };
 type Row = Record<string, unknown>;
 /** Lignes de la base (relations imbriquées) vers les types de l’écran. */
@@ -189,8 +205,8 @@ export function toTask(row: Row): Task {
   return { ...taskDefaults, ...rest, members: task_members ?? [], depends_on: (task_dependencies ?? []).map((d) => d.depends_on) } as unknown as Task;
 }
 export function toCase(row: Row): Case {
-  const { case_members, ...rest } = row as Row & { case_members?: { person_id: string }[] };
-  return { ...rest, member_ids: (case_members ?? []).map((m) => m.person_id) } as unknown as Case;
+  const { case_members, case_authorizations, ...rest } = row as Row & { case_members?: { person_id: string }[]; case_authorizations?: Authorization[] };
+  return { ...rest, member_ids: (case_members ?? []).map((m) => m.person_id), authorizations: case_authorizations ?? [] } as unknown as Case;
 }
 /** Découpe une liste déjà triée en pages ; utilisé pour les historiques de la démonstration. */
 export function pageOf<T>(rows: T[], page: number, size: number) {
@@ -205,10 +221,10 @@ export function caseStatus(c: Case, tasks: Task[]): string {
   if (c.returned_at) return "Restitué";
   if (!c.quote_validated_at) return "Devis à valider";
   const ts = tasks.filter((t) => t.case_id === c.id);
-  if (ts.length > 0 && ts.every((t) => t.status === "Terminée")) return c.quality_checked_at ? READY : CONTROL;
+  if (ts.some((t) => !t.before_quote) && ts.every((t) => t.status === "Terminée")) return c.quality_checked_at ? READY : CONTROL;
   if (ts.some((t) => t.status === "En attente de pièces")) return "En attente de pièces";
   if (ts.some((t) => t.status === "Bloquée")) return "Bloqué";
-  if (ts.some((t) => t.status === "En cours de réparation" || t.status === "Terminée"))
+  if (ts.some((t) => t.status === "En cours de réparation" || (t.status === "Terminée" && !t.before_quote)))
     return "En réparation";
   return "À planifier";
 }
@@ -651,6 +667,7 @@ export function makeDemo(now: Date = new Date()): WorkshopData {
     ],
     events: [],
     categories: [...taskCategories],
+    earlyCategories: ["Diagnostic", "Démontage"],
     absences: [
       { id: "absence-demo", person_id: "person-2", kind: "Congé", start_date: fridayKey, end_date: fridayKey, note: "Congé posé" },
     ],

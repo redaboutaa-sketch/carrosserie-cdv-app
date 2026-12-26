@@ -1,4 +1,4 @@
-import { isAdmin, isOffice } from "@/lib/roles";
+import { isBilling, isOffice } from "@/lib/roles";
 import { DEMO_BUILD } from "@/lib/demo";
 import { createContext, useContext, useState, type ReactNode } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -52,7 +52,7 @@ const Ctx = createContext<null | {
   loading: boolean;
   error: boolean;
   allowed: boolean;
-  /** Création, modification, envoi, accord et facturation : administrateur (responsable) uniquement. */
+  /** Création, modification, envoi, accord et facturation : service administratif et administrateur. */
   canWrite: boolean;
   busy: boolean;
   company: CompanyInfo;
@@ -111,6 +111,7 @@ export function QuotesProvider({ children }: { children: ReactNode }) {
       });
       if (error) throw Error(error.message);
       await qc.invalidateQueries({ queryKey: ["quotes"] });
+      void qc.invalidateQueries({ queryKey: ["billing"] });
       if (a !== "save") await qc.invalidateQueries({ queryKey: ["atelier"] });
       await qc.invalidateQueries({ queryKey: ["case-search"] });
       // Une facture ou un accord change immédiatement le facturé et le prévisionnel de la rentabilité.
@@ -151,6 +152,7 @@ export function QuotesProvider({ children }: { children: ReactNode }) {
       const { data, error } = await supabase.rpc("invoice_draft_action", { p_action: a, p_id: id as string, p_data: p as never });
       if (error) throw Error(error.message);
       await qc.invalidateQueries({ queryKey: ["quotes"] });
+      void qc.invalidateQueries({ queryKey: ["billing"] });
       await qc.invalidateQueries({ queryKey: ["atelier"] });
       await qc.invalidateQueries({ queryKey: ["case-search"] });
       if (a === "issue") await qc.invalidateQueries({ queryKey: ["profit"] });
@@ -222,7 +224,7 @@ export function QuotesProvider({ children }: { children: ReactNode }) {
         loading: !DEMO_BUILD && q.isLoading,
         error: !DEMO_BUILD && q.isError,
         allowed,
-        canWrite: DEMO_BUILD || isAdmin(w.role),
+        canWrite: DEMO_BUILD || isBilling(w.role),
         busy: m.isPending || draftMutation.isPending,
         company: currentCompany,
         missingCompanyFields: companyMissingFields(currentCompany),

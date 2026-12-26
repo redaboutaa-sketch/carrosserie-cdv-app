@@ -95,7 +95,7 @@ export function usePilotage() {
         ),
       ),
     /** Contrôle qualité : conforme, le client est prévenu une seule fois ; non conforme, les travaux reprennent. */
-    quality: (caseId: string, ok: boolean, notes: string, photos: File[], rework: Rework = { reopen: [], create: null }) =>
+    quality: (caseId: string, ok: boolean, notes: string, photos: File[], rework: Rework = { reopen: [], create: null }, participation = "") =>
       attempt(
         w.run(
           async () => {
@@ -106,7 +106,7 @@ export function usePilotage() {
               if (error) throw new Error("La photo n’a pas pu être envoyée. Vérifiez la connexion puis réessayez.");
               files.push(path);
             }
-            const mail = await runCheck({ data: { caseId, ok, notes, files, ...rework } });
+            const mail = await runCheck({ data: { caseId, ok, notes, files, participation, ...rework } });
             if (mail?.emailStatus === "sent") toast.success("Le client a été prévenu par e-mail");
             else if (mail) toast.warning(mail.message);
             return undefined;

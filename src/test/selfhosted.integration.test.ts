@@ -149,7 +149,7 @@ describe.skipIf(!enabled)("Supabase self-hosted : sécurité et règles métier"
       p_id: null as never,
       p_data: { case_id: caseId, customer_name: "Client Fictif", lines: [line] },
     });
-    expect(denied.error?.message).toContain("réservés à l'administrateur");
+    expect(denied.error?.message).toContain("réservés au service administratif");
     // L’accueil consulte les devis sans les modifier.
     expect((await accueil.client.rpc("quote_action", { p_action: "save", p_id: null as never, p_data: {} })).error?.message).toContain("réservés");
 

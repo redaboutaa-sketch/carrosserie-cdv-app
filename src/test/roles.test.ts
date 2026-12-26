@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { allRoles, filterStaff, grantableRoles, isAdmin, isLead, isOffice, isSupervisor, isTechnician, type StaffAccount } from "@/lib/roles";
+import { allRoles, filterStaff, grantableRoles, isAdmin, isBilling, isLead, isOffice, isSupervisor, isTechnician, isWorker, type StaffAccount } from "@/lib/roles";
 import { assignablePeople } from "@/lib/workshop";
 
 const who = (check: (r: (typeof allRoles)[number]) => boolean) => allRoles.filter(check).sort();
@@ -7,17 +7,19 @@ const who = (check: (r: (typeof allRoles)[number]) => boolean) => allRoles.filte
 describe("rôles et droits d’affichage", () => {
   it("correspond à la matrice des rôles", () => {
     expect(who(isAdmin)).toEqual(["responsable", "super_admin"]);
-    expect(who(isOffice)).toEqual(["accueil", "responsable", "super_admin"]);
+    expect(who(isOffice)).toEqual(["accueil", "administratif", "responsable", "super_admin"]);
+    expect(who(isBilling)).toEqual(["administratif", "responsable", "super_admin"]);
+    expect(who(isWorker)).toEqual(["carrossier", "chef_atelier", "peintre", "technicien"]);
     expect(who(isLead)).toEqual(["chef_atelier", "responsable", "super_admin"]);
-    expect(who(isSupervisor)).toEqual(["accueil", "chef_atelier", "responsable", "super_admin"]);
+    expect(who(isSupervisor)).toEqual(["accueil", "administratif", "chef_atelier", "responsable", "super_admin"]);
     expect(who(isTechnician)).toEqual(["carrossier", "peintre", "technicien"]);
     for (const check of [isAdmin, isOffice, isLead, isSupervisor, isTechnician]) expect(check(null)).toBe(false);
   });
 
   it("un administrateur n’attribue que les rôles opérationnels", () => {
     expect(grantableRoles("super_admin")).toEqual(allRoles);
-    expect(grantableRoles("responsable")).toEqual(["accueil", "chef_atelier", "technicien", "carrossier", "peintre"]);
-    for (const role of ["accueil", "chef_atelier", "technicien", "carrossier", "peintre", null] as const) expect(grantableRoles(role)).toEqual([]);
+    expect(grantableRoles("responsable")).toEqual(["accueil", "administratif", "chef_atelier", "technicien", "carrossier", "peintre"]);
+    for (const role of ["accueil", "administratif", "chef_atelier", "technicien", "carrossier", "peintre", null] as const) expect(grantableRoles(role)).toEqual([]);
   });
 
   it("recherche sans tenir compte des accents et filtre par rôle et statut", () => {

@@ -71,6 +71,7 @@ export function ProfitProvider({ children }: { children: ReactNode }) {
         : await supabase.rpc("save_objective", { p_data: validateObjective(p) });
       if (r.error) throw Error(r.error.message);
       await qc.invalidateQueries({ queryKey: ["profit"] });
+      if (action === "payment") await qc.invalidateQueries({ queryKey: ["billing"] });
     },
     onSuccess: (_r, { action, silent }) => {
       if (silent) return;

@@ -1,4 +1,5 @@
 import { DEMO_BUILD } from "@/lib/demo";
+import { isAdmin } from "@/lib/roles";
 import { useMemo, useState } from "react";
 import { Link } from "@tanstack/react-router";
 import { toast } from "sonner";
@@ -273,7 +274,7 @@ export function QuotesPage({
                 <Plus size={16} /> {tab === "factures" ? "Nouvelle facture" : "Nouveau devis"}
               </button>
             ) : (
-              <span className="badge">Consultation seule · documents réservés à l’administrateur</span>
+              <span className="badge">Consultation seule · documents réservés au service administratif et à l’administrateur</span>
             )}
           </div>
           {DEMO_BUILD && (
@@ -637,7 +638,7 @@ function QuoteDetail({ q, close, edit, toDraft }: { q: Quote; close: () => void;
           </div>
         )}
         {!s.canWrite && (
-          <p className="form-hint">Consultation seule : la modification, l’envoi, l’accord et la facturation sont réservés à l’administrateur.</p>
+          <p className="form-hint">Consultation seule : la modification, l’envoi, l’accord et la facturation sont réservés au service administratif et à l’administrateur.</p>
         )}
         {q.accepted_at && (
           <div className="alert-box">
@@ -1055,6 +1056,7 @@ function QuoteForm({
   const t = totals(lines, vat);
   const split = insuranceSplit(t.ttc, ins);
   const margin = partsMargin(lines);
+  const { role } = useWorkshop();
   return (
     <Dialog open onOpenChange={(o) => !o && close()}>
       <DialogContent className="quote-dialog">
@@ -1306,7 +1308,7 @@ function QuoteForm({
             </button>
           </div>
           {ins.covered > t.ttc && <p className="warning-text">La prise en charge dépasse le total du devis.</p>}
-          {margin.known > 0 && (
+          {margin.known > 0 && (DEMO_BUILD || isAdmin(role)) && (
             <p className="form-hint">
               Information interne, jamais imprimée : marge sur les pièces dont le prix d’achat est connu {eur(margin.margin)} ({String(margin.rate).replace(".", ",")} %).
             </p>

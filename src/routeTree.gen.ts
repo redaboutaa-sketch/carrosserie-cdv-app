@@ -17,6 +17,7 @@ import { Route as DevisRouteImport } from './routes/devis'
 import { Route as EquipeRouteImport } from './routes/equipe'
 import { Route as EtatsDesLieuxRouteImport } from './routes/etats-des-lieux'
 import { Route as InterventionsRouteImport } from './routes/interventions'
+import { Route as MesInterventionsRouteImport } from './routes/mes-interventions'
 import { Route as NotificationsRouteImport } from './routes/notifications'
 import { Route as ObjectifsRouteImport } from './routes/objectifs'
 import { Route as ParametresRouteImport } from './routes/parametres'
@@ -66,6 +67,11 @@ const EtatsDesLieuxRoute = EtatsDesLieuxRouteImport.update({
 const InterventionsRoute = InterventionsRouteImport.update({
   id: '/interventions',
   path: '/interventions',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const MesInterventionsRoute = MesInterventionsRouteImport.update({
+  id: '/mes-interventions',
+  path: '/mes-interventions',
   getParentRoute: () => rootRouteImport,
 } as any)
 const NotificationsRoute = NotificationsRouteImport.update({
@@ -128,6 +134,7 @@ export interface FileRoutesByFullPath {
   '/equipe': typeof EquipeRoute
   '/etats-des-lieux': typeof EtatsDesLieuxRoute
   '/interventions': typeof InterventionsRoute
+  '/mes-interventions': typeof MesInterventionsRoute
   '/notifications': typeof NotificationsRoute
   '/objectifs': typeof ObjectifsRoute
   '/parametres': typeof ParametresRoute
@@ -148,6 +155,7 @@ export interface FileRoutesByTo {
   '/equipe': typeof EquipeRoute
   '/etats-des-lieux': typeof EtatsDesLieuxRoute
   '/interventions': typeof InterventionsRoute
+  '/mes-interventions': typeof MesInterventionsRoute
   '/notifications': typeof NotificationsRoute
   '/objectifs': typeof ObjectifsRoute
   '/parametres': typeof ParametresRoute
@@ -169,6 +177,7 @@ export interface FileRoutesById {
   '/equipe': typeof EquipeRoute
   '/etats-des-lieux': typeof EtatsDesLieuxRoute
   '/interventions': typeof InterventionsRoute
+  '/mes-interventions': typeof MesInterventionsRoute
   '/notifications': typeof NotificationsRoute
   '/objectifs': typeof ObjectifsRoute
   '/parametres': typeof ParametresRoute
@@ -191,6 +200,7 @@ export interface FileRouteTypes {
     | '/equipe'
     | '/etats-des-lieux'
     | '/interventions'
+    | '/mes-interventions'
     | '/notifications'
     | '/objectifs'
     | '/parametres'
@@ -211,6 +221,7 @@ export interface FileRouteTypes {
     | '/equipe'
     | '/etats-des-lieux'
     | '/interventions'
+    | '/mes-interventions'
     | '/notifications'
     | '/objectifs'
     | '/parametres'
@@ -231,6 +242,7 @@ export interface FileRouteTypes {
     | '/equipe'
     | '/etats-des-lieux'
     | '/interventions'
+    | '/mes-interventions'
     | '/notifications'
     | '/objectifs'
     | '/parametres'
@@ -252,6 +264,7 @@ export interface RootRouteChildren {
   EquipeRoute: typeof EquipeRoute
   EtatsDesLieuxRoute: typeof EtatsDesLieuxRoute
   InterventionsRoute: typeof InterventionsRoute
+  MesInterventionsRoute: typeof MesInterventionsRoute
   NotificationsRoute: typeof NotificationsRoute
   ObjectifsRoute: typeof ObjectifsRoute
   ParametresRoute: typeof ParametresRoute
@@ -320,6 +333,13 @@ declare module '@tanstack/react-router' {
       path: '/interventions'
       fullPath: '/interventions'
       preLoaderRoute: typeof InterventionsRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/mes-interventions': {
+      id: '/mes-interventions'
+      path: '/mes-interventions'
+      fullPath: '/mes-interventions'
+      preLoaderRoute: typeof MesInterventionsRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/notifications': {
@@ -404,6 +424,7 @@ const rootRouteChildren: RootRouteChildren = {
   EquipeRoute: EquipeRoute,
   EtatsDesLieuxRoute: EtatsDesLieuxRoute,
   InterventionsRoute: InterventionsRoute,
+  MesInterventionsRoute: MesInterventionsRoute,
   NotificationsRoute: NotificationsRoute,
   ObjectifsRoute: ObjectifsRoute,
   ParametresRoute: ParametresRoute,

@@ -8,6 +8,7 @@ export const roleLabels: Record<Role, string> = {
   super_admin: "Super Admin",
   responsable: "Administrateur",
   accueil: "Réceptionniste",
+  administratif: "Administratif",
   chef_atelier: "Chef d’atelier",
   technicien: "Mécanicien",
   carrossier: "Carrossier",
@@ -18,7 +19,8 @@ export const roleDescriptions: Record<Role, string> = {
   super_admin: "Tous les droits, y compris la gestion des administrateurs.",
   responsable: "Gère l’atelier, les devis et factures, les tarifs et les comptes de l’équipe.",
   accueil: "Clients, véhicules, rendez-vous et restitutions ; consulte les devis et factures.",
-  chef_atelier: "Dossiers véhicules, planning, affectation, suivi des interventions et contrôle qualité ; consulte les clients.",
+  administratif: "Accueil, devis, factures et règlements ; sans la gestion des comptes ni la rentabilité.",
+  chef_atelier: "Dossiers véhicules, planning, affectation et contrôle qualité ; peut aussi réaliser des interventions.",
   technicien: "Uniquement les interventions qui lui sont affectées.",
   carrossier: "Uniquement les interventions qui lui sont affectées.",
   peintre: "Uniquement les interventions qui lui sont affectées.",
@@ -29,15 +31,19 @@ type MaybeRole = Role | null | undefined;
 const among = (role: MaybeRole, ...list: Role[]) => !!role && list.includes(role);
 
 export const isSuperAdmin = (role: MaybeRole) => role === "super_admin";
-/** Administration : devis, factures, tarifs, rentabilité, comptes. */
+/** Administration : tarifs, rentabilité, comptes. */
 export const isAdmin = (role: MaybeRole) => among(role, "responsable", "super_admin");
+/** Devis, factures et règlements. */
+export const isBilling = (role: MaybeRole) => isAdmin(role) || role === "administratif";
 /** Accueil : clients, consultation des devis, achats de pièces. */
-export const isOffice = (role: MaybeRole) => isAdmin(role) || role === "accueil";
+export const isOffice = (role: MaybeRole) => isBilling(role) || role === "accueil";
 /** Encadrement : affectation et mise à jour de toutes les interventions. */
 export const isLead = (role: MaybeRole) => isAdmin(role) || role === "chef_atelier";
 /** Tous les dossiers et le planning. */
 export const isSupervisor = (role: MaybeRole) => isOffice(role) || isLead(role);
 export const isTechnician = (role: MaybeRole) => among(role, "technicien", "carrossier", "peintre");
+/** Peut recevoir une intervention. */
+export const isWorker = (role: MaybeRole) => isTechnician(role) || role === "chef_atelier";
 
 /** Rôles que l'utilisateur connecté peut attribuer. */
 export const grantableRoles = (role: MaybeRole): Role[] =>

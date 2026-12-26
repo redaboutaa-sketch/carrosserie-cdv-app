@@ -25,9 +25,10 @@ const empty: WorkshopData = {
   absences: [],
   planning: defaultPlanning,
   categories: [...taskCategories],
+  earlyCategories: ["Diagnostic", "Démontage"],
 };
 const TASK_COLUMNS = "*,task_members(person_id,timer_started_at),task_dependencies!task_dependencies_task_id_fkey(depends_on)";
-const CASE_COLUMNS = "*,case_members(person_id)";
+const CASE_COLUMNS = "*,case_members(person_id),case_authorizations(*)";
 const NOTICE_COLUMNS = "*,notification_reads(read_at)";
 /** Lecture propre à chacun : `read_at` de la notification n’était jamais renseigné. */
 export const toNotice = ({ notification_reads, ...n }: Record<string, unknown>) =>
@@ -154,7 +155,7 @@ export function WorkshopProvider({ children }: { children: ReactNode }) {
         supabase.from("profiles").select("id,display_name").limit(100).abortSignal(signal),
         supabase.from("absences").select("id,person_id,kind,start_date,end_date,note").order("start_date").limit(500).abortSignal(signal),
         supabase.rpc("staff_directory").abortSignal(signal),
-        supabase.from("task_categories").select("name").eq("active", true).order("position").abortSignal(signal),
+        supabase.from("task_categories").select("name,before_quote").eq("active", true).order("position").abortSignal(signal),
         supabase.from("staff_skills").select("person_id,skills").abortSignal(signal),
       ]);
       // L’accueil et l’encadrement lisent les horaires ; un technicien garde les horaires par défaut.
@@ -180,6 +181,7 @@ export function WorkshopProvider({ children }: { children: ReactNode }) {
           })
           .sort((a, b) => a.display_name.localeCompare(b.display_name, "fr")),
         categories: (results[6].data ?? []).map((c) => c.name),
+        earlyCategories: (results[6].data ?? []).filter((c) => c.before_quote).map((c) => c.name),
         absences: results[4].data ?? [],
         planning: settings.data
           ? {
@@ -268,6 +270,7 @@ export function WorkshopProvider({ children }: { children: ReactNode }) {
     void qc.invalidateQueries({ queryKey: ["assignment-log"] });
     void qc.invalidateQueries({ queryKey: ["quality-checks"] });
     void qc.invalidateQueries({ queryKey: ["vehicle-history"] });
+    void qc.invalidateQueries({ queryKey: ["billing"] });
   }
   const run: Context["run"] = async (live, demo, success) => {
     setBusy(true);
