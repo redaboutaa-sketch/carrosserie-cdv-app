@@ -104,7 +104,7 @@ export function SignedInspection({
     <div className="edl">
       <header className="edl-head">
         <button type="button" className="button secondary" onClick={close}>
-          <ArrowLeft size={18} /> Liste
+          <ArrowLeft size={18} /> Retour
         </button>
         <div>
           <h1>État des lieux de {kindLabels[inspection.kind]}</h1>

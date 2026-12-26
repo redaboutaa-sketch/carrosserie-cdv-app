@@ -321,6 +321,38 @@ function Requests({ list, technician, taskFor, caseFor, partFor, stock, requestA
     </article>;
   })}</div>;
 }
+/** Demandes de pièces d’un dossier, avec les mêmes actions que la page Pièces. */
+export function CaseParts({ tasks, closed }: { tasks: Task[]; closed: boolean }) {
+  const w = useWorkshop();
+  const p = useParts();
+  const technician = !DEMO_BUILD && !isOffice(w.role);
+  const ids = tasks.map((t) => t.id).sort();
+  const [asking, setAsking] = useState(false);
+  const [order, setOrder] = useState<PartRequest | null>(null);
+  const [plan, setPlan] = useState<Task | null>(null);
+  const q = useQuery({
+    queryKey: ["parts", "case", w.user?.id, ids],
+    enabled: !DEMO_BUILD && ids.length > 0,
+    queryFn: async () => {
+      const r = await supabase.from("part_requests").select("*").in("task_id", ids).order("created_at", { ascending: false });
+      if (r.error) throw r.error;
+      return r.data as PartRequest[];
+    },
+  });
+  const list = DEMO_BUILD ? p.demoData.requests.filter((r) => ids.includes(r.task_id)) : (q.data ?? []);
+  const stock = Object.fromEntries(p.catalog.map((item) => [item.id, { available: item.available }]));
+  const open = tasks.filter((t) => t.status !== "Terminée");
+  return <section className="section-card">
+    <div className="section-row"><h2>Pièces du dossier</h2>{!closed && open.length > 0 && <button type="button" className="button secondary small" onClick={() => setAsking(true)}><PackagePlus size={15} /> Demander une pièce</button>}</div>
+    {q.isError ? <p className="form-hint">Les demandes n’ont pas pu être chargées. <button type="button" className="text-button" onClick={() => void q.refetch()}>Réessayer</button></p>
+      : <Requests list={list} technician={technician} taskFor={(r) => tasks.find((t) => t.id === r.task_id)} caseFor={() => undefined} partFor={(id) => p.parts.find((part) => part.id === id)} stock={stock}
+        requestAction={(r, action) => void p.act("request_action", r.id, { action, operation_key: crypto.randomUUID() }).catch(() => undefined)} order={setOrder} plan={setPlan} />}
+    {asking && <PartRequestForm taskId={open.length === 1 ? open[0]!.id : undefined} close={() => setAsking(false)} />}
+    {order && <OrderForm request={order} close={() => setOrder(null)} />}
+    {plan && <Modal title="Reprendre les travaux" description="La pièce est disponible. Proposez un créneau ; les conflits sont signalés avant l’enregistrement." close={() => setPlan(null)} wide><PlanForm task={plan} onDone={() => setPlan(null)} /></Modal>}
+  </section>;
+}
+
 function caseForPlaceholder(_r: PartRequest) { return undefined as { id: string; plate: string; brand: string; model: string; client_name: string } | undefined; }
 
 function Orders({ orders, returns, supplierFor, updateOrder, pdf, returnLine }: { orders: OrderRow[]; returns: boolean; supplierFor: (id: string) => Supplier | undefined; updateOrder: (o: PurchaseOrder, status: string) => void; pdf: (o: OrderRow) => void; returnLine: (line: PurchaseOrderLine) => void }) {

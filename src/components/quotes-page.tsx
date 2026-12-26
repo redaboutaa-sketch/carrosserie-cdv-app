@@ -174,7 +174,7 @@ function useQuoteList(search: QuotesSearch, tab: "devis" | "factures") {
   };
 }
 /** Devis ouvert depuis l’adresse de la page : relu seul, même s’il n’est pas sur la page affichée. */
-function useQuote(id: string | undefined) {
+export function useQuote(id: string | undefined) {
   const w = useWorkshop(),
     s = useQuotes();
   const q = useQuery({
@@ -189,7 +189,7 @@ function useQuote(id: string | undefined) {
   return DEMO_BUILD ? (s.demoQuotes.find((x) => x.id === id) ?? null) : (q.data ?? null);
 }
 /** Factures brouillon : peu nombreuses par nature, relues en une fois (les 200 plus récentes). */
-function useDrafts(): { rows: DraftRow[]; loading: boolean } {
+export function useDrafts(): { rows: DraftRow[]; loading: boolean } {
   const w = useWorkshop(),
     s = useQuotes();
   const q = useQuery({
@@ -214,7 +214,7 @@ function useDrafts(): { rows: DraftRow[]; loading: boolean } {
     };
   return { rows: q.data ?? [], loading: q.isLoading };
 }
-function useInvoiceOf(quoteId: string) {
+export function useInvoiceOf(quoteId: string) {
   const w = useWorkshop(),
     s = useQuotes();
   const q = useQuery({
@@ -557,7 +557,7 @@ function useArchives(q: Quote, invoice: Invoice | null, issuer: Parameters<typeo
   });
 }
 
-function QuoteDetail({ q, close, edit, toDraft }: { q: Quote; close: () => void; edit: () => void; toDraft: (id: string) => void }) {
+export function QuoteDetail({ q, close, edit, toDraft }: { q: Quote; close: () => void; edit: () => void; toDraft: (id: string) => void }) {
   const s = useQuotes();
   const w = useWorkshop();
   const [method, setMethod] = useState<string>("Signature");
@@ -852,7 +852,7 @@ function QuoteDetail({ q, close, edit, toDraft }: { q: Quote; close: () => void;
   );
 }
 
-function DraftDetail({ d, close, edit }: { d: DraftRow; close: () => void; edit: () => void }) {
+export function DraftDetail({ d, close, edit }: { d: DraftRow; close: () => void; edit: () => void }) {
   const s = useQuotes(),
     w = useWorkshop();
   const [checked, setChecked] = useState(false);
@@ -991,7 +991,7 @@ function DraftDetail({ d, close, edit }: { d: DraftRow; close: () => void; edit:
   );
 }
 
-function QuoteForm({
+export function QuoteForm({
   row,
   close,
   initialCase,

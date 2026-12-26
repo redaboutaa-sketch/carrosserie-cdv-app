@@ -116,4 +116,19 @@ describe.skipIf(!(URL && ANON && SERVICE))("réception unifiée", { timeout: 30_
     expect(events.filter((t) => t === "Véhicule transmis à l’atelier")).toHaveLength(1);
     expect(events.some((t) => t.includes("sans état des lieux d’entrée"))).toBe(true);
   });
+
+  it("faits du dossier : limités aux dossiers accessibles, sans montant", async () => {
+    const mine = ok(await receive("accueil", plate())) as string, other = ok(await receive("accueil", plate())) as string;
+    ok(await admin().from("tasks").insert({ case_id: mine, title: "Fictive", category: "Peinture", assignee_id: ids.technicien }).select("id"));
+    ok(await by.administratif.rpc("quote_action", { p_action: "save", p_id: null, p_data: { case_id: mine, customer_name: "Client Fictif", vat_rate: 20, lines: [{ kind: "Autre", label: "Ligne fictive", qty: 1, unit_price: 777 }] } }));
+    const facts = async (w: Who) => ok(await by[w].rpc("case_facts", { p_cases: [mine, other] })) as Record<string, { quote: object; billing: object | null; reception: string }>;
+    const tech = await facts("technicien");
+    expect(Object.keys(tech)).toEqual([mine]);
+    expect(tech[mine]).toMatchObject({ quote: { status: "Brouillon" }, billing: null, reception: "aucun" });
+    expect(tech[mine]!.quote).not.toHaveProperty("id");
+    const chef = await facts("chef_atelier");
+    expect(Object.keys(chef)).toHaveLength(2);
+    expect(JSON.stringify(chef)).not.toContain("777");
+    expect((await createClient(URL, ANON, opts).rpc("case_facts", { p_cases: [mine] })).error).not.toBeNull();
+  });
 });
