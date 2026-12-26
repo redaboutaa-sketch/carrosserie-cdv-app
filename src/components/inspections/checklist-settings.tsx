@@ -4,16 +4,16 @@ import { ArrowDown, ArrowUp, Plus, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 import { Modal } from "@/components/workshop-dialogs";
 import { supabase } from "@/lib/supabase";
-import { scopeLabels, type ChecklistItem, type Scope } from "@/lib/inspections";
+import { phaseLabels, scopeLabels, type ChecklistItem, type Phase, type Scope } from "@/lib/inspections";
 import type { Json } from "@/integrations/supabase/types";
 
 export function ChecklistSettings({ items, close }: { items: ChecklistItem[]; close: () => void }) {
   const qc = useQueryClient();
   const [rows, setRows] = useState(() =>
-    items.map(({ id, label, scope }) => ({ id, label, scope, key: id })),
+    items.map(({ id, label, scope, phase }) => ({ id, label, scope, phase, key: id })),
   );
   const [busy, setBusy] = useState(false);
-  const set = (key: string, patch: { label?: string; scope?: Scope }) =>
+  const set = (key: string, patch: { label?: string; scope?: Scope; phase?: Phase }) =>
     setRows((r) => r.map((x) => (x.key === key ? { ...x, ...patch } : x)));
   const move = (i: number, by: number) =>
     setRows((r) => {
@@ -25,8 +25,8 @@ export function ChecklistSettings({ items, close }: { items: ChecklistItem[]; cl
   return (
     <Modal
       wide
-      title="Checklist de restitution"
-      description="Les fiches déjà signées gardent leurs intitulés d’origine."
+      title="Points à contrôler"
+      description="Choisissez pour chaque point s’il se vérifie au contrôle qualité ou à la restitution. Les fiches déjà signées gardent leurs intitulés d’origine."
       close={close}
     >
       <form
@@ -34,7 +34,7 @@ export function ChecklistSettings({ items, close }: { items: ChecklistItem[]; cl
           e.preventDefault();
           setBusy(true);
           const { error } = await supabase.rpc("save_inspection_checklist", {
-            p_items: rows.map(({ id, label, scope }) => ({ id, label, scope })) as unknown as Json,
+            p_items: rows.map(({ id, label, scope, phase }) => ({ id, label, scope, phase })) as unknown as Json,
           });
           setBusy(false);
           if (error) return void toast.error(error.message);
@@ -64,6 +64,9 @@ export function ChecklistSettings({ items, close }: { items: ChecklistItem[]; cl
                     {l}
                   </option>
                 ))}
+              </select>
+              <select aria-label={`Moment du point ${i + 1}`} value={r.phase} onChange={(e) => set(r.key, { phase: e.target.value as Phase })}>
+                {Object.entries(phaseLabels).map(([v, l]) => <option key={v} value={v}>{l}</option>)}
               </select>
               <button
                 type="button"
@@ -100,7 +103,7 @@ export function ChecklistSettings({ items, close }: { items: ChecklistItem[]; cl
           className="button secondary dashed"
           disabled={rows.length >= 60}
           onClick={() =>
-            setRows((r) => [...r, { id: "", label: "", scope: "toutes", key: crypto.randomUUID() }])
+            setRows((r) => [...r, { id: "", label: "", scope: "toutes", phase: "controle", key: crypto.randomUUID() }])
           }
         >
           <Plus size={16} /> Ajouter un point

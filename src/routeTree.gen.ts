@@ -11,12 +11,14 @@
 import { Route as rootRouteImport } from './routes/__root'
 import { Route as IndexRouteImport } from './routes/index'
 import { Route as AideRouteImport } from './routes/aide'
+import { Route as AtelierRouteImport } from './routes/atelier'
 import { Route as ClientsRouteImport } from './routes/clients'
 import { Route as ConnexionRouteImport } from './routes/connexion'
 import { Route as DevisRouteImport } from './routes/devis'
 import { Route as EquipeRouteImport } from './routes/equipe'
 import { Route as EtatsDesLieuxRouteImport } from './routes/etats-des-lieux'
 import { Route as InterventionsRouteImport } from './routes/interventions'
+import { Route as LivraisonRouteImport } from './routes/livraison'
 import { Route as MesInterventionsRouteImport } from './routes/mes-interventions'
 import { Route as NotificationsRouteImport } from './routes/notifications'
 import { Route as ObjectifsRouteImport } from './routes/objectifs'
@@ -29,6 +31,7 @@ import { Route as ResetPasswordRouteImport } from './routes/reset-password'
 import { Route as UtilisateursRouteImport } from './routes/utilisateurs'
 import { Route as VehiculesRouteImport } from './routes/vehicules'
 import { Route as AuthCallbackRouteImport } from './routes/auth.callback'
+import { Route as DossiersIndexRouteImport } from './routes/dossiers.index'
 import { Route as DossiersIdRouteImport } from './routes/dossiers.$id'
 
 const IndexRoute = IndexRouteImport.update({
@@ -39,6 +42,11 @@ const IndexRoute = IndexRouteImport.update({
 const AideRoute = AideRouteImport.update({
   id: '/aide',
   path: '/aide',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const AtelierRoute = AtelierRouteImport.update({
+  id: '/atelier',
+  path: '/atelier',
   getParentRoute: () => rootRouteImport,
 } as any)
 const ClientsRoute = ClientsRouteImport.update({
@@ -69,6 +77,11 @@ const EtatsDesLieuxRoute = EtatsDesLieuxRouteImport.update({
 const InterventionsRoute = InterventionsRouteImport.update({
   id: '/interventions',
   path: '/interventions',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const LivraisonRoute = LivraisonRouteImport.update({
+  id: '/livraison',
+  path: '/livraison',
   getParentRoute: () => rootRouteImport,
 } as any)
 const MesInterventionsRoute = MesInterventionsRouteImport.update({
@@ -131,6 +144,11 @@ const AuthCallbackRoute = AuthCallbackRouteImport.update({
   path: '/auth/callback',
   getParentRoute: () => rootRouteImport,
 } as any)
+const DossiersIndexRoute = DossiersIndexRouteImport.update({
+  id: '/dossiers/',
+  path: '/dossiers/',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const DossiersIdRoute = DossiersIdRouteImport.update({
   id: '/dossiers/$id',
   path: '/dossiers/$id',
@@ -140,12 +158,14 @@ const DossiersIdRoute = DossiersIdRouteImport.update({
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
   '/aide': typeof AideRoute
+  '/atelier': typeof AtelierRoute
   '/clients': typeof ClientsRoute
   '/connexion': typeof ConnexionRoute
   '/devis': typeof DevisRoute
   '/equipe': typeof EquipeRoute
   '/etats-des-lieux': typeof EtatsDesLieuxRoute
   '/interventions': typeof InterventionsRoute
+  '/livraison': typeof LivraisonRoute
   '/mes-interventions': typeof MesInterventionsRoute
   '/notifications': typeof NotificationsRoute
   '/objectifs': typeof ObjectifsRoute
@@ -159,16 +179,19 @@ export interface FileRoutesByFullPath {
   '/vehicules': typeof VehiculesRoute
   '/auth/callback': typeof AuthCallbackRoute
   '/dossiers/$id': typeof DossiersIdRoute
+  '/dossiers/': typeof DossiersIndexRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
   '/aide': typeof AideRoute
+  '/atelier': typeof AtelierRoute
   '/clients': typeof ClientsRoute
   '/connexion': typeof ConnexionRoute
   '/devis': typeof DevisRoute
   '/equipe': typeof EquipeRoute
   '/etats-des-lieux': typeof EtatsDesLieuxRoute
   '/interventions': typeof InterventionsRoute
+  '/livraison': typeof LivraisonRoute
   '/mes-interventions': typeof MesInterventionsRoute
   '/notifications': typeof NotificationsRoute
   '/objectifs': typeof ObjectifsRoute
@@ -182,17 +205,20 @@ export interface FileRoutesByTo {
   '/vehicules': typeof VehiculesRoute
   '/auth/callback': typeof AuthCallbackRoute
   '/dossiers/$id': typeof DossiersIdRoute
+  '/dossiers': typeof DossiersIndexRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
   '/': typeof IndexRoute
   '/aide': typeof AideRoute
+  '/atelier': typeof AtelierRoute
   '/clients': typeof ClientsRoute
   '/connexion': typeof ConnexionRoute
   '/devis': typeof DevisRoute
   '/equipe': typeof EquipeRoute
   '/etats-des-lieux': typeof EtatsDesLieuxRoute
   '/interventions': typeof InterventionsRoute
+  '/livraison': typeof LivraisonRoute
   '/mes-interventions': typeof MesInterventionsRoute
   '/notifications': typeof NotificationsRoute
   '/objectifs': typeof ObjectifsRoute
@@ -206,18 +232,21 @@ export interface FileRoutesById {
   '/vehicules': typeof VehiculesRoute
   '/auth/callback': typeof AuthCallbackRoute
   '/dossiers/$id': typeof DossiersIdRoute
+  '/dossiers/': typeof DossiersIndexRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
   fullPaths:
     | '/'
     | '/aide'
+    | '/atelier'
     | '/clients'
     | '/connexion'
     | '/devis'
     | '/equipe'
     | '/etats-des-lieux'
     | '/interventions'
+    | '/livraison'
     | '/mes-interventions'
     | '/notifications'
     | '/objectifs'
@@ -231,16 +260,19 @@ export interface FileRouteTypes {
     | '/vehicules'
     | '/auth/callback'
     | '/dossiers/$id'
+    | '/dossiers/'
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/'
     | '/aide'
+    | '/atelier'
     | '/clients'
     | '/connexion'
     | '/devis'
     | '/equipe'
     | '/etats-des-lieux'
     | '/interventions'
+    | '/livraison'
     | '/mes-interventions'
     | '/notifications'
     | '/objectifs'
@@ -254,16 +286,19 @@ export interface FileRouteTypes {
     | '/vehicules'
     | '/auth/callback'
     | '/dossiers/$id'
+    | '/dossiers'
   id:
     | '__root__'
     | '/'
     | '/aide'
+    | '/atelier'
     | '/clients'
     | '/connexion'
     | '/devis'
     | '/equipe'
     | '/etats-des-lieux'
     | '/interventions'
+    | '/livraison'
     | '/mes-interventions'
     | '/notifications'
     | '/objectifs'
@@ -277,17 +312,20 @@ export interface FileRouteTypes {
     | '/vehicules'
     | '/auth/callback'
     | '/dossiers/$id'
+    | '/dossiers/'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
   AideRoute: typeof AideRoute
+  AtelierRoute: typeof AtelierRoute
   ClientsRoute: typeof ClientsRoute
   ConnexionRoute: typeof ConnexionRoute
   DevisRoute: typeof DevisRoute
   EquipeRoute: typeof EquipeRoute
   EtatsDesLieuxRoute: typeof EtatsDesLieuxRoute
   InterventionsRoute: typeof InterventionsRoute
+  LivraisonRoute: typeof LivraisonRoute
   MesInterventionsRoute: typeof MesInterventionsRoute
   NotificationsRoute: typeof NotificationsRoute
   ObjectifsRoute: typeof ObjectifsRoute
@@ -301,6 +339,7 @@ export interface RootRouteChildren {
   VehiculesRoute: typeof VehiculesRoute
   AuthCallbackRoute: typeof AuthCallbackRoute
   DossiersIdRoute: typeof DossiersIdRoute
+  DossiersIndexRoute: typeof DossiersIndexRoute
 }
 
 declare module '@tanstack/react-router' {
@@ -317,6 +356,13 @@ declare module '@tanstack/react-router' {
       path: '/aide'
       fullPath: '/aide'
       preLoaderRoute: typeof AideRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/atelier': {
+      id: '/atelier'
+      path: '/atelier'
+      fullPath: '/atelier'
+      preLoaderRoute: typeof AtelierRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/clients': {
@@ -359,6 +405,13 @@ declare module '@tanstack/react-router' {
       path: '/interventions'
       fullPath: '/interventions'
       preLoaderRoute: typeof InterventionsRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/livraison': {
+      id: '/livraison'
+      path: '/livraison'
+      fullPath: '/livraison'
+      preLoaderRoute: typeof LivraisonRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/mes-interventions': {
@@ -445,6 +498,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AuthCallbackRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/dossiers/': {
+      id: '/dossiers/'
+      path: '/dossiers'
+      fullPath: '/dossiers/'
+      preLoaderRoute: typeof DossiersIndexRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/dossiers/$id': {
       id: '/dossiers/$id'
       path: '/dossiers/$id'
@@ -458,12 +518,14 @@ declare module '@tanstack/react-router' {
 const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
   AideRoute: AideRoute,
+  AtelierRoute: AtelierRoute,
   ClientsRoute: ClientsRoute,
   ConnexionRoute: ConnexionRoute,
   DevisRoute: DevisRoute,
   EquipeRoute: EquipeRoute,
   EtatsDesLieuxRoute: EtatsDesLieuxRoute,
   InterventionsRoute: InterventionsRoute,
+  LivraisonRoute: LivraisonRoute,
   MesInterventionsRoute: MesInterventionsRoute,
   NotificationsRoute: NotificationsRoute,
   ObjectifsRoute: ObjectifsRoute,
@@ -477,6 +539,7 @@ const rootRouteChildren: RootRouteChildren = {
   VehiculesRoute: VehiculesRoute,
   AuthCallbackRoute: AuthCallbackRoute,
   DossiersIdRoute: DossiersIdRoute,
+  DossiersIndexRoute: DossiersIndexRoute,
 }
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)

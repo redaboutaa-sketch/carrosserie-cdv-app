@@ -334,7 +334,17 @@ export async function createInspectionPdf({
   for (const m of added) damageRow(m, ORANGE, "Nouveau dommage");
 
   if (out) {
-    heading("Contrôle qualité");
+    if (context.quality) {
+      heading("Contrôle qualité de l’atelier");
+      font(9);
+      const passed = context.quality.checks.filter((k) => k.result === "conforme").map((k) => k.label).join(", ");
+      const rows = wrap(`Conforme le ${dateTime(context.quality.at)}${context.quality.by ? ` par ${context.quality.by}` : ""}${passed ? `. Points vérifiés : ${passed}` : ""}.`, R - M);
+      room(rows.length * 4.2 + 2);
+      font(9);
+      pdf.text(rows, M, y + 3.4);
+      y += rows.length * 4.2 + 2;
+    }
+    heading(context.quality ? "Vérifications à la restitution" : "Contrôle qualité");
     for (const c of data.checks) {
       font(9);
       const rows = wrap(`${c.label}${c.note ? ` · ${c.note}` : ""}`, 140);

@@ -99,7 +99,7 @@ describe("Pilotage de l’atelier", () => {
     d.tasks = [task("1", { case_id: open[1]!, assignee_id: null }), task("2", { case_id: open[1]!, status: "Bloquée" }), task("3", { case_id: open[1]!, status: "Terminée" }), task("4", { case_id: d.cases[0]!.id, assignee_id: null })];
     const { focus, tasks } = boardCounts(d, at(monday, 600));
     expect(tasks).toHaveLength(3);
-    expect([focus["a-affecter"], focus.bloquees, focus["a-valider"]].map((l) => l.length)).toEqual([1, 1, 1]);
+    expect([focus["a-affecter"], focus.bloquees.concat(focus.pieces), focus["a-valider"]].map((l) => l.length)).toEqual([1, 1, 1]);
     expect(needsAssignee(task("x", { assignee_id: "parti" }), { people: [{ id: "parti", display_name: "Parti", assignable: false }] })).toBe(true);
   });
 

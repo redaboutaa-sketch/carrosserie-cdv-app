@@ -34,7 +34,8 @@ describe("parcours du dossier", () => {
     expect(next(checked, done, bill({ invoices: 1, unpaid: true }))).toBe("reglement");
     expect(next(checked, done, bill({ invoices: 1, unpaid: true, confirmed: true }))).toBe("restituer");
     expect(next(checked, done, bill({ invoices: 1, insurance_pending: true }))).toBe("restituer");
-    expect(next(car({ ...ok, quality_checked_at: at, returned_at: at }), done, bill({ invoices: 1 }))).toBeUndefined();
+    expect(next(car({ ...ok, quality_checked_at: at, returned_at: at }), done, bill({ invoices: 1 }))).toBe("cloturer");
+    expect(next(car({ ...ok, quality_checked_at: at, returned_at: at, closed_at: at }), done, bill({ invoices: 1 }))).toBeUndefined();
     // Rendu avec un solde : le règlement reste à suivre, même après confirmation.
     expect(next(car({ ...ok, quality_checked_at: at, returned_at: at }), done, bill({ invoices: 1, unpaid: true, confirmed: true }))).toBe("reglement");
   });

@@ -229,6 +229,19 @@ export function PartsPage() {
   const partFor = (id: string | null) => p.parts.find((part) => part.id === id);
   const stock = stockRows(p.parts, DEMO_BUILD ? p.demoData.movements : [], DEMO_BUILD ? p.demoData.orders : [], DEMO_BUILD ? p.demoData.lines : []);
   const allStock = DEMO_BUILD ? stock : Object.fromEntries(p.catalog.map((item) => [item.id, { part_id: item.id, on_hand: item.on_hand, reserved: item.reserved, available: item.available, ordered: 0, value: 0 }]));
+  // Compteurs sur l’ensemble des demandes et commandes, pas seulement sur la page affichée.
+  const totals = useQuery({
+    queryKey: ["parts", "totaux", w.user?.id],
+    enabled: !DEMO_BUILD && !technician && p.allowed,
+    queryFn: async () => {
+      const [waiting, late] = await Promise.all([
+        supabase.from("part_requests").select("id", { count: "exact", head: true }).eq("status", "En validation"),
+        supabase.from("purchase_orders").select("id", { count: "exact", head: true }).in("status", ["Commandée", "Expédiée", "Partiellement réceptionnée"]).lt("expected_date", dayKey()),
+      ]);
+      if (waiting.error ?? late.error) throw waiting.error ?? late.error;
+      return { waiting: waiting.count ?? 0, late: late.count ?? 0 };
+    },
+  });
   const lowStock = p.parts.filter((part) => part.stock_min > 0 && (allStock[part.id]?.available ?? 0) <= part.stock_min).length;
 
   async function requestAction(request: PartRequest, action: string) {
@@ -254,7 +267,7 @@ export function PartsPage() {
   return <WorkshopShell>
     <div className="page-heading"><div><div className="eyebrow">APPROVISIONNEMENT DE L’ATELIER</div><h1>{technician ? "Mes demandes de pièces" : "Pièces et fournisseurs"}</h1><p>{technician ? "Demandez une pièce depuis votre intervention et suivez sa validation, sans accès aux prix d’achat." : "De la demande du salarié à la consommation sur le dossier, sans double comptabilisation."}</p></div>{newButton}</div>
     {DEMO_BUILD && <div className="demo-notice"><Package size={16} /><span>Fournisseurs, prix et références entièrement fictifs. Aucune commande réelle ni notification client.</span></div>}
-    {!technician && <div className="parts-stats"><div className="stat-card"><span>Demandes à valider</span><b>{DEMO_BUILD ? p.demoData.requests.filter((r) => r.status === "En validation").length : tab === "demandes" && !status ? list.data.requests.filter((r) => r.status === "En validation").length : "Voir"}</b></div><div className="stat-card"><span>Alertes de stock</span><b className={lowStock ? "warning-text" : ""}>{lowStock}</b></div><div className="stat-card"><span>Commandes en retard</span><b>{DEMO_BUILD ? p.demoData.orders.filter((o) => effectiveOrderStatus(o) === "En retard").length : "Filtrer"}</b></div></div>}
+    {!technician && <div className="parts-stats"><div className="stat-card"><span>Demandes à valider</span><b>{DEMO_BUILD ? p.demoData.requests.filter((r) => r.status === "En validation").length : (totals.data?.waiting ?? "—")}</b></div><div className="stat-card"><span>Alertes de stock</span><b className={lowStock ? "warning-text" : ""}>{lowStock}</b></div><div className="stat-card"><span>Commandes en retard</span><b>{DEMO_BUILD ? p.demoData.orders.filter((o) => effectiveOrderStatus(o) === "En retard").length : (totals.data?.late ?? "—")}</b></div></div>}
     {!technician && <div className="quote-tabs parts-tabs" role="tablist" aria-label="Rubriques pièces et fournisseurs">{tabs.map(([key, label]) => <button key={key} role="tab" aria-selected={tab === key} className={tab === key ? "selected" : ""} onClick={() => changeTab(key)}>{label}</button>)}</div>}
     <section className="vehicles-panel parts-panel">
       <div className="table-toolbar"><label className="search-box"><Search size={15} /><ClientOnly fallback={<span className="search-placeholder">Référence, désignation, numéro…</span>}><input aria-label="Rechercher dans les pièces et fournisseurs" value={term} onChange={(e) => go({ q: e.target.value, page: 1 })} placeholder="Référence, désignation, numéro…" /></ClientOnly></label><div className="filter-controls">

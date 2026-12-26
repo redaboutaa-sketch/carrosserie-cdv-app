@@ -37,6 +37,7 @@ import {
   type CheckResult,
   type Outcome,
   type Prestation,
+  dateTime,
 } from "@/lib/inspections";
 import { ReturnOverride } from "@/components/pilotage/case-followup";
 import { QualityPanel } from "@/components/pilotage/quality";
@@ -76,7 +77,7 @@ const steps = {
     ["infos", "Informations"],
     ["photos", "Photos"],
     ["comparaison", "Avant / après"],
-    ["controle", "Contrôle qualité"],
+    ["controle", "Vérifications"],
     ["signature", "Signature"],
   ],
 } as const;
@@ -699,15 +700,18 @@ function Quality({
   const { data: d, change } = draft;
   const suggested = scopesFor(bundle.context.tasks);
   const vehicle = w.data.cases.find((c) => c.id === bundle.inspection.case_id);
+  // Le contrôle qualité du dossier n’est pas refait à la sortie ; sans contrôle (dérogation), tous les points restent demandés.
+  const exitOnly = !(vehicle?.return_override_at && !vehicle.quality_checked_at);
+  const list = (items.data ?? []).filter((i) => !exitOnly || i.phase === "sortie");
   // Première ouverture : prestations déduites des interventions. Ensuite, la liste suit la checklist en vigueur.
   useEffect(() => {
     if (!items.data) return;
     const scopes = d.checks.length ? d.scopes : suggested;
-    const next = buildChecks(items.data, scopes, d.checks);
+    const next = buildChecks(items.data, scopes, d.checks, exitOnly);
     if (JSON.stringify([next, scopes]) !== JSON.stringify([d.checks, d.scopes]))
       change({ checks: next, scopes });
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [items.data]);
+  }, [items.data, exitOnly]);
   if (items.isError)
     return (
       <div className="alert-box">
@@ -725,18 +729,18 @@ function Quality({
       const scopes = prestations.filter((v) =>
         v === p ? !x.scopes.includes(v) : x.scopes.includes(v),
       );
-      return { scopes, checks: buildChecks(items.data, scopes, x.checks) };
+      return { scopes, checks: buildChecks(items.data, scopes, x.checks, exitOnly) };
     });
   const done = d.checks.filter((c) => c.result).length;
   return (
     <section className="section-card">
       <div className="edl-row between">
-        <h2>Contrôle qualité avant restitution</h2>
+        <h2>{exitOnly ? "Vérifications avec le client" : "Contrôle qualité avant restitution"}</h2>
         <span className={`badge ${done === d.checks.length && done ? "success" : "neutral"}`}>
           {done} / {d.checks.length}
         </span>
       </div>
-      <div className="form-field">
+      {list.some((i) => i.scope !== "toutes") && <div className="form-field">
         <span>Prestations concernées</span>
         <div className="edl-chips">
           {prestations.map((p) => (
@@ -751,7 +755,7 @@ function Quality({
             </button>
           ))}
         </div>
-      </div>
+      </div>}
       <ul className="edl-checks">
         {d.checks.map((c) => (
           <li key={c.id} data-result={c.result}>
@@ -792,7 +796,7 @@ function Quality({
         ))}
       </ul>
       {vehicle && caseStatus(vehicle, w.data.tasks) === CONTROL && (
-        <QualityPanel c={vehicle} hint={done < d.checks.length ? "Complétez d’abord la checklist ci-dessus." : undefined} />
+        <QualityPanel c={vehicle} />
       )}
       {blocker ? (
         <div className="alert-box">
@@ -804,7 +808,7 @@ function Quality({
         </div>
       ) : (
         <div className="ready-box">
-          <ShieldCheck size={22} /> <b>{vehicle?.quality_checked_at ? "Contrôle qualité du dossier validé" : "Restitution autorisée par dérogation"}</b>
+          <ShieldCheck size={22} /> <b>{vehicle?.quality_checked_at ? `Contrôle qualité validé le ${dateTime(vehicle.quality_checked_at)} : il n’est pas à refaire` : "Restitution autorisée par dérogation"}</b>
         </div>
       )}
     </section>

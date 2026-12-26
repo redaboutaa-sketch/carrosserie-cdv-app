@@ -161,6 +161,8 @@ const contextSchema = z.object({
       status: z.string(),
     }),
   ),
+  /** Contrôle qualité validé avant la sortie ; absent des fiches antérieures. */
+  quality: z.object({ at: z.string(), by: z.string(), checks: z.array(z.object({ label: z.string(), result: z.string() })) }).nullish(),
   company: z
     .object({ company_name: z.string(), address: z.string(), siret: z.string() })
     .nullable(),
@@ -202,7 +204,10 @@ export type Signature = {
   image: string;
   signed_at: string;
 };
-export type ChecklistItem = { id: string; label: string; scope: Scope; position: number };
+/** « controle » : vérifié par l’atelier au contrôle qualité. « sortie » : vérifié avec le client à la restitution. */
+export type Phase = "controle" | "sortie";
+export const phaseLabels: Record<Phase, string> = { controle: "Contrôle qualité", sortie: "Restitution" };
+export type ChecklistItem = { id: string; label: string; scope: Scope; position: number; phase: Phase };
 
 export const BUCKET = "etats-des-lieux";
 /** Copie allégée d’une photo, utilisée dans les PDF pour rester envoyable par e-mail. */
@@ -267,8 +272,11 @@ export function buildChecks(
   items: ChecklistItem[],
   scopes: Prestation[],
   previous: Check[],
+  /** Contrôle qualité déjà validé : seuls les points de la restitution sont demandés. */
+  exitOnly = false,
 ): Check[] {
   return [...items]
+    .filter((i) => !exitOnly || i.phase === "sortie")
     .sort((a, b) => a.position - b.position)
     .filter((i) => i.scope === "toutes" || scopes.includes(i.scope))
     .map(({ id, label, scope }) => {
@@ -311,7 +319,7 @@ export function problems(
   if (open || !d.checks.length)
     add(
       "controle",
-      `Complétez le contrôle qualité (${open} point${open > 1 ? "s" : ""} restant${open > 1 ? "s" : ""})`,
+      `Complétez les vérifications de sortie (${open} point${open > 1 ? "s" : ""} restant${open > 1 ? "s" : ""})`,
     );
   if (d.checks.some((c) => c.result === "non_conforme" && !c.note.trim()))
     add("controle", "Précisez chaque point non conforme");

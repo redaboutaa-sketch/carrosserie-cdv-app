@@ -233,6 +233,9 @@ export type Database = {
         Row: {
           brand: string
           client_name: string
+          closed_at: string | null
+          closed_by: string | null
+          closing_note: string
           created_at: string
           entry_date: string
           expected_return_date: string | null
@@ -275,6 +278,9 @@ export type Database = {
         Insert: {
           brand: string
           client_name: string
+          closed_at?: string | null
+          closed_by?: string | null
+          closing_note?: string
           created_at?: string
           entry_date?: string
           expected_return_date?: string | null
@@ -316,6 +322,9 @@ export type Database = {
         Update: {
           brand?: string
           client_name?: string
+          closed_at?: string | null
+          closed_by?: string | null
+          closing_note?: string
           created_at?: string
           entry_date?: string
           expected_return_date?: string | null
@@ -582,6 +591,7 @@ export type Database = {
           active: boolean
           id: string
           label: string
+          phase: string
           position: number
           scope: string
         }
@@ -590,6 +600,7 @@ export type Database = {
           active?: boolean
           id?: string
           label: string
+          phase?: string
           position?: number
           scope?: string
         }
@@ -597,6 +608,7 @@ export type Database = {
           active?: boolean
           id?: string
           label?: string
+          phase?: string
           position?: number
           scope?: string
         }
@@ -1567,6 +1579,7 @@ export type Database = {
         Row: {
           actor_id: string | null
           case_id: string
+          checks: NonNullable<Json>
           conforming: boolean
           created_at: string
           files: string[]
@@ -1580,6 +1593,7 @@ export type Database = {
         Insert: {
           actor_id?: string | null
           case_id: string
+          checks?: NonNullable<Json>
           conforming: boolean
           created_at?: string
           files?: string[]
@@ -1592,6 +1606,7 @@ export type Database = {
         Update: {
           actor_id?: string | null
           case_id?: string
+          checks?: NonNullable<Json>
           conforming?: boolean
           created_at?: string
           files?: string[]
@@ -2545,6 +2560,10 @@ export type Database = {
       claim_ready_email:
         | { Args: { p_case: string }; Returns: Json }
         | { Args: { p_case: string; p_manual: boolean }; Returns: Json }
+      close_case: {
+        Args: { p_case: string; p_note?: string }
+        Returns: undefined
+      }
       company_missing_fields: {
         Args: Record<PropertyKey, never>
         Returns: string[]
@@ -2568,6 +2587,7 @@ export type Database = {
         Returns: string
       }
       delete_absence: { Args: { p_id: string }; Returns: undefined }
+      delivery_board: { Args: Record<PropertyKey, never>; Returns: Json }
       discard_inspection: { Args: { p_id: string }; Returns: undefined }
       document_ttc: { Args: { p_lines: Json; p_vat: number }; Returns: number }
       draft_inspection: {
@@ -2752,6 +2772,7 @@ export type Database = {
         Args: { p_name: string; p_user: string }
         Returns: undefined
       }
+      reopen_closed_case: { Args: { p_case: string }; Returns: undefined }
       return_order_line: {
         Args: { p_data: Json; p_id: string }
         Returns: string

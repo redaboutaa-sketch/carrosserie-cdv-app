@@ -8,7 +8,9 @@ import { useWorkshop } from "@/components/workshop-provider";
 import { caseStatus, CONTROL, READY, type Case } from "@/lib/workshop";
 import { workersOf } from "@/lib/planning";
 import { PersonOptions, useNames } from "./people";
-import { usePilotage } from "./use-pilotage";
+import { usePilotage, type QualityPoint } from "./use-pilotage";
+import { useChecklist } from "@/components/inspections/use-inspection";
+import { buildChecks, scopesFor, resultLabels } from "@/lib/inspections";
 
 const when = (iso: string) => new Date(iso).toLocaleString("fr-FR", { dateStyle: "short", timeStyle: "short" });
 
@@ -38,6 +40,7 @@ function QualityHistory({ caseId }: { caseId: string }) {
         <article key={k.id} className="pil-comment">
           <header><b className={k.conforming ? "success-text" : "warning-text"}>{k.conforming ? "Conforme" : "Non conforme"}</b><span>{when(k.created_at)} · {name(k.actor_id)}</span></header>
           {k.notes && <p>{k.notes}</p>}
+          {Array.isArray(k.checks) && k.checks.length > 0 && <p className="pil-muted">{(k.checks as QualityPoint[]).map((x) => `${x.label} : ${resultLabels[x.result].toLowerCase()}`).join(" · ")}</p>}
           {k.participated && <p className="warning-text">Contrôle fait par une personne ayant participé aux travaux{k.participation_reason ? ` : ${k.participation_reason}` : ""}</p>}
           {k.files.length > 0 && (
             <div className="pil-files">
@@ -62,12 +65,18 @@ export function QualityPanel({ c, hint }: { c: Case; hint?: string | undefined }
   const [reopen, setReopen] = useState<string[]>([]);
   const [corrective, setCorrective] = useState(false);
   const [fix, setFix] = useState({ title: "", category: "", assignee_id: "", planned_minutes: "60" });
+  const [answers, setAnswers] = useState<Record<string, QualityPoint["result"]>>({});
   const status = caseStatus(c, w.data.tasks);
   const lead = DEMO_BUILD || isLead(w.role);
   const tasks = w.data.tasks.filter((t) => t.case_id === c.id);
   const category = fix.category || tasks[0]?.category || w.data.categories[0] || "";
   const tookPart = !DEMO_BUILD && !!w.user && tasks.some((t) => workersOf(t).includes(w.user!.id));
   const told = c.ready_email_status === "Envoyé";
+  const list = useChecklist(!DEMO_BUILD && lead && (status === CONTROL || status === READY));
+  const points = buildChecks((list.data ?? []).filter((i) => i.phase === "controle"), scopesFor(tasks), []);
+  const checks = points.flatMap((p) => (answers[p.id] ? [{ label: p.label, result: answers[p.id]! }] : []));
+  const left = points.length - checks.length;
+  const bad = checks.some((x) => x.result === "non_conforme");
   if (status !== CONTROL && status !== READY) return c.returned_at || !tasks.length ? null : <QualityHistory caseId={c.id} />;
 
   // Copie immédiate : vider le champ vide aussi sa liste de fichiers.
@@ -78,10 +87,11 @@ export function QualityPanel({ c, hint }: { c: Case; hint?: string | undefined }
   }
   async function send(ok: boolean) {
     if (ok && !window.confirm(told ? "Valider le contrôle ? Le client a déjà été prévenu : aucun nouvel e-mail ne partira." : "Valider le contrôle ? Le client recevra l’e-mail « véhicule prêt ».")) return;
-    const done = await quality(c.id, ok, notes.trim(), photos, ok ? undefined : { reopen, create: corrective ? { ...fix, category, title: fix.title.trim(), priority: "haute" } : null }, participation.trim());
+    const done = await quality(c.id, ok, notes.trim(), photos, ok ? undefined : { reopen, create: corrective ? { ...fix, category, title: fix.title.trim(), priority: "haute" } : null }, participation.trim(), checks);
     if (!done) return;
     setRefusing(false);
     setNotes("");
+    setAnswers({});
     setPhotos([]);
     setReopen([]);
     setCorrective(false);
@@ -109,6 +119,22 @@ export function QualityPanel({ c, hint }: { c: Case; hint?: string | undefined }
       )}
       {lead && (status === CONTROL || refusing) && (
         <div className="pil-form">
+          {points.length > 0 && !(refusing && status === READY) && (
+            <div className="pil-points">
+              <div className="section-row"><b>Points à vérifier · {checks.length} / {points.length}</b>{left > 0 && <button type="button" className="button secondary small" onClick={() => setAnswers((a) => ({ ...Object.fromEntries(points.map((p) => [p.id, "conforme" as const])), ...a }))}>Tout est conforme</button>}</div>
+              <ul>
+                {points.map((p) => (
+                  <li key={p.id}>
+                    <span>{p.label}</span>
+                    <select aria-label={p.label} className={answers[p.id] ?? ""} value={answers[p.id] ?? ""} onChange={(e) => setAnswers((a) => ({ ...a, [p.id]: e.target.value as QualityPoint["result"] }))}>
+                      <option value="" disabled>À vérifier</option>
+                      {Object.entries(resultLabels).map(([v, l]) => <option key={v} value={v}>{l}</option>)}
+                    </select>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          )}
           <label className="form-field">
             <span>{refusing ? <>Motif de la non-conformité <b>*</b></> : "Remarques (facultatif)"}</span>
             <textarea rows={2} maxLength={2000} value={notes} onChange={(e) => setNotes(e.target.value)} />
@@ -149,7 +175,7 @@ export function QualityPanel({ c, hint }: { c: Case; hint?: string | undefined }
               </div>
             </div>
           )}
-          {hint && !refusing && <p className="form-hint">{hint}</p>}
+          {!refusing && (hint || left > 0 || bad) && <p className="form-hint">{hint ?? (bad ? "Un point est non conforme : enregistrez une non-conformité." : `Encore ${left} point${left > 1 ? "s" : ""} à vérifier.`)}</p>}
           <div className="pil-actions">
             {refusing ? (
               <>
@@ -159,7 +185,7 @@ export function QualityPanel({ c, hint }: { c: Case; hint?: string | undefined }
             ) : (
               <>
                 <button type="button" className="button secondary" disabled={w.busy} onClick={() => setRefusing(true)}><ThumbsDown size={18} /> Non conforme</button>
-                <button type="button" className="button success" disabled={w.busy || !!hint || (tookPart && participation.trim().length < 5)} onClick={() => void send(true)}><ShieldCheck size={18} /> Conforme{told ? "" : ", prévenir le client"}</button>
+                <button type="button" className="button success" disabled={w.busy || !!hint || left > 0 || bad || list.isLoading || (tookPart && participation.trim().length < 5)} onClick={() => void send(true)}><ShieldCheck size={18} /> Conforme{told ? "" : ", prévenir le client"}</button>
               </>
             )}
           </div>

@@ -232,6 +232,13 @@
       "when": 1798308000000,
       "tag": "0032_devis_interventions_pieces",
       "breakpoints": true
+    },
+    {
+      "idx": 33,
+      "version": "7",
+      "when": 1798311600000,
+      "tag": "0033_livraison_cloture",
+      "breakpoints": true
     }
   ]
 }

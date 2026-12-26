@@ -38,7 +38,7 @@ export const needLabels: Record<Need, string> = {
 export type NextAction = {
   key:
     | "etat-des-lieux" | "transmettre" | "affecter" | "travaux" | "devis" | "envoyer" | "accord" | "creer" | "planifier"
-    | "valider-pieces" | "commander" | "receptionner" | "debloquer" | "controle" | "facture" | "reglement" | "restituer";
+    | "valider-pieces" | "commander" | "receptionner" | "debloquer" | "controle" | "facture" | "reglement" | "restituer" | "cloturer";
   label: string;
   why: string;
   need: Need;
@@ -109,7 +109,13 @@ export function journey(c: Case, allTasks: Task[], f: Facts) {
     : billing.unpaid ? act("reglement", "Enregistrer le règlement", "administratif", "facturation", "Il reste une somme due par le client") : null;
 
   const next = ((): NextAction | null => {
-    if (returned) return billing && !billing.confirmed ? billingAction : billing?.to_invoice || billing?.unpaid ? { ...(billing.to_invoice ? act("facture", "Émettre la facture", "administratif", "facturation") : act("reglement", "Enregistrer le règlement", "administratif", "facturation")), why: "Véhicule rendu, règlement encore attendu" } : null;
+    if (returned) {
+      if (c.closed_at || !billing) return null;
+      if (billing.to_invoice) return act("facture", "Émettre la facture", "administratif", "facturation", "Le véhicule est rendu, la facture reste à émettre");
+      if (billing.unpaid) return act("reglement", "Enregistrer le règlement", "administratif", "facturation", "Le véhicule est rendu, il reste une somme due");
+      if (billing.insurance_pending) return act("reglement", "Enregistrer le règlement de l’assurance", "administratif", "facturation", "Le véhicule est rendu, la part de l’assurance est attendue");
+      return act("cloturer", "Clôturer le dossier", "administratif", "facturation", "Véhicule rendu, tout est réglé");
+    }
     if (!received) return act("etat-des-lieux", f.reception === "brouillon" ? "Terminer l’état des lieux" : "Réaliser l’état des lieux", "accueil", "reception", "Obligatoire avant le début des travaux");
     if (!c.sent_to_workshop_at) return act("transmettre", "Transmettre à l’atelier", "accueil", "reception", "La réception est signée");
     if (c.return_override_at) return act("restituer", "Restituer le véhicule", "accueil", "livraison", "Restitution autorisée par dérogation");

@@ -1,10 +1,11 @@
 import { isAdmin, isOffice, isTechnician, isWorker, roleLabels } from "@/lib/roles";
 import { DEMO_BUILD } from "@/lib/demo";
-import { Link, useRouterState } from "@tanstack/react-router";
+import { Link, useRouterState, type LinkProps } from "@tanstack/react-router";
 import {
   LayoutDashboard,
   FileText,
-  ClipboardList,
+  CheckCheck,
+  FolderOpen,
   ClipboardCheck,
   Bell,
   Users,
@@ -26,46 +27,60 @@ import {
   KeyRound,
 } from "lucide-react";
 import { useState, type ReactNode } from "react";
+import type { Role } from "@/lib/workshop";
 import { useWorkshop } from "./workshop-provider";
 import { AssignDialog } from "./pilotage/assign";
 import { TaskSheet } from "./pilotage/task-sheet";
 import logo from "@/assets/logo-carrosserie-vendeville.png.asset.json";
-const nav = [
-  { to: "/" as const, label: "Tableau de bord", icon: LayoutDashboard },
-  { to: "/reception" as const, label: "Réception", icon: KeyRound },
-  { to: "/planning" as const, label: "Planning", icon: CalendarDays },
-  { to: "/clients" as const, label: "Clients", icon: Users },
-  { to: "/vehicules" as const, label: "Véhicules", icon: Car },
-  { to: "/etats-des-lieux" as const, label: "États des lieux", icon: ClipboardCheck },
-  { to: "/devis" as const, label: "Devis et factures", icon: FileText },
-  { to: "/interventions" as const, label: "Pilotage atelier", icon: ClipboardList },
-  { to: "/mes-interventions" as const, label: "Mes interventions", icon: Wrench },
-  { to: "/pieces" as const, label: "Pièces et fournisseurs", icon: Package },
-  { to: "/rentabilite" as const, label: "Rentabilité", icon: TrendingUp },
-  { to: "/objectifs" as const, label: "Objectifs", icon: Target },
-  { to: "/notifications" as const, label: "Notifications", icon: Bell },
-  { to: "/equipe" as const, label: "Équipe", icon: Users },
-  { to: "/utilisateurs" as const, label: "Utilisateurs", icon: UserCog },
-  { to: "/parametres" as const, label: "Paramètres", icon: Settings },
-  { to: "/aide" as const, label: "Aide", icon: HelpCircle },
+type Item = { to: LinkProps["to"] & string; label: string; icon: typeof Bell; show: (role: Role | null) => boolean };
+const all = () => true;
+const desk = (r: Role | null) => !isTechnician(r);
+/** Le parcours d’abord ; le reste est rangé par rubrique. Les droits restent contrôlés par la base. */
+const nav: { title?: string; items: Item[] }[] = [
+  { items: [
+    { to: "/", label: "Accueil", icon: LayoutDashboard, show: desk },
+    { to: "/reception", label: "Réception", icon: KeyRound, show: desk },
+    { to: "/dossiers", label: "Dossiers véhicules", icon: FolderOpen, show: desk },
+    { to: "/atelier", label: "Atelier et planning", icon: CalendarDays, show: desk },
+    { to: "/mes-interventions", label: "Mes interventions", icon: Wrench, show: isWorker },
+    { to: "/livraison", label: "Livraison", icon: CheckCheck, show: desk },
+    { to: "/pieces", label: "Pièces", icon: Package, show: isTechnician },
+    { to: "/notifications", label: "Notifications", icon: Bell, show: isTechnician },
+  ] },
+  { title: "Gestion", items: [
+    { to: "/clients", label: "Clients", icon: Users, show: desk },
+    { to: "/vehicules", label: "Véhicules", icon: Car, show: desk },
+    { to: "/devis", label: "Devis et factures", icon: FileText, show: isOffice },
+    { to: "/pieces", label: "Pièces et fournisseurs", icon: Package, show: desk },
+    { to: "/etats-des-lieux", label: "États des lieux", icon: ClipboardCheck, show: desk },
+    { to: "/notifications", label: "Notifications", icon: Bell, show: desk },
+  ] },
+  { title: "Administration", items: [
+    { to: "/rentabilite", label: "Rentabilité", icon: TrendingUp, show: isAdmin },
+    { to: "/objectifs", label: "Objectifs", icon: Target, show: isAdmin },
+    { to: "/utilisateurs", label: "Utilisateurs", icon: UserCog, show: isAdmin },
+    { to: "/parametres", label: "Paramètres", icon: Settings, show: isOffice },
+  ] },
+  { items: [{ to: "/aide", label: "Aide", icon: HelpCircle, show: all }] },
 ];
+const isOnlyTechnician = (n: Item) => n.show === isTechnician || n.show === isWorker;
 export function WorkshopShell({ children }: { children: ReactNode }) {
   const w = useWorkshop();
   const pathname = useRouterState({ select: (s) => s.location.pathname });
   const [mobile, setMobile] = useState(false);
   const technician = !DEMO_BUILD && isTechnician(w.role);
-  const admin = DEMO_BUILD || isAdmin(w.role);
-  const office = DEMO_BUILD || isOffice(w.role);
-  // Rentabilité, objectifs et comptes : administration. Devis : accueil et administration.
-  const hidden = [
-    ...(admin ? [] : ["/rentabilite", "/objectifs", "/utilisateurs"]),
-    ...(office ? [] : ["/devis", "/parametres"]),
-    ...(!DEMO_BUILD && isWorker(w.role) ? [] : ["/mes-interventions"]),
-  ];
-  const visibleNav = technician
-    ? nav.filter((n) => ["/interventions", "/pieces", "/notifications", "/aide"].includes(n.to))
-    : nav.filter((n) => !hidden.includes(n.to));
-  const title = pathname.startsWith("/dossiers/") ? "Dossier véhicule" : technician && !["/pieces", "/notifications", "/aide"].includes(pathname) ? "Mes interventions" : (nav.find((n) => n.to === pathname)?.label ?? "Atelier");
+  const groups = nav
+    .map((g) => ({ ...g, items: g.items.filter((n) => (DEMO_BUILD ? !isOnlyTechnician(n) : n.show(w.role))) }))
+    .filter((g) => g.items.length);
+  const current = (to: string) => (to === "/" ? pathname === "/" : pathname === to || pathname.startsWith(`${to}/`));
+  const title = /^\/dossiers\/./.test(pathname) ? "Dossier véhicule" : technician && pathname === "/" ? "Mes interventions" : (groups.flatMap((g) => g.items).find((n) => current(n.to))?.label ?? "Atelier");
+  const link = (n: Item) => (
+    <Link key={n.to} to={n.to} onClick={() => setMobile(false)} className={current(n.to) || (technician && pathname === "/" && n.to === "/mes-interventions") ? "nav-item selected" : "nav-item"}>
+      <n.icon size={18} />
+      <span>{n.label}</span>
+      {n.label === "Notifications" && w.unread > 0 && <span className="nav-count">{w.unread > 99 ? "99+" : w.unread}</span>}
+    </Link>
+  );
   return (
     <div className="app-shell">
       <aside className={`sidebar ${mobile ? "mobile-open" : ""}`}>
@@ -80,22 +95,12 @@ export function WorkshopShell({ children }: { children: ReactNode }) {
         </Link>
         <div className="workspace-label">ESPACE ATELIER</div>
         <nav>
-          {visibleNav.map((n) => (
-            <Link
-              key={n.to}
-              to={n.to}
-              onClick={() => setMobile(false)}
-              className={pathname === n.to ? "nav-item selected" : "nav-item"}
-            >
-              <n.icon size={18} />
-              <span>{technician && n.to === "/interventions" ? "Mes interventions" : n.label}</span>
-              {n.label === "Notifications" && w.unread > 0 && (
-                <span className="nav-count">
-                  {w.unread > 99 ? "99+" : w.unread}
-                </span>
-              )}
-            </Link>
-          ))}
+          {groups.map((g, i) => g.title ? (
+            <details key={g.title} className="nav-group" open={g.title === "Gestion" || g.items.some((n) => current(n.to))}>
+              <summary>{g.title}<ChevronDown size={14} /></summary>
+              {g.items.map(link)}
+            </details>
+          ) : <div key={i}>{g.items.map(link)}</div>)}
         </nav>
         <div className="sidebar-bottom">
           <div className="workshop-health">
@@ -200,7 +205,7 @@ export function WorkshopShell({ children }: { children: ReactNode }) {
           </span>
           <span className="test-label">
             <FlaskConical size={13} />
-            {DEMO_BUILD ? "Données de démonstration" : "Dossiers de l’atelier"} · SMS simulés
+            {DEMO_BUILD ? "Données de démonstration" : "Dossiers de l’atelier"}
           </span>
         </footer>
       </div>

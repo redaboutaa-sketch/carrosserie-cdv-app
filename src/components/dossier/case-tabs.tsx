@@ -33,6 +33,7 @@ import { Documents } from "./documents";
 import { EarlyWorkPanel } from "./early-work";
 import { ReadyEmailControl } from "./ready-email";
 import { QuoteWork, useQuoteWork } from "./quote-work";
+import { ClosingPanel } from "./closing";
 import { TaskCard } from "./task-card";
 
 export type TabContext = {
@@ -267,7 +268,7 @@ function Plan({ ctx: { c, supervisor, intent, clear } }: Props) {
   const [editing, setEditing] = useState(intent?.key === "planifier" ? open.find((t) => !t.planned_start)?.id : undefined);
   return (
     <section className="section-card">
-      <div className="section-row"><h2>Planning du véhicule</h2>{supervisor && <Link className="button secondary small" to="/planning"><Calendar size={15} /> Planning de l’atelier</Link>}</div>
+      <div className="section-row"><h2>Planning du véhicule</h2>{supervisor && <Link className="button secondary small" to="/atelier" search={{ vue: "collaborateurs", affichage: "calendrier" }}><Calendar size={15} /> Planning de l’atelier</Link>}</div>
       {!tasks.length && <p className="form-hint">Aucune intervention à planifier.</p>}
       <ul className="dos-lines">
         {tasks.map((t) => (
@@ -307,6 +308,7 @@ function Quality({ ctx: { c, j, go } }: Props) {
   );
 }
 
+const clearOf = (f: TabContext["f"]) => !!f.billing && !f.billing.to_invoice && !f.billing.unpaid && !f.billing.insurance_pending;
 function Billing({ ctx: { c, f, office, intent, clear } }: Props) {
   const s = useQuotes();
   const drafts = useDrafts();
@@ -329,6 +331,7 @@ function Billing({ ctx: { c, f, office, intent, clear } }: Props) {
   const closeDraft = () => { setOpenDraft(""); clear(); };
   return (
     <>
+      <ClosingPanel c={c} clear={clearOf(f)} />
       <BillingCheck c={c} />
       {s.canWrite && (own.length > 0 || free.length > 0 || !f.billing?.invoices) && (
         <section className="section-card">
@@ -385,6 +388,7 @@ function Delivery({ ctx: { c, f, j, go, supervisor } }: Props) {
   }
   return (
     <>
+      <ClosingPanel c={c} clear={clearOf(f)} />
       <BillingCheck c={c} />
       {tasks.some((t) => !t.before_quote) && <ReturnOverride c={c} />}
       {signed && <section className="dos-note ok"><FileCheck2 size={20} /><div><b>État des lieux de sortie signé</b><p>{dateTime(signed.signed_at ?? "")}{c.returned_at ? " · véhicule rendu au client" : ""}</p></div><button type="button" className="button secondary small" onClick={() => go("livraison", signed.id)}>Fiche signée et PDF</button></section>}

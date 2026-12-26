@@ -97,7 +97,7 @@ export function assignmentWarnings(task: Task, tasks: Task[], absences: Absence[
   return [...new Set(out)];
 }
 
-export type Focus = "a-affecter" | "retard" | "bloquees" | "a-valider";
+export type Focus = "aujourdhui" | "a-affecter" | "a-planifier" | "bloquees" | "pieces" | "retard" | "a-valider";
 export function boardCounts(data: WorkshopData, nowMs: number) {
   const active = new Map(data.cases.filter((c) => !c.returned_at).map((c) => [c.id, c]));
   const tasks = data.tasks.filter((t) => active.has(t.case_id));
@@ -108,9 +108,12 @@ export function boardCounts(data: WorkshopData, nowMs: number) {
     control: cases.filter((c) => caseStatus(c, data.tasks) === CONTROL),
     ready: cases.filter((c) => caseStatus(c, data.tasks) === READY),
     focus: {
+      aujourdhui: tasks.filter((t) => isOpen(t) && isForToday(t, nowMs)),
       "a-affecter": tasks.filter(idle),
+      "a-planifier": tasks.filter((t) => t.status === "À faire" && !t.planned_start),
       retard: tasks.filter((t) => isLate(t, nowMs)),
-      bloquees: tasks.filter((t) => taskState(t) === "Bloquée"),
+      bloquees: tasks.filter((t) => t.status === "Bloquée"),
+      pieces: tasks.filter((t) => t.status === "En attente de pièces"),
       "a-valider": tasks.filter((t) => taskState(t) === "Terminée"),
     } satisfies Record<Focus, Task[]>,
   };

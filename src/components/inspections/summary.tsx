@@ -119,7 +119,8 @@ export function InspectionSummary({
       )}
       {out && (
         <>
-          <h3>Contrôle qualité</h3>
+          {context.quality && <p className="edl-text"><b>Contrôle qualité conforme</b> le {dateTime(context.quality.at)}{context.quality.by ? ` par ${context.quality.by}` : ""}{context.quality.checks.length ? ` · ${context.quality.checks.filter((k) => k.result === "conforme").map((k) => k.label).join(", ")}` : ""}</p>}
+          <h3>{context.quality ? "Vérifications à la restitution" : "Contrôle qualité"}</h3>
           <ul className="edl-lines">
             {data.checks.map((c) => (
               <li key={c.id}>
