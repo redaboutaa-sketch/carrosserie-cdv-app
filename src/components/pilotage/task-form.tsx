@@ -3,7 +3,7 @@ import { AlertTriangle } from "lucide-react";
 import { useWorkshop } from "@/components/workshop-provider";
 import { DEMO_BUILD } from "@/lib/demo";
 import { isLead } from "@/lib/roles";
-import { assignablePeople, priorities, priorityLabels, type Priority, type Task } from "@/lib/workshop";
+import { assignablePeople, isReceived, priorities, priorityLabels, type Priority, type Task } from "@/lib/workshop";
 import { minutesOf, taskSlot, timeOf, toIso } from "@/lib/planning";
 import { assignmentWarnings, dependencyChoices, type TaskInput } from "@/lib/pilotage";
 import { damageTypes, numbered } from "@/lib/inspections";
@@ -39,6 +39,7 @@ export function TaskForm({ caseId, task, prefill, onDone }: { caseId: string; ta
     workstation: task?.workstation ?? "",
     depends: task?.depends_on ?? [],
     damages: task?.damage_ids ?? prefill?.damage_ids ?? [],
+    extra: false,
   });
   const set = (patch: Partial<typeof f>) => setF((old) => ({ ...old, ...patch }));
   const planned = (Number(f.hours) || 0) * 60 + (Number(f.minutes) || 0);
@@ -68,6 +69,7 @@ export function TaskForm({ caseId, task, prefill, onDone }: { caseId: string; ta
       // L’accueil planifie ; le travail demandé et les personnes restent à l’encadrement après la création.
       ...(lead || !task ? { title: f.title, description: f.description, category: f.category, depends_on: f.depends, damage_ids: f.damages } : {}),
       ...(lead ? { assignee_id: f.assignee, member_ids: members } : {}),
+      ...(!task && f.extra ? { needs_quote: true } : {}),
     };
     if (await saveTask(task?.id ?? null, caseId, input)) {
       if (lead && f.assignee) warn(draft);
@@ -132,6 +134,9 @@ export function TaskForm({ caseId, task, prefill, onDone }: { caseId: string; ta
         <span>Description du travail</span>
         <textarea rows={2} maxLength={2000} value={f.description} disabled={!lead && !!task} onChange={(e) => set({ description: e.target.value })} />
       </label>
+      {!DEMO_BUILD && !task && c && isReceived(c) && c.quote_validated_at && (
+        <label className="plan-check"><input type="checkbox" checked={f.extra} onChange={(e) => set({ extra: e.target.checked })} /> Travail supplémentaire, absent du devis accepté : il attendra l’accord du client sur un devis complémentaire</label>
+      )}
       <details className="pil-more" open={!!extra}>
         <summary>Renforts, poste, ordre des travaux et dommages</summary>
         {lead && f.assignee && (

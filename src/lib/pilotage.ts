@@ -1,5 +1,5 @@
 import type { Absence, Case, PlanningSettings, Priority, Task, WorkshopData } from "./workshop";
-import { assignablePeople, caseStatus, CONTROL, priorities, READY, taskDefaults } from "./workshop";
+import { assignablePeople, caseStatus, CONTROL, isPresent, isReceived, priorities, READY, taskDefaults } from "./workshop";
 import { absenceOn, conflicts, dayKey, isLate, isRunning, isWorkingDay, occupancy, taskSlot, workersOf } from "./planning";
 
 /** Pilotage de l’atelier : états affichés, tris et alertes. Les règles qui font foi sont dans la base (0026). */
@@ -97,24 +97,38 @@ export function assignmentWarnings(task: Task, tasks: Task[], absences: Absence[
   return [...new Set(out)];
 }
 
+/** Interventions des véhicules physiquement à l’atelier : la charge réelle ne compte pas les travaux seulement préparés. */
+export function presentTasks(data: Pick<WorkshopData, "cases" | "tasks">) {
+  const inside = new Set(data.cases.filter(isPresent).map((c) => c.id));
+  return data.tasks.filter((t) => inside.has(t.case_id));
+}
+/** Pourquoi l’intervention ne peut pas commencer ; la base applique la même règle. */
+export const startHold = (t: Pick<Task, "quote_hold">, c: Pick<Case, "reception_origin"> | undefined) =>
+  c && !isReceived(c) ? "Véhicule pas encore réceptionné" : t.quote_hold ? "Travail supplémentaire : accord du client attendu" : "";
+
 export type Focus = "aujourdhui" | "a-affecter" | "a-planifier" | "bloquees" | "pieces" | "retard" | "a-valider";
 export function boardCounts(data: WorkshopData, nowMs: number) {
-  const active = new Map(data.cases.filter((c) => !c.returned_at).map((c) => [c.id, c]));
-  const tasks = data.tasks.filter((t) => active.has(t.case_id));
+  const active = data.cases.filter((c) => !c.returned_at && !c.closed_at);
+  const ids = new Set(active.map((c) => c.id));
+  // Les travaux préparés avant l’arrivée du véhicule s’affectent et se planifient, sans compter comme de l’activité.
+  const tasks = data.tasks.filter((t) => ids.has(t.case_id));
+  const present = presentTasks(data);
   const idle = (t: Task) => isOpen(t) && needsAssignee(t, data);
-  const cases = [...active.values()];
+  const cases = active.filter(isPresent);
   return {
     tasks,
+    present: cases,
+    expected: active.filter((c) => !isReceived(c) && tasks.some((t) => t.case_id === c.id)),
     control: cases.filter((c) => caseStatus(c, data.tasks) === CONTROL),
     ready: cases.filter((c) => caseStatus(c, data.tasks) === READY),
     focus: {
-      aujourdhui: tasks.filter((t) => isOpen(t) && isForToday(t, nowMs)),
+      aujourdhui: present.filter((t) => isOpen(t) && isForToday(t, nowMs)),
       "a-affecter": tasks.filter(idle),
       "a-planifier": tasks.filter((t) => t.status === "À faire" && !t.planned_start),
-      retard: tasks.filter((t) => isLate(t, nowMs)),
-      bloquees: tasks.filter((t) => t.status === "Bloquée"),
-      pieces: tasks.filter((t) => t.status === "En attente de pièces"),
-      "a-valider": tasks.filter((t) => taskState(t) === "Terminée"),
+      retard: present.filter((t) => isLate(t, nowMs)),
+      bloquees: present.filter((t) => t.status === "Bloquée"),
+      pieces: present.filter((t) => t.status === "En attente de pièces"),
+      "a-valider": present.filter((t) => taskState(t) === "Terminée"),
     } satisfies Record<Focus, Task[]>,
   };
 }
@@ -139,6 +153,8 @@ export type TaskInput = Partial<{
   workstation: string;
   depends_on: string[];
   damage_ids: string[];
+  /** Travail découvert après la réception, à faire accepter avant de commencer. */
+  needs_quote: boolean;
 }>;
 export type FollowupInput = Partial<{ manager_id: string; member_ids: string[]; priority: Priority; expected_return_date: string }>;
 export type TaskCommand = "start" | "pause" | "block" | "finish" | "validate" | "reopen";
@@ -184,6 +200,8 @@ export function demoTaskAction(data: WorkshopData, id: string, action: TaskComma
   const d = structuredClone(data);
   const t = d.tasks.find((x) => x.id === id);
   if (!t) throw Error("Intervention introuvable");
+  const hold = startHold(t, d.cases.find((c) => c.id === t.case_id));
+  if ((action === "start" || action === "finish") && hold) throw Error(hold);
   if (action === "start" && !t.assignee_id) throw Error("Affectez d’abord un technicien");
   if ((action === "block" || action === "reopen") && reason.trim().length < 3) throw Error("Indiquez un motif");
   t.worked_seconds += t.timer_started_at ? Math.max(0, Math.round((Date.parse(now) - Date.parse(t.timer_started_at)) / 1000)) : 0;
@@ -201,7 +219,7 @@ export function demoTaskAction(data: WorkshopData, id: string, action: TaskComma
 }
 
 /* — Du devis aux interventions — */
-export type QuoteLine = { quote_id: string; number: string; line: number; type: "travail" | "piece" | "autre"; kind: string; label: string; qty: number; minutes: number | null; task_id: string | null };
+export type QuoteLine = { quote_id: string; number: string; line: number; type: "travail" | "piece" | "autre"; kind: string; label: string; qty: number; minutes: number | null; task_id: string | null; accepted?: boolean };
 const plain = (s: string) => s.normalize("NFD").replace(/\p{Diacritic}/gu, "").toLowerCase();
 /** Catégorie proposée pour une ligne de devis, parmi celles de l’atelier. Le chef d’atelier la modifie librement. */
 export function categoryFor(line: Pick<QuoteLine, "kind" | "label">, categories: string[]) {

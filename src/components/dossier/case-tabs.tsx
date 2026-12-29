@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { Link } from "@tanstack/react-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { ArrowRight, Calendar, Check, ClipboardCheck, FileCheck2, FileSearch, FileText, PackagePlus, Plus, Receipt, ShieldCheck } from "lucide-react";
+import { ArrowRight, Calendar, ClipboardCheck, FileCheck2, FileSearch, FileText, PackagePlus, Plus, Receipt, ShieldCheck } from "lucide-react";
 import { toast } from "sonner";
 import { supabase } from "@/lib/supabase";
 import { DEMO_BUILD } from "@/lib/demo";
@@ -10,10 +10,10 @@ import { caseLabel, dateTime } from "@/lib/inspections";
 import type { CaseTab, Facts, Journey, NextAction } from "@/lib/journey";
 import { isOpen } from "@/lib/pilotage";
 import { workersOf } from "@/lib/planning";
-import { acceptMethods, totals, type Quote } from "@/lib/quotes";
+import { quoteLabel, totals, type Quote } from "@/lib/quotes";
 import { eur } from "@/lib/parts";
 import { plateKey } from "@/lib/registry";
-import { READY, smsStatusLabel, type Case, type Task } from "@/lib/workshop";
+import { isReceived, quoteAccepted, READY, smsStatusLabel, type Case, type Task } from "@/lib/workshop";
 import { useWorkshop } from "@/components/workshop-provider";
 import { useQuotes } from "@/components/quotes-provider";
 import { DraftDetail, QuoteDetail, QuoteForm, useDrafts, useQuote } from "@/components/quotes-page";
@@ -33,7 +33,8 @@ import { Documents } from "./documents";
 import { EarlyWorkPanel } from "./early-work";
 import { ReadyEmailControl } from "./ready-email";
 import { QuoteWork, useQuoteWork } from "./quote-work";
-import { ClosingPanel } from "./closing";
+import { AcceptQuoteForm } from "./accept-quote";
+import { ClosingPanel, NoFollowUp } from "./closing";
 import { TaskCard } from "./task-card";
 
 export type TabContext = {
@@ -85,7 +86,7 @@ function Summary({ ctx: { c, j, go, supervisor } }: Props) {
           <>
             <p>{c.reason || "Aucun motif renseigné."}</p>
             {c.notes && <p className="internal-note">Note interne · {c.notes}</p>}
-            <p className="form-hint">{c.mileage.toLocaleString("fr-FR")} km à l’entrée</p>
+            <p className="form-hint">{c.mileage.toLocaleString("fr-FR")} km {isReceived(c) ? "à l’entrée" : "déclarés à la création du dossier"}</p>
           </>
         )}
         {previous.length > 0 && (
@@ -129,20 +130,21 @@ function useInspectionsOf(c: Case, on: boolean) {
 }
 
 function Reception({ ctx: { c, f, go, supervisor } }: Props) {
+  const received = isReceived(c);
   const name = useNames();
   const { of } = useInspectionsOf(c, supervisor);
   const signed = of("reception", "signe");
-  const done = f.reception === "signe" || f.reception === "dispense";
   return (
     <>
-      {!DEMO_BUILD && supervisor && !c.returned_at && (!done || !c.sent_to_workshop_at) && (
+      {!DEMO_BUILD && supervisor && !c.returned_at && (received ? !c.sent_to_workshop_at : quoteAccepted(c)) && (
         <section className="dos-note warn">
           <ClipboardCheck size={20} />
-          <div><b>{done ? "Véhicule à transmettre à l’atelier" : "État des lieux d’entrée à faire"}</b><p>{done ? "La réception est prête à être terminée." : "Obligatoire avant le début des travaux."}</p></div>
+          <div><b>{received ? "Véhicule à transmettre à l’atelier" : "État des lieux d’entrée à faire"}</b><p>{received ? "La réception est prête à être terminée." : "À l’arrivée du véhicule. Il est réceptionné dès que la fiche est signée."}</p></div>
           <Link className="button primary small" to="/reception" search={{ case: c.id }}>Continuer la réception <ArrowRight size={15} /></Link>
         </section>
       )}
-      {f.reception === "dispense" && c.reception_waived_at && (
+      {received && <section className="dos-note ok"><FileCheck2 size={20} /><div><b>{c.reception_origin === "historique" ? "Véhicule présent avant la règle « devis accepté avant réception »" : `Véhicule réceptionné sur le devis ${c.quote_reference}`}</b><p>{c.received_at ? dateTime(c.received_at) : "Date d’entrée non enregistrée"}{c.received_by ? ` · par ${name(c.received_by)}` : ""}</p></div></section>}
+      {received && f.reception === "dispense" && c.reception_waived_at && (
         <section className="dos-note"><FileCheck2 size={20} /><div><b>Travaux autorisés sans état des lieux d’entrée</b><p>{c.reception_waiver_reason}{c.reception_waived_by ? ` · ${name(c.reception_waived_by)}` : ""} · {dateTime(c.reception_waived_at)}</p></div></section>
       )}
       <section className="section-card">
@@ -154,12 +156,11 @@ function Reception({ ctx: { c, f, go, supervisor } }: Props) {
 }
 
 function Quotes({ ctx: { c, f, go, office, intent, clear } }: Props) {
-  const w = useWorkshop();
   const s = useQuotes();
   const name = useNames();
   const early = useTasks(c).filter((t) => t.before_quote);
   const [form, setForm] = useState<{ row: Quote | null; assistant?: string } | null>(intent?.key === "devis" ? { row: null } : null);
-  const [openId, setOpenId] = useState<string | undefined>(["accord", "envoyer"].includes(intent?.key ?? "") ? f.quote?.id : undefined);
+  const [openId, setOpenId] = useState<string | undefined>(["accord", "envoyer", "version"].includes(intent?.key ?? "") ? (f.quote?.id ?? f.current?.id) : undefined);
   const [external, setExternal] = useState(false);
   const open = useQuote(openId);
   const list = useQuery({
@@ -172,29 +173,33 @@ function Quotes({ ctx: { c, f, go, office, intent, clear } }: Props) {
     },
   });
   const quotes = DEMO_BUILD ? s.demoQuotes.filter((q) => q.case_id === c.id) : (list.data ?? []);
-  const editable = s.canWrite && !c.returned_at;
+  const received = isReceived(c);
+  const accepted = quoteAccepted(c);
+  const editable = s.canWrite && !c.returned_at && !c.closed_at;
+  // Avant la réception, un dossier n’a qu’un devis à la fois : on le complète ou on en prépare une nouvelle version.
+  const single = !received && ["brouillon", "envoye", "accepte", "expire", "refuse"].includes(c.quote_state ?? "");
   return (
     <>
       <EarlyWorkPanel c={c} />
       {early.length > 0 && (
         <section className="section-card"><h2>Diagnostic et démontage</h2><ul className="dos-lines">{early.map((t) => <TaskLine key={t.id} t={t} />)}</ul>{early.filter((t) => t.notes).map((t) => <p key={t.id} className="internal-note">{t.title} · {t.notes}</p>)}</section>
       )}
-      {c.quote_validated_at ? (
+      {accepted || (received && c.quote_validated_at) ? (
         <section className="dos-note ok">
           <ShieldCheck size={20} />
-          <div><b>Devis {c.quote_reference} accepté</b><p>{new Date(c.quote_validated_at).toLocaleString("fr-FR")} · {c.quote_method} · enregistré par {name(c.quote_validated_by)}</p></div>
+          <div><b>Devis {c.quote_reference} accepté</b><p>{new Date(c.quote_validated_at!).toLocaleString("fr-FR")} · {c.quote_method} · enregistré par {name(c.quote_validated_by)}</p></div>
           <button type="button" className="text-button" onClick={() => go("interventions")}>Voir les interventions <ArrowRight size={14} /></button>
         </section>
       ) : (
-        <section className={`dos-note ${f.declined ? "warn" : ""}`}><FileText size={20} /><div><b>{f.declined ? "Devis refusé par le client" : "Devis en attente d’accord"}</b><p>{f.declined ? "Le véhicule peut être remonté puis rendu sans réparation. Un nouveau devis reste possible." : "Les réparations commencent après l’accord du client sur le devis."}</p></div></section>
+        <section className={`dos-note ${f.declined ? "warn" : ""}`}><FileText size={20} /><div><b>{f.declined ? "Devis refusé par le client" : "Devis en attente d’accord"}</b><p>{f.declined ? received ? "Le véhicule peut être remonté puis rendu sans réparation. Un nouveau devis reste possible." : "Préparez une nouvelle version, ou classez le dossier sans suite." : "Le véhicule est réceptionné après l’accord du client sur le devis."}</p></div></section>
       )}
       {office ? (
         <section className="section-card">
           <div className="section-row">
             <h2>Devis du dossier</h2>
             {editable && <div className="dos-buttons">
-              <button type="button" className={`button ${quotes.length ? "secondary" : "primary"} small`} onClick={() => setForm({ row: null })}><Plus size={15} /> Nouveau devis</button>
-              <button type="button" className="button secondary small" onClick={() => setForm({ row: null, assistant: "expertise" })}><FileSearch size={15} /> Importer une expertise</button>
+              <button type="button" className={`button ${quotes.length ? "secondary" : "primary"} small`} onClick={() => setForm({ row: null })} disabled={single} title={single ? "Ouvrez le devis existant pour le modifier ou en préparer une nouvelle version" : undefined}><Plus size={15} /> {received && accepted ? "Devis complémentaire" : "Nouveau devis"}</button>
+              <button type="button" className="button secondary small" disabled={single} onClick={() => setForm({ row: null, assistant: "expertise" })}><FileSearch size={15} /> Importer une expertise</button>
             </div>}
           </div>
           {list.isError && <p className="form-hint">Les devis n’ont pas pu être chargés.</p>}
@@ -202,29 +207,24 @@ function Quotes({ ctx: { c, f, go, office, intent, clear } }: Props) {
             <ul className="dos-lines">
               {quotes.map((q) => (
                 <li key={q.id}>
-                  <button type="button" onClick={() => setOpenId(q.id)}><b>{q.number} · {eur(totals(q.lines, q.vat_rate).ttc)} TTC</b><span>Créé le {new Date(q.created_at).toLocaleDateString("fr-FR")}{q.sent_at ? ` · envoyé le ${new Date(q.sent_at).toLocaleDateString("fr-FR")}` : ""} · {q.lines.length} ligne(s)</span></button>
-                  <span className={`quote-status s-${q.status}`}>{q.status}</span>
+                  <button type="button" onClick={() => setOpenId(q.id)}><b>{q.number} · {eur(totals(q.lines, q.vat_rate).ttc)} TTC{q.kind === "complementaire" ? " · complémentaire" : ""}</b><span>Créé le {new Date(q.created_at).toLocaleDateString("fr-FR")}{q.sent_at ? ` · envoyé le ${new Date(q.sent_at).toLocaleDateString("fr-FR")}` : ""} · {q.lines.length} ligne(s){q.accepted_at ? ` · accepté le ${new Date(q.accepted_at).toLocaleDateString("fr-FR")}` : ""}{q.closed_reason ? ` · ${q.closed_reason}` : ""}</span></button>
+                  <span className={`quote-status s-${quoteLabel(q)}`}>{quoteLabel(q)}</span>
                 </li>
               ))}
             </ul>
           ) : !list.isLoading && <p className="form-hint">{editable ? "Aucun devis. Créez-le ici : client et véhicule sont déjà remplis." : "Aucun devis pour ce dossier."}</p>}
-          {!c.quote_validated_at && (
+          {editable && !DEMO_BUILD && !single && (
             <details className="pil-more" open={external} onToggle={(e) => setExternal(e.currentTarget.open)}>
               <summary>Devis fait dans un autre logiciel</summary>
-              <form onSubmit={async (e) => { const p = payload(e); await w.action("quote", c.id, p).catch(() => undefined); }}>
-                <div className="form-grid">
-                  <Field label="Référence du devis" name="reference" required />
-                  <label className="form-field"><span>Accord du client par</span><select name="method">{acceptMethods.map((m) => <option key={m}>{m}</option>)}</select></label>
-                </div>
-                <button className="button primary small" disabled={w.busy}><Check size={15} /> Enregistrer l’accord sur ce devis</button>
-              </form>
-              <Documents caseId={c.id} pdfOnly canUpload={office} />
+              <p className="form-hint">Le devis entre dans le dossier avec sa référence, son montant et l’accord du client.</p>
+              <AcceptQuoteForm external caseId={c.id} customer={c.client_name} submit={(p) => s.act("external", null, p).then((id) => { setExternal(false); return id; })} />
             </details>
           )}
         </section>
-      ) : !c.quote_validated_at && !f.declined && <p className="form-hint">Le service administratif prépare et valide le devis.</p>}
+      ) : !accepted && !f.declined && <p className="form-hint">Le service administratif prépare et valide le devis.</p>}
+      <NoFollowUp c={c} />
       {office && <details className="pil-more dos-fold"><summary>Rapports d’expertise</summary><ExpertiseReports caseId={c.id} /></details>}
-      {open && !form && <QuoteDetail q={open} close={() => { setOpenId(undefined); clear(); }} edit={() => setForm({ row: open })} toDraft={() => { setOpenId(undefined); go("facturation"); }} />}
+      {open && !form && <QuoteDetail q={open} close={() => { setOpenId(undefined); clear(); }} edit={() => setForm({ row: open })} opened={setOpenId} toDraft={() => { setOpenId(undefined); go("facturation"); }} />}
       {form && s.canWrite && !s.loading && <QuoteForm row={form.row} initialCase={c.id} assistant={form.assistant} close={() => { setForm(null); clear(); }} />}
     </>
   );
@@ -236,13 +236,15 @@ function Work({ ctx: { c, supervisor, intent, clear } }: Props) {
   const lead = DEMO_BUILD || isLead(w.role);
   const [add, setAdd] = useState<boolean | TaskPrefill>(false);
   const work = useQuoteWork(c, supervisor);
-  const early = !c.quote_validated_at;
-  const canAdd = supervisor && !c.returned_at && (!early || !!c.authorizations?.length);
+  const received = isReceived(c);
+  const early = !quoteAccepted(c) && !(received && c.quote_validated_at);
+  const canAdd = supervisor && !c.returned_at && !c.closed_at && (!early || (received && !!c.authorizations?.length));
   const unassigned = tasks.filter((t) => isOpen(t) && !workersOf(t).length);
   const showAdd = add || (intent?.key === "creer" && !work.loading && !work.lines.length && !tasks.length);
   return (
     <>
       {work.todo.length > 0 && !c.returned_at && <QuoteWork key={work.todo.map((l) => `${l.quote_id}${l.line}`).join()} c={c} lines={work.lines} tasks={tasks} lead={lead} />}
+      {!received && !early && <section className="dos-note"><ClipboardCheck size={20} /><div><b>Travaux préparés, véhicule pas encore réceptionné</b><p>Vous pouvez répartir et planifier. Aucune intervention ne démarre et aucun temps n’est compté avant la réception.</p></div></section>}
       <CaseFollowup c={c} />
       {early && !canAdd && <EarlyWorkPanel c={c} />}
       {lead && unassigned.length > 0 && <div className="dos-note warn"><div><b>{unassigned.length} intervention(s) sans technicien</b><p>{unassigned.map((t) => t.title).join(", ")}</p></div><button type="button" className="button primary small" onClick={() => w.openAssign(unassigned[0]!.id)}>Affecter</button></div>}
@@ -254,7 +256,7 @@ function Work({ ctx: { c, supervisor, intent, clear } }: Props) {
           <TaskForm caseId={c.id} {...(typeof add === "object" ? { prefill: add } : {})} onDone={() => { setAdd(false); clear(); }} />
         </section>
       )}
-      {supervisor && c.quote_validated_at && !c.returned_at && !DEMO_BUILD && (
+      {supervisor && received && c.quote_validated_at && !c.returned_at && !DEMO_BUILD && (
         <details className="pil-more dos-fold"><summary>Créer une intervention depuis un dommage relevé à la réception</summary><ReceptionPanel caseId={c.id} onCreate={setAdd} /></details>
       )}
     </>
@@ -386,6 +388,7 @@ function Delivery({ ctx: { c, f, j, go, supervisor } }: Props) {
       setBusy(false);
     }
   }
+  if (!isReceived(c)) return <section className="dos-note"><ClipboardCheck size={20} /><div><b>Le véhicule n’est pas à l’atelier</b><p>La restitution concerne un véhicule réceptionné.</p></div></section>;
   return (
     <>
       <ClosingPanel c={c} clear={clearOf(f)} />
@@ -421,7 +424,7 @@ function Papers({ ctx: { c, office, j } }: Props) {
         <h2>Historique</h2>
         <div className="timeline">
           {events.map((e) => <div className="timeline-item" key={e.id}><span className="timeline-dot" /><b>{e.title}</b><span>{new Date(e.created_at).toLocaleString("fr-FR")}{e.actor_id ? ` · ${name(e.actor_id)}` : ""}</span></div>)}
-          {!events.some((e) => e.title.startsWith("Véhicule enregistré")) && <div className="timeline-item"><span className="timeline-dot" /><b>Véhicule enregistré à l’accueil</b><span>{new Date(c.created_at).toLocaleString("fr-FR")}</span></div>}
+          {!events.some((e) => /^(Véhicule enregistré|Dossier créé)/.test(e.title)) && <div className="timeline-item"><span className="timeline-dot" /><b>Dossier créé</b><span>{new Date(c.created_at).toLocaleString("fr-FR")}</span></div>}
         </div>
       </section>
       <details className="pil-more dos-fold">

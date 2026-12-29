@@ -239,6 +239,13 @@
       "when": 1798311600000,
       "tag": "0033_livraison_cloture",
       "breakpoints": true
+    },
+    {
+      "idx": 34,
+      "version": "7",
+      "when": 1798570800000,
+      "tag": "0034_devis_avant_reception",
+      "breakpoints": true
     }
   ]
 }

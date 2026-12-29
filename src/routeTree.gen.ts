@@ -33,6 +33,7 @@ import { Route as VehiculesRouteImport } from './routes/vehicules'
 import { Route as AuthCallbackRouteImport } from './routes/auth.callback'
 import { Route as DossiersIndexRouteImport } from './routes/dossiers.index'
 import { Route as DossiersIdRouteImport } from './routes/dossiers.$id'
+import { Route as DossiersNouveauRouteImport } from './routes/dossiers.nouveau'
 
 const IndexRoute = IndexRouteImport.update({
   id: '/',
@@ -154,6 +155,11 @@ const DossiersIdRoute = DossiersIdRouteImport.update({
   path: '/dossiers/$id',
   getParentRoute: () => rootRouteImport,
 } as any)
+const DossiersNouveauRoute = DossiersNouveauRouteImport.update({
+  id: '/dossiers/nouveau',
+  path: '/dossiers/nouveau',
+  getParentRoute: () => rootRouteImport,
+} as any)
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
@@ -179,6 +185,7 @@ export interface FileRoutesByFullPath {
   '/vehicules': typeof VehiculesRoute
   '/auth/callback': typeof AuthCallbackRoute
   '/dossiers/$id': typeof DossiersIdRoute
+  '/dossiers/nouveau': typeof DossiersNouveauRoute
   '/dossiers/': typeof DossiersIndexRoute
 }
 export interface FileRoutesByTo {
@@ -205,6 +212,7 @@ export interface FileRoutesByTo {
   '/vehicules': typeof VehiculesRoute
   '/auth/callback': typeof AuthCallbackRoute
   '/dossiers/$id': typeof DossiersIdRoute
+  '/dossiers/nouveau': typeof DossiersNouveauRoute
   '/dossiers': typeof DossiersIndexRoute
 }
 export interface FileRoutesById {
@@ -232,6 +240,7 @@ export interface FileRoutesById {
   '/vehicules': typeof VehiculesRoute
   '/auth/callback': typeof AuthCallbackRoute
   '/dossiers/$id': typeof DossiersIdRoute
+  '/dossiers/nouveau': typeof DossiersNouveauRoute
   '/dossiers/': typeof DossiersIndexRoute
 }
 export interface FileRouteTypes {
@@ -260,6 +269,7 @@ export interface FileRouteTypes {
     | '/vehicules'
     | '/auth/callback'
     | '/dossiers/$id'
+    | '/dossiers/nouveau'
     | '/dossiers/'
   fileRoutesByTo: FileRoutesByTo
   to:
@@ -286,6 +296,7 @@ export interface FileRouteTypes {
     | '/vehicules'
     | '/auth/callback'
     | '/dossiers/$id'
+    | '/dossiers/nouveau'
     | '/dossiers'
   id:
     | '__root__'
@@ -312,6 +323,7 @@ export interface FileRouteTypes {
     | '/vehicules'
     | '/auth/callback'
     | '/dossiers/$id'
+    | '/dossiers/nouveau'
     | '/dossiers/'
   fileRoutesById: FileRoutesById
 }
@@ -339,6 +351,7 @@ export interface RootRouteChildren {
   VehiculesRoute: typeof VehiculesRoute
   AuthCallbackRoute: typeof AuthCallbackRoute
   DossiersIdRoute: typeof DossiersIdRoute
+  DossiersNouveauRoute: typeof DossiersNouveauRoute
   DossiersIndexRoute: typeof DossiersIndexRoute
 }
 
@@ -512,6 +525,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof DossiersIdRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/dossiers/nouveau': {
+      id: '/dossiers/nouveau'
+      path: '/dossiers/nouveau'
+      fullPath: '/dossiers/nouveau'
+      preLoaderRoute: typeof DossiersNouveauRouteImport
+      parentRoute: typeof rootRouteImport
+    }
   }
 }
 
@@ -539,6 +559,7 @@ const rootRouteChildren: RootRouteChildren = {
   VehiculesRoute: VehiculesRoute,
   AuthCallbackRoute: AuthCallbackRoute,
   DossiersIdRoute: DossiersIdRoute,
+  DossiersNouveauRoute: DossiersNouveauRoute,
   DossiersIndexRoute: DossiersIndexRoute,
 }
 export const routeTree = rootRouteImport

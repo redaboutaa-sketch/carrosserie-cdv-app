@@ -28,15 +28,26 @@ const guides: Guide[] = [
     image: "collaborateur", size: [1280, 800], alt: "Formulaire de création d’un utilisateur avec rôle et spécialités",
   },
   {
+    id: "nouveau", title: "Ouvrir un dossier et faire accepter le devis", who: "Accueil (dossier), administratif et administrateur (devis)", can: isSupervisor,
+    steps: [
+      <>Appuyez sur <b>Nouveau dossier</b> et tapez la plaque ou le nom du client : s’il est connu, ses informations sont reprises. Le véhicule n’entre pas encore à l’atelier.</>,
+      <>Si le client doit montrer les dommages, fixez un <b>rendez-vous d’estimation</b>. Ce n’est pas une réception.</>,
+      <>Dans l’onglet Devis, préparez puis envoyez le devis. Un devis envoyé ou consulté n’est pas un devis accepté.</>,
+      <>À la réponse du client, ouvrez le devis : <b>Enregistrer l’accord du client</b>, avec son nom, la date et le devis signé, l’e-mail ou le courrier.</>,
+    ],
+    note: "Le devis change après l’accord ? « Préparer une nouvelle version » : le client doit l’accepter à son tour. Sans suite, « Classer le dossier sans suite » le retire des listes sans rien supprimer.",
+    image: "nouveau", size: [1280, 800], alt: "Dossier avec devis non accepté et réception impossible",
+  },
+  {
     id: "recevoir", title: "Réceptionner un véhicule", who: "Accueil, administratif, chef d’atelier, administrateur", can: isSupervisor,
     steps: [
-      <>Ouvrez <b>Réception</b> et tapez la plaque ou le nom du client : s’il est connu, ses informations sont reprises.</>,
-      <>Indiquez le motif de la visite et le kilométrage.</>,
-      <>Faites l’état des lieux d’entrée avec le client : photos, dommages, signatures.</>,
-      <>Appuyez sur <b>Transmettre à l’atelier</b>. Le chef d’atelier est prévenu.</>,
+      <>Quand le devis est accepté, choisissez la date dans le dossier : <b>Planifier la réception</b>.</>,
+      <>À l’arrivée du véhicule, ouvrez <b>Réception</b> et appuyez sur <b>Réceptionner le véhicule</b>.</>,
+      <>Faites l’état des lieux d’entrée avec le client : kilométrage, photos, dommages, clés, signatures. Le véhicule est réceptionné à la signature.</>,
+      <>Appuyez sur <b>Transmettre à l’atelier</b>. Le chef d’atelier est prévenu et les travaux peuvent commencer.</>,
     ],
-    note: "Sans état des lieux d’entrée signé, un responsable peut le dispenser avec un motif conservé au dossier.",
-    image: "recevoir", size: [1280, 800], alt: "Réception d’un véhicule en trois étapes",
+    note: "Tant que le devis n’est pas accepté, le bouton reste grisé pour tout le monde, administrateur compris. Des travaux en plus se découvrent ensuite ? Faites un devis complémentaire : seuls ces travaux attendent l’accord.",
+    image: "recevoir", size: [1280, 800], alt: "Réceptions possibles et véhicules dont le devis n’est pas accepté",
   },
   {
     id: "dossier", title: "Suivre un dossier véhicule", who: "Toute l’équipe", can: everyone,
@@ -56,7 +67,7 @@ const guides: Guide[] = [
       <>Choisissez un technicien, ou laissez <b>À affecter plus tard</b> : l’application n’affecte personne à votre place.</>,
       <>Appuyez sur <b>Créer les interventions</b>.</>,
     ],
-    note: "Un devis refusé permet de rendre le véhicule sans réparation.",
+    note: "Les interventions peuvent être préparées avant l’arrivée du véhicule ; elles ne commencent qu’après sa réception.",
     image: "devis", size: [1280, 800], alt: "Travaux proposés à partir du devis accepté",
   },
   {
@@ -145,7 +156,7 @@ function Help() {
         <div>
           <div className="eyebrow">GUIDE DE L’ÉQUIPE</div>
           <h1>Aide</h1>
-          <p>Le parcours d’un véhicule, de la réception à la clôture du dossier. Vos étapes sont en premier.</p>
+          <p>Le parcours d’un véhicule, du devis à la clôture du dossier. Vos étapes sont en premier.</p>
         </div>
       </div>
       <nav className="help-nav" aria-label="Sommaire de l’aide">

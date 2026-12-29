@@ -5,7 +5,8 @@ import { DEMO_BUILD } from "@/lib/demo";
 import { isLead } from "@/lib/roles";
 import type { Task } from "@/lib/workshop";
 import { clock, durationLabel, elapsedSeconds, isRunning } from "@/lib/planning";
-import { isOpen, taskState, waitingFor, type TaskCommand } from "@/lib/pilotage";
+import { isOpen, startHold, taskState, waitingFor, type TaskCommand } from "@/lib/pilotage";
+import { supabase } from "@/lib/supabase";
 import { ReasonDialog } from "./reason-dialog";
 import { usePilotage } from "./use-pilotage";
 
@@ -26,11 +27,13 @@ export function useTaskRights(task: Task) {
   const lead = DEMO_BUILD || isLead(w.role);
   const main = !!w.user && task.assignee_id === w.user.id;
   const mine = task.members.find((m) => m.person_id === w.user?.id);
-  const returned = !!w.data.cases.find((c) => c.id === task.case_id)?.returned_at;
+  const c = w.data.cases.find((x) => x.id === task.case_id);
+  const returned = !!c?.returned_at;
+  const hold = isOpen(task) ? startHold(task, c) : "";
   // Le chef d’atelier agit sur le chronomètre du technicien principal ; chacun sinon sur le sien.
   const running = mine ? !!mine.timer_started_at : main ? !!task.timer_started_at : isRunning(task);
   const canStart = mine || main ? !running : lead && !!task.assignee_id && !task.timer_started_at;
-  return { lead, worker: main || !!mine, returned, running, canStart, canFinish: lead || main };
+  return { lead, worker: main || !!mine, returned, hold, running, canStart: canStart && !hold, canFinish: lead || main };
 }
 
 export function TimerLine({ task }: { task: Task }) {
@@ -91,8 +94,16 @@ export function TaskActions({ task }: { task: Task }) {
   if (r.returned || !(r.lead || r.worker)) return null;
   const run = (command: TaskCommand) => () => void act(task, command);
   const refused = waiting.length > 0 && !r.lead;
+  const [dropping, setDropping] = useState(false);
   return (
     <>
+      {r.hold && (
+        <div className="alert-box">
+          <AlertTriangle size={18} />
+          <div><b>{r.hold}</b><p>{task.quote_hold ? "Les travaux déjà acceptés continuent ; celui-ci commencera après l’accord sur le devis complémentaire." : "Le travail est préparé. Il pourra commencer dès que l’état des lieux d’entrée sera signé."}</p>
+            {task.quote_hold && r.lead && !DEMO_BUILD && <button className="text-button" onClick={() => setDropping(true)}>Abandonner ce travail</button>}</div>
+        </div>
+      )}
       {waiting.length > 0 && isOpen(task) && (
         <div className="alert-box">
           <AlertTriangle size={18} />
@@ -111,7 +122,7 @@ export function TaskActions({ task }: { task: Task }) {
         {isOpen(task) && r.canFinish && (state === "En cours" || state === "En pause") && (
           <button className="button success" disabled={w.busy || refused} onClick={run("finish")}><Check size={20} /> Terminer</button>
         )}
-        {isOpen(task) && state !== "Bloquée" && (
+        {isOpen(task) && state !== "Bloquée" && !r.hold && (
           <button className="button secondary" disabled={w.busy} onClick={() => setDialog("block")}><AlertTriangle size={18} /> Signaler un blocage</button>
         )}
         {r.lead && state === "Terminée" && (
@@ -121,6 +132,8 @@ export function TaskActions({ task }: { task: Task }) {
           <button className="button secondary" disabled={w.busy} onClick={() => setDialog("reopen")}><RotateCcw size={18} /> Rouvrir</button>
         )}
       </div>
+      {dropping && <ReasonDialog title="Abandonner ce travail supplémentaire" description={`${task.title} · il est retiré du dossier et reste dans l’historique.`} label="Motif" confirm="Abandonner" suggestions={["Refusé par le client", "Finalement inutile"]} busy={w.busy}
+        onConfirm={(reason) => w.run(() => supabase.rpc("drop_extra_task", { p_task: task.id, p_reason: reason }), null, "Travail abandonné").then(() => true, () => false)} close={() => setDropping(false)} />}
       {dialog && <CommandDialog task={task} command={dialog} close={() => setDialog(null)} />}
     </>
   );

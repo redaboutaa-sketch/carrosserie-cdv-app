@@ -20,6 +20,8 @@ import {
   type InvoiceDraft,
   type Invoice,
   type Quote,
+  type QuoteAction as Action,
+  type QuotePayload,
   type QuoteInput,
   type QuoteState,
 } from "@/lib/quotes";
@@ -34,8 +36,6 @@ const fictitiousDemoCompany: CompanyInfo = {
   vat_number: "DÉMONSTRATION",
   insurance: "Assurance fictive de démonstration",
 };
-type Action = "save" | "accept" | "refuse" | "send" | "invoice";
-type QuotePayload = Partial<QuoteInput> & { method?: string; proof_path?: string };
 const Ctx = createContext<null | {
   /** Démonstration uniquement : les listes réelles sont paginées côté serveur par la page Devis. */
   demoQuotes: Quote[];
@@ -59,7 +59,7 @@ const Ctx = createContext<null | {
   missingCompanyFields: string[];
   saveCompany: (info: CompanyInfo) => Promise<void>;
   savingCompany: boolean;
-  act: (a: Action, id: string | null, p?: QuotePayload) => Promise<void>;
+  act: (a: Action, id: string | null, p?: QuotePayload) => Promise<string | null>;
 }>(null);
 
 export function QuotesProvider({ children }: { children: ReactNode }) {
@@ -92,11 +92,10 @@ export function QuotesProvider({ children }: { children: ReactNode }) {
       if (DEMO_BUILD) {
         const next = quoteDemo(demo, a, id, p, now, w.data.cases);
         setDemo(next);
-        if (a === "accept") {
-          const quote = next.quotes.find((x) => x.id === id)!;
-          await w.action("quote", quote.case_id, { reference: quote.number, method: p.method!, notify: "1" });
-        }
-        return {};
+        const quote = next.quotes.find((x) => x.id === id) ?? next.quotes[0]!;
+        const state = { accept: "accepte", refuse: "refuse", cancel: "annule", revise: "brouillon", send: "envoye", save: "brouillon" }[a as string];
+        if (state && !(a === "send" && quote.status !== "Envoyé")) await w.action("quote", quote.case_id, { state, reference: quote.number, ...(p.method ? { method: p.method } : {}) });
+        return { id: a === "revise" ? next.quotes[0]!.id : quote.id };
       }
       if (a === "send") {
         const emailResult = await runSendQuote({ data: { quoteId: id! } });
@@ -104,7 +103,7 @@ export function QuotesProvider({ children }: { children: ReactNode }) {
         await qc.invalidateQueries({ queryKey: ["atelier"] });
         return { emailResult };
       }
-      const { error } = await supabase.rpc("quote_action", {
+      const { data, error } = await supabase.rpc("quote_action", {
         p_action: a,
         p_id: id as string,
         p_data: p as never,
@@ -116,7 +115,7 @@ export function QuotesProvider({ children }: { children: ReactNode }) {
       await qc.invalidateQueries({ queryKey: ["case-search"] });
       // Une facture ou un accord change immédiatement le facturé et le prévisionnel de la rentabilité.
       if (a !== "save") await qc.invalidateQueries({ queryKey: ["profit"] });
-      return {};
+      return { id: data };
     },
     onSuccess: (result, { a }) => {
       if (a === "send") {
@@ -132,8 +131,11 @@ export function QuotesProvider({ children }: { children: ReactNode }) {
       toast.success(
         {
           save: "Devis enregistré",
-          accept: "Accord enregistré · devis et dossier atelier synchronisés",
-          refuse: "Devis marqué refusé · validation du dossier inchangée",
+          accept: "Accord du client enregistré",
+          external: "Devis externe enregistré avec l’accord du client",
+          cancel: "Devis annulé",
+          revise: "Nouvelle version en brouillon · l’accord du client sera à redemander",
+          refuse: "Refus du client enregistré",
           invoice: "Facture créée ou facture existante retrouvée, sans doublon",
           send: "",
         }[a],
@@ -230,7 +232,7 @@ export function QuotesProvider({ children }: { children: ReactNode }) {
         missingCompanyFields: companyMissingFields(currentCompany),
         saveCompany: (info) => companyMutation.mutateAsync(info),
         savingCompany: companyMutation.isPending,
-        act: (a, id, p = {}) => m.mutateAsync({ a, id, p }).then(() => undefined),
+        act: (a, id, p = {}) => m.mutateAsync({ a, id, p }).then((r) => ("id" in r ? (r.id ?? null) : null)),
       }}
     >
       {children}

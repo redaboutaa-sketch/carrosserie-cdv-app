@@ -12,11 +12,11 @@ import { useWorkshop } from "@/components/workshop-provider";
 import { useRegistry } from "@/components/registry-provider";
 import { Plate, StatusBadge, dateLabel } from "@/components/workshop-shared";
 import { caseStatus } from "@/lib/workshop";
-import { errorText, startInspection } from "@/components/inspections/use-inspection";
+import { errorText } from "@/components/inspections/use-inspection";
 
 const blank = { kind: "Particulier", name: "", phone: "", email: "", company: "", address: "", postal_code: "", city: "" };
 
-/** Un seul écran : la plaque retrouve le véhicule et son client, sinon ils sont créés avec le dossier. */
+/** Enregistrement administratif : la plaque retrouve le véhicule et son client, sinon ils sont créés avec le dossier. */
 export function Intake({ initial, openCase, received }: { initial: string; openCase: (id: string) => void; received: (id: string) => void }) {
   const w = useWorkshop();
   const r = useRegistry();
@@ -30,7 +30,7 @@ export function Intake({ initial, openCase, received }: { initial: string; openC
   const [change, setChange] = useState(false);
   const [query, setQuery] = useState("");
   const [person, setPerson] = useState(blank);
-  const [visit, setVisit] = useState({ reason: "", mileage: "", expected: "", notes: "" });
+  const [visit, setVisit] = useState({ reason: "", mileage: "", expected: "", notes: "", estimate: "" });
   const [busy, setBusy] = useState(false);
   const found = r.loading ? null : lookupPlate(plate, r.data, w.data.cases);
   const office = DEMO_BUILD || isOffice(w.role);
@@ -68,10 +68,13 @@ export function Intake({ initial, openCase, received }: { initial: string; openC
         });
         if (error) throw new Error(error.message);
         id = data;
-        // Le dossier existe déjà : une fiche non créée se reprend depuis la page.
-        await startInspection(id, "reception").catch(() => undefined);
-        await Promise.all([["registry"], ["atelier"], ["case-search"], ["inspections"], ["vehicle-history"]].map((queryKey) => qc.invalidateQueries({ queryKey })));
-        toast.success("Dossier créé");
+        // Le dossier existe déjà : un rendez-vous non enregistré se reprend depuis sa page.
+        if (visit.estimate) {
+          const planned = await supabase.rpc("plan_visit", { p_case: id, p_kind: "estimation", p_at: new Date(visit.estimate).toISOString() });
+          if (planned.error) toast.warning(`Rendez-vous non enregistré : ${planned.error.message}`);
+        }
+        await Promise.all([["registry"], ["atelier"], ["case-search"], ["vehicle-history"]].map((queryKey) => qc.invalidateQueries({ queryKey })));
+        toast.success("Dossier créé · préparez le devis");
       }
       if (id) received(id);
     } catch (e) {
@@ -111,7 +114,7 @@ export function Intake({ initial, openCase, received }: { initial: string; openC
             <b>{found.open.length > 1 ? "Des dossiers sont déjà ouverts" : "Un dossier est déjà ouvert"} pour ce véhicule</b>
             {found.open.map((c) => (
               <p key={c.id} className="rec-open">
-                <span>{c.number ? caseLabel(c.number) : "Dossier"} · entré le {dateLabel(c.entry_date)}</span> <StatusBadge status={caseStatus(c, w.data.tasks)} />
+                <span>{c.number ? caseLabel(c.number) : "Dossier"} · créé le {dateLabel(c.entry_date)}</span> <StatusBadge status={caseStatus(c, w.data.tasks)} />
                 <button type="button" className="button primary small" onClick={() => openCase(c.id)}>Ouvrir ce dossier</button>
               </p>
             ))}
@@ -180,17 +183,18 @@ export function Intake({ initial, openCase, received }: { initial: string; openC
             )}
           </section>
           <section className="section-card">
-            <h2>Visite</h2>
+            <h2>Demande du client</h2>
             <label className="form-field"><span>Motif <b>*</b></span><textarea required rows={2} maxLength={2000} value={visit.reason} placeholder="Ex. choc avant gauche, aile enfoncée" onChange={(e) => setVisit({ ...visit, reason: e.target.value })} /></label>
             <div className="form-grid">
               {input("Kilométrage", visit.mileage, (mileage) => setVisit({ ...visit, mileage: mileage.replace(/\D/g, "").slice(0, 7) }), { inputMode: "numeric" })}
+              {!DEMO_BUILD && input("Rendez-vous d’estimation (facultatif)", visit.estimate, (estimate) => setVisit({ ...visit, estimate }), { type: "datetime-local" })}
               {input("Livraison souhaitée", visit.expected, (expected) => setVisit({ ...visit, expected }), { type: "date" })}
             </div>
             <label className="form-field"><span>Notes internes (facultatif)</span><textarea rows={2} maxLength={5000} value={visit.notes} onChange={(e) => setVisit({ ...visit, notes: e.target.value })} /></label>
           </section>
           <div className="rec-submit">
             <Plate value={plateKey(plate) ? plate : "—"} />
-            <button className="button primary" disabled={!ready || busy || w.busy}>{busy ? "Création…" : DEMO_BUILD ? "Créer le dossier" : "Créer le dossier et faire l’état des lieux"} <ArrowRight size={17} /></button>
+            <button className="button primary" disabled={!ready || busy || w.busy}>{busy ? "Création…" : "Créer le dossier"} <ArrowRight size={17} /></button>
           </div>
         </>
       )}

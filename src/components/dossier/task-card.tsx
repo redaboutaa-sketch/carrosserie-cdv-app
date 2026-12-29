@@ -4,7 +4,7 @@ import { Calendar, Check, PackagePlus, User } from "lucide-react";
 import { DEMO_BUILD } from "@/lib/demo";
 import { isLead, isSupervisor } from "@/lib/roles";
 import { taskStatuses, type Task } from "@/lib/workshop";
-import { blockText, isOpen, taskState } from "@/lib/pilotage";
+import { blockText, isOpen, startHold, taskState } from "@/lib/pilotage";
 import { workersOf } from "@/lib/planning";
 import { useWorkshop } from "@/components/workshop-provider";
 import { Field, payload } from "@/components/workshop-dialogs";
@@ -21,6 +21,7 @@ export function TaskCard({ task, canEdit }: { task: Task; canEdit: boolean }) {
   const [assigning, setAssigning] = useState(false);
   const [planning, setPlanning] = useState(false);
   const now = useNow(false);
+  const hold = startHold(task, w.data.cases.find((c) => c.id === task.case_id));
   const lead = DEMO_BUILD || isLead(w.role);
   const canUpdate = lead || task.assignee_id === w.user?.id;
   return (
@@ -32,6 +33,7 @@ export function TaskCard({ task, canEdit }: { task: Task; canEdit: boolean }) {
         <div>
           <b>{task.title}</b>
           <p>{task.description}</p>
+          {hold && isOpen(task) && <p className="warning-text">{hold}</p>}
         </div>
         <PriorityBadge value={task.priority} />
         <ReadyBadge task={task} />
@@ -104,7 +106,7 @@ export function TaskCard({ task, canEdit }: { task: Task; canEdit: boolean }) {
           <label className="form-field">
             <span>Statut de l’intervention</span>
             <select name="status" defaultValue={task.status}>
-              {taskStatuses.map((s) => (
+              {taskStatuses.filter((s) => !hold || s === task.status || !["En cours de réparation", "Terminée"].includes(s)).map((s) => (
                 <option key={s}>{s}</option>
               ))}
             </select>

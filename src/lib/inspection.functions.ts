@@ -32,7 +32,14 @@ export const signInspection = createServerFn({ method: "POST" })
       p_client: data.client,
       p_staff: data.staff,
     });
-    if (error) throw new Error(error.message);
+    if (error) {
+      // Devis annulé pendant la saisie : la tentative est inscrite au dossier, comme au démarrage.
+      if (/devis/i.test(error.message)) {
+        const { data: sheet } = await context.supabase.from("inspections").select("case_id").eq("id", data.id).maybeSingle();
+        if (sheet) await context.supabase.rpc("reception_gate", { p_case: sheet.case_id });
+      }
+      throw new Error(error.message);
+    }
     try {
       await archiveInspectionPdf(context.supabase, data.id, context.userId);
       return { pdf: true };

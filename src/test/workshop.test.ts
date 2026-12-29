@@ -1,5 +1,7 @@
 import { describe, it, expect } from "vitest";
 import {
+  isPresent,
+  NO_RECEPTION,
   makeDemo,
   demoAction,
   caseStatus,
@@ -57,7 +59,29 @@ describe("Atelier : règles métier", () => {
   it("un dossier sans interventions ne devient jamais prêt", () => {
     const d = makeDemo();
     d.tasks = [];
-    expect(caseStatus(d.cases[0]!, d.tasks)).toBe("À planifier");
+    expect(caseStatus(d.cases[0]!, d.tasks)).toBe("En attente d’affectation");
+  });
+  it("aucune réception sans devis accepté ; le véhicule attendu n’est pas à l’atelier", () => {
+    const at = "2026-12-10T10:00:00Z", sent = "demo-7";
+    let d = makeDemo();
+    const c = () => d.cases.find((x) => x.id === sent)!;
+    expect(c().quote_state).toBe("envoye");
+    expect(caseStatus(c(), d.tasks)).toBe("En attente d’acceptation");
+    expect(isPresent(c())).toBe(false);
+    expect(() => demoAction(d, "receive", sent, {}, at)).toThrow(NO_RECEPTION);
+    expect(() => demoAction(d, "visit", sent, { kind: "reception", at, confirm: "true" }, at)).toThrow(NO_RECEPTION);
+    d = demoAction(d, "visit", sent, { kind: "reception", at, confirm: "false" }, at);
+    expect(caseStatus(c(), d.tasks)).toBe("En attente d’acceptation");
+    d = demoAction(d, "quote", sent, { state: "accepte", reference: "D-1", method: "Signature" }, at);
+    expect(caseStatus(c(), d.tasks)).toBe("Réception à planifier");
+    d = demoAction(d, "visit", sent, { kind: "reception", at, confirm: "true" }, at);
+    expect(caseStatus(c(), d.tasks)).toBe("Réception planifiée");
+    // Devis annulé : le rendez-vous confirmé tombe avec lui
+    const cancelled = demoAction(d, "quote", sent, { state: "annule", reference: "D-1" }, at);
+    expect(() => demoAction(cancelled, "receive", sent, {}, at)).toThrow(NO_RECEPTION);
+    d = demoAction(d, "receive", sent, {}, at);
+    expect(isPresent(c())).toBe(true);
+    expect(() => demoAction(d, "receive", sent, {}, at)).toThrow("déjà réceptionné");
   });
   it("bloque la restitution tant que le contrôle qualité n’est pas validé", () => {
     expect(() => demoAction(makeDemo(), "return", "demo-2", {}, "2026-12-10T10:00:00Z")).toThrow("contrôle qualité");

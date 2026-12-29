@@ -2,6 +2,7 @@
 import { createClient } from "@supabase/supabase-js";
 import { beforeAll, describe, expect, it } from "vitest";
 import type { Role } from "@/lib/workshop";
+import { acceptedQuote, openCase, receivedCase } from "./flow";
 
 const URL = process.env["SUPABASE_IT_URL"] ?? "";
 const ANON = process.env["SUPABASE_IT_ANON_KEY"] ?? "";
@@ -25,14 +26,7 @@ describe.skipIf(!(URL && ANON && SERVICE))("pilotage de l’atelier", { timeout:
     expect(r.error?.message ?? "").toBe("");
     return r.data as NonNullable<T>;
   };
-  const newCase = async (plate: string) =>
-    ok(
-      await admin()
-        .from("cases")
-        .insert({ plate, brand: "Marque", model: "Test", client_name: "Client Fictif", reception_waived_at: new Date().toISOString(), quote_validated_at: new Date().toISOString() })
-        .select("id")
-        .single(),
-    ).id as string;
+  const newCase = (plate: string) => receivedCase(plate);
   const task = async (data: object, c = caseId, client: Client = by.chef_atelier) =>
     ok(await client.rpc("save_task", { p_id: null, p_case: c, p_data: { title: "Peinture fictive", category: "Peinture", ...data } })) as string;
   const edit = (id: string, data: object, client: Client = by.chef_atelier) =>
@@ -196,7 +190,8 @@ describe.skipIf(!(URL && ANON && SERVICE))("pilotage de l’atelier", { timeout:
   });
 
   it("réception signée : dommages et photos lisibles par le technicien du véhicule, pas la fiche elle-même", async () => {
-    const c = await newCase("RE-001-CP");
+    const c = await openCase("RE-001-CP");
+    await acceptedQuote(c);
     const insp = ok(await by.accueil.rpc("start_inspection", { p_case: c, p_kind: "reception" })) as string;
     const path = `${c}/${insp}/${crypto.randomUUID()}.jpg`;
     const jpg = new Uint8Array([0xff, 0xd8, 0xff, 0xd9]);
@@ -282,7 +277,6 @@ describe.skipIf(!(URL && ANON && SERVICE))("pilotage de l’atelier", { timeout:
     ]).select());
     for (const p of ["peintre", "carrossier"] as const)
       ok(await by.chef_atelier.rpc("correct_task_time", { p_task: id, p_person: ids[p], p_minutes: 60, p_reason: "Saisie manuelle" }).then((r) => ({ ...r, data: 1 })));
-    ok(await admin().from("quotes").insert({ case_id: c, customer_name: "Client Fictif", status: "Accepté", lines: [{ kind: "Pièce", label: "x", qty: 1, unit_price: 10 }] }).select());
     const report = ok(await by.responsable.rpc("profitability_report", { p_from: "2026-01-01", p_to: "2027-12-31" })) as { cases: { case_id: string }[] };
     expect(report.cases.find((x) => x.case_id === c)).toMatchObject({ worked_seconds: 7200, labor_cost: 50, uncosted_seconds: 0, planned_minutes: 60 });
   });

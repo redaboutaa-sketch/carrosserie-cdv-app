@@ -2,7 +2,7 @@ import { useState } from "react";
 import { useWorkshop } from "@/components/workshop-provider";
 import { Plate, StatusBadge } from "@/components/workshop-shared";
 import { absenceOn, dayKey, durationLabel, isLate, nextWorkingDay, occupancy, weekDays, workersOf } from "@/lib/planning";
-import { byPriority, isOpen, skillLabels, taskState, workload } from "@/lib/pilotage";
+import { byPriority, isOpen, presentTasks, skillLabels, taskState, workload } from "@/lib/pilotage";
 import { TaskProgress } from "./assign";
 import { useNow } from "./task-actions";
 
@@ -16,11 +16,11 @@ export function PersonLoad({ id }: { id: string }) {
   const now = useNow(false);
   const [open, setOpen] = useState(false);
   if (now === null) return null;
-  const cases = new Map(w.data.cases.filter((c) => !c.returned_at).map((c) => [c.id, c]));
+  const cases = new Map(w.data.cases.filter((c) => !c.returned_at && !c.closed_at).map((c) => [c.id, c]));
   const active = w.data.tasks.filter((t) => cases.has(t.case_id));
   const tasks = active.filter((t) => isOpen(t) && workersOf(t).includes(id)).sort(byPriority);
   const managed = [...cases.values()].filter((c) => c.manager_id === id);
-  const load = workload(id, active);
+  const load = workload(id, presentTasks(w.data));
   const today = nextWorkingDay(dayKey(new Date(now)));
   const rate = occupancy(id, weekDays(today), active, w.data.absences, w.data.planning).rate;
   const absent = absenceOn(id, today, w.data.absences);

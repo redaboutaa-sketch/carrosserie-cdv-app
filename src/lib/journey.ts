@@ -1,6 +1,6 @@
 import { workersOf } from "./planning";
 import { isBilling, isLead, isSupervisor } from "./roles";
-import { caseStatus, CONTROL, READY, type Case, type Role, type Task } from "./workshop";
+import { caseStatus, CONTROL, isReceived, NO_RECEPTION, quoteAccepted, READY, type Case, type Role, type Task } from "./workshop";
 
 /** Faits lus par la base (`case_facts`) ; jamais enregistrés, toujours recalculés. */
 export type Facts = {
@@ -9,13 +9,19 @@ export type Facts = {
   quote: { id?: string; number?: string; status: string } | null;
   declined: boolean;
   parts: { to_validate: number; to_order: number; waiting: number; available: number };
+  /** Contrôle d’éligibilité de la base : la réception est-elle permise, sinon pourquoi. */
+  gate?: { allowed: boolean; code: string; message: string } | undefined;
+  /** Devis initial qui fait foi ; montant réservé à l’accueil et à l’administration. */
+  current?: { id: string; number: string; status: string; state: string; version: number; valid_until: string; accepted_at: string | null; accepted_name: string; proof: boolean; amount: number | null } | null | undefined;
+  /** Devis complémentaires en attente de l’accord du client. */
+  extra?: number;
   /** Absent pour un technicien. */
   billing: { invoices: number; to_invoice: boolean; unpaid: boolean; insurance_pending: boolean; drafts: number; confirmed: boolean } | null;
 };
 export const caseTabs = [
   ["synthese", "Synthèse"],
+  ["devis", "Devis"],
   ["reception", "Réception"],
-  ["devis", "Diagnostic et devis"],
   ["interventions", "Interventions et équipe"],
   ["planning", "Planning"],
   ["pieces", "Pièces"],
@@ -37,7 +43,7 @@ export const needLabels: Record<Need, string> = {
 };
 export type NextAction = {
   key:
-    | "etat-des-lieux" | "transmettre" | "affecter" | "travaux" | "devis" | "envoyer" | "accord" | "creer" | "planifier"
+    | "version" | "planifier-reception" | "etat-des-lieux" | "transmettre" | "affecter" | "travaux" | "devis" | "envoyer" | "accord" | "creer" | "planifier"
     | "valider-pieces" | "commander" | "receptionner" | "debloquer" | "controle" | "facture" | "reglement" | "restituer" | "cloturer";
   label: string;
   why: string;
@@ -67,11 +73,15 @@ export function journey(c: Case, allTasks: Task[], f: Facts) {
   const stuck = open.filter((t) => t.status === "Bloquée");
   const running = open.filter((t) => t.status === "En cours de réparation");
   const status = caseStatus(c, allTasks);
-  const received = f.reception === "signe" || f.reception === "dispense";
-  const validated = !!c.quote_validated_at;
+  const received = isReceived(c);
+  const accepted = quoteAccepted(c);
+  // Véhicule déjà présent avant la règle : la validation enregistrée à l’époque reste acquise.
+  const validated = accepted || (received && !!c.quote_validated_at);
+  const abandoned = !received && !!c.closed_at;
   const returned = !!c.returned_at;
   const workDone = status === CONTROL || status === READY;
   const unassigned = openRepairs.filter((t) => !workersOf(t).length);
+  const held = received ? openRepairs.filter((t) => t.quote_hold) : [];
   const started = (t: Task) => t.status !== "À faire";
   const unplanned = openRepairs.filter((t) => !t.planned_start && !started(t));
   const billing = f.billing;
@@ -79,12 +89,12 @@ export function journey(c: Case, allTasks: Task[], f: Facts) {
 
   const step = (key: string, label: string, tab: CaseTab, state: StepState, note = ""): Step => ({ key, label, tab, state, note });
   const steps: Step[] = [
-    step("reception", "Réception", "reception", received && c.sent_to_workshop_at ? "fait" : returned ? "facultatif" : "en-cours",
-      f.reception === "signe" ? (c.sent_to_workshop_at ? "État des lieux signé" : "À transmettre à l’atelier") : f.reception === "dispense" ? "Sans état des lieux" : f.reception === "brouillon" ? "État des lieux commencé" : "État des lieux à faire"),
-    step("diagnostic", "Diagnostic", "devis", openEarly.length ? (openEarly.some((t) => ["Bloquée", "En attente de pièces"].includes(t.status)) ? "bloque" : "en-cours") : early.length ? "fait" : "facultatif",
-      openEarly.length ? `${early.length - openEarly.length} / ${early.length} terminé` : early.length ? "Terminé" : "Facultatif"),
-    step("devis", "Devis", "devis", validated ? "fait" : f.declined ? "bloque" : f.quote || received ? "en-cours" : "a-venir",
-      validated ? (c.quote_reference ? `Accepté · ${c.quote_reference}` : "Accepté") : f.declined ? "Refusé par le client" : f.quote?.status === "Envoyé" ? "Attente du client" : f.quote ? "Brouillon" : "À préparer"),
+    step("devis", "Devis accepté", "devis", validated ? "fait" : c.quote_state === "refuse" || c.quote_state === "expire" || f.declined ? "bloque" : abandoned ? "facultatif" : "en-cours",
+      validated ? (c.quote_reference ? `Accepté · ${c.quote_reference}` : "Accepté") : c.quote_state === "refuse" || f.declined ? "Refusé par le client" : c.quote_state === "expire" ? "Expiré" : c.quote_state === "envoye" ? "Attente du client" : c.quote_state === "brouillon" ? "En préparation" : "À préparer"),
+    step("reception", "Réception", "reception", received && (c.sent_to_workshop_at || returned) ? "fait" : received || accepted ? "en-cours" : "a-venir",
+      received ? (c.sent_to_workshop_at ? (c.reception_origin === "historique" ? "Véhicule présent" : "État des lieux signé") : returned ? "" : "À transmettre à l’atelier") : f.reception === "brouillon" && accepted ? "État des lieux commencé" : accepted ? (c.reception_confirmed_at ? "Planifiée" : "À planifier") : "Après l’accord"),
+    ...(early.length ? [step("diagnostic", "Diagnostic", "devis", openEarly.length ? (openEarly.some((t) => ["Bloquée", "En attente de pièces"].includes(t.status)) ? "bloque" : "en-cours") : early.length ? "fait" : "facultatif",
+      openEarly.length ? `${early.length - openEarly.length} / ${early.length} terminé` : early.length ? "Terminé" : "Facultatif")] : []),
     step("planification", "Planification", "interventions", !validated ? "a-venir" : !repairs.length || unassigned.length || unplanned.length ? "en-cours" : "fait",
       !validated ? "" : !repairs.length ? "Interventions à créer" : unassigned.length ? `${unassigned.length} à affecter` : unplanned.length ? `${unplanned.length} à planifier` : "Équipe et dates fixées"),
     step("travaux", "Travaux", "interventions", workDone || (returned && repairs.length > 0) ? "fait" : openRepairs.some((t) => ["Bloquée", "En attente de pièces"].includes(t.status)) ? "bloque" : repairs.some(started) ? "en-cours" : "a-venir",
@@ -92,11 +102,13 @@ export function journey(c: Case, allTasks: Task[], f: Facts) {
     step("controle", "Contrôle qualité", "controle", c.quality_checked_at && !open.length ? "fait" : status === CONTROL ? "en-cours" : "a-venir", c.quality_checked_at && !open.length ? "Conforme" : status === CONTROL ? "À réaliser" : ""),
     step("facturation", "Facturation", "facturation", !billing || (!billing.invoices && !validated) ? "a-venir" : billed && !billing.unpaid ? "fait" : billing.invoices || billing.drafts || workDone || returned ? "en-cours" : "a-venir",
       !billing ? "" : billing.to_invoice ? (billing.invoices ? "Reste à facturer" : validated ? "À facturer" : "") : billing.unpaid ? "Reste à régler" : billing.insurance_pending ? "Assurance en attente" : billing.invoices ? "Réglée" : ""),
-    step("livraison", "Livraison", "livraison", returned ? "fait" : status === READY || c.return_override_at || (f.declined && !open.length) ? "en-cours" : "a-venir", returned ? "Véhicule rendu" : status === READY ? "Prêt à restituer" : ""),
+    step("livraison", "Livraison", "livraison", returned ? "fait" : status === READY || c.return_override_at || (received && f.declined && !open.length) ? "en-cours" : "a-venir", returned ? "Véhicule rendu" : status === READY ? "Prêt à restituer" : ""),
   ];
 
   const blockers: string[] = [
-    ...(f.declined ? ["Devis refusé par le client : aucune réparation possible"] : []),
+    ...(f.declined && !abandoned ? ["Devis refusé par le client : aucune réparation possible"] : []),
+    ...(!received && c.reception_at && ["refuse", "annule", "expire"].includes(c.quote_state ?? "") ? ["Rendez-vous de réception bloqué : le devis n’est plus valable"] : []),
+    ...held.map((t) => `${t.title} : travail supplémentaire, accord du client attendu`),
     ...waitingParts.map((t) => `${t.title} : pièce attendue${t.part ? ` (${t.part})` : ""}`),
     ...stuck.map((t) => `${t.title} : ${t.block_reason || "intervention bloquée"}`),
   ];
@@ -116,7 +128,18 @@ export function journey(c: Case, allTasks: Task[], f: Facts) {
       if (billing.insurance_pending) return act("reglement", "Enregistrer le règlement de l’assurance", "administratif", "facturation", "Le véhicule est rendu, la part de l’assurance est attendue");
       return act("cloturer", "Clôturer le dossier", "administratif", "facturation", "Véhicule rendu, tout est réglé");
     }
-    if (!received) return act("etat-des-lieux", f.reception === "brouillon" ? "Terminer l’état des lieux" : "Réaliser l’état des lieux", "accueil", "reception", "Obligatoire avant le début des travaux");
+    if (abandoned) return null;
+    if (!received) {
+      const quote = (key: NextAction["key"], label: string, why: string) => act(key, label, "administratif", "devis", why);
+      if (c.quote_state === "brouillon") return quote("envoyer", "Finaliser et envoyer le devis", "Un devis brouillon est prêt");
+      if (c.quote_state === "envoye") return quote("accord", "Enregistrer l’accord client", "Devis envoyé, réponse attendue");
+      if (c.quote_state === "expire") return quote("version", "Préparer une nouvelle version", "Le devis a dépassé ses 30 jours de validité");
+      if (c.quote_state === "refuse") return quote("version", "Préparer une nouvelle version", "Le client a refusé le devis ; sinon, classez le dossier sans suite");
+      if (!accepted) return quote("devis", "Préparer le devis", "Le véhicule ne peut pas être réceptionné sans devis accepté");
+      if (f.reception === "brouillon") return act("etat-des-lieux", "Terminer la réception", "accueil", "reception", "L’état des lieux d’entrée est commencé");
+      if (!c.reception_confirmed_at) return act("planifier-reception", c.reception_at ? "Confirmer la réception" : "Planifier la réception", "accueil", "reception", "Le devis est accepté");
+      return act("etat-des-lieux", "Réceptionner le véhicule", "accueil", "reception", `Prévu le ${new Date(c.reception_at!).toLocaleString("fr-FR", { timeZone: "Europe/Paris", day: "numeric", month: "long", hour: "2-digit", minute: "2-digit" })}`);
+    }
     if (!c.sent_to_workshop_at) return act("transmettre", "Transmettre à l’atelier", "accueil", "reception", "La réception est signée");
     if (c.return_override_at) return act("restituer", "Restituer le véhicule", "accueil", "livraison", "Restitution autorisée par dérogation");
     const pieces = waitingParts.length > 0;
@@ -130,11 +153,13 @@ export function journey(c: Case, allTasks: Task[], f: Facts) {
       if (!f.quote || f.quote.status === "Refusé") return act("devis", "Préparer le devis", "administratif", "devis", early.length ? "Diagnostic terminé" : "Le véhicule est réceptionné");
       return f.quote.status === "Envoyé" ? act("accord", "Enregistrer l’accord client", "administratif", "devis", "Devis envoyé, réponse attendue") : act("envoyer", "Envoyer le devis au client", "administratif", "devis", "Un devis brouillon est prêt");
     }
+    if (held.length && held.length === openRepairs.length)
+      return f.extra ? act("accord", "Faire accepter le devis complémentaire", "administratif", "devis", held.map((t) => t.title).join(", ")) : act("devis", "Préparer le devis complémentaire", "administratif", "devis", held.map((t) => t.title).join(", "));
     if (!repairs.length) return act("creer", "Créer les interventions", "encadrement", "interventions", "Le devis est accepté", manager);
     if (unassigned.length) return act("affecter", "Affecter les interventions", "encadrement", "interventions", `${plural(unassigned.length, "intervention")} sans technicien`, manager);
     if (pieces && !running.length) return act("receptionner", "Réceptionner les pièces", "accueil", "pieces", waitingParts.map((t) => t.part || t.title).join(", "));
     if (!running.length && unplanned.length) return act("planifier", "Planifier les interventions", "accueil", "planning", `${plural(unplanned.length, "intervention")} sans date`, manager);
-    if (open.length) return act("travaux", "Terminer les travaux", "technicien", "interventions", open.map((t) => t.title).join(", "), people(running.length ? running : openRepairs));
+    if (open.length) return act("travaux", "Terminer les travaux", "technicien", "interventions", open.filter((t) => !held.includes(t)).map((t) => t.title).join(", "), people(running.length ? running : openRepairs.filter((t) => !held.includes(t))));
     if (status === CONTROL) return act("controle", "Réaliser le contrôle qualité", "encadrement", "controle", "Le client sera prévenu après un contrôle conforme", manager);
     return billingAction ?? act("restituer", "Restituer le véhicule", "accueil", "livraison", "État des lieux de sortie et signature du client");
   })();
@@ -145,9 +170,10 @@ export type Journey = ReturnType<typeof journey>;
 
 /** Démonstration : aucun état des lieux ni facturation réels. */
 export const demoFacts = (c: Case): Facts => ({
-  reception: "signe",
+  reception: isReceived(c) ? "signe" : "aucun",
   exit: c.returned_at ? "signe" : "aucun",
-  quote: { status: c.quote_validated_at ? "Accepté" : "Envoyé" },
+  quote: null,
+  gate: { allowed: !isReceived(c) && quoteAccepted(c), code: c.quote_state ?? "aucun", message: quoteAccepted(c) ? "" : NO_RECEPTION },
   declined: false,
   parts: { to_validate: 0, to_order: 0, waiting: 0, available: 0 },
   billing: { invoices: 1, to_invoice: false, unpaid: false, insurance_pending: false, drafts: 0, confirmed: false },

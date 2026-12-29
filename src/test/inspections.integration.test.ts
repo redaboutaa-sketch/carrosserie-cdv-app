@@ -2,6 +2,7 @@
 import { createClient } from "@supabase/supabase-js";
 import { beforeAll, describe, expect, it } from "vitest";
 import type { Role } from "@/lib/workshop";
+import { acceptedQuote, openCase } from "./flow";
 
 const URL = process.env["SUPABASE_IT_URL"] ?? "";
 const ANON = process.env["SUPABASE_IT_ANON_KEY"] ?? "";
@@ -89,21 +90,10 @@ describe.skipIf(!(URL && ANON && SERVICE))("états des lieux", { timeout: 30_000
         if (signed.error) throw signed.error;
       }),
     );
-    const c = await admin()
-      .from("cases")
-      .insert({
-        plate: "ED-001-LX",
-        brand: "Marque",
-        model: "A",
-        client_name: "Client Fictif",
-        mileage: 900,
-        quote_validated_at: new Date().toISOString(),
-      })
-      .select("id,number")
-      .single();
-    if (c.error) throw c.error;
-    caseId = c.data.id;
-    expect(c.data.number).toBeGreaterThan(0);
+    caseId = await openCase("ED-001-LX", { mileage: 900 });
+    await acceptedQuote(caseId);
+    const c = await admin().from("cases").select("number").eq("id", caseId).single();
+    expect(c.data?.number).toBeGreaterThan(0);
     const t = await admin()
       .from("tasks")
       .insert({
