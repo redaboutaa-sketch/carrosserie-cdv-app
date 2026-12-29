@@ -1,3 +1,4 @@
+// @vitest-environment node
 /** Signature électronique : droits, doublons, accord vérifié, versions, réception. Supabase JETABLE et Documenso simulé uniquement. */
 import { createClient } from "@supabase/supabase-js";
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
@@ -19,22 +20,15 @@ const pdf = (text: string) => new TextEncoder().encode(`%PDF-1.7 ${text}`);
 type Fake = { id: string; externalId: string; status: string; original: Uint8Array; recipients: { id: number; email: string; name: string; role: string; token: string; readStatus: string; signingStatus: string; signedAt: string | null; expiresAt: string; rejectionReason: string | null }[] };
 const docs = new Map<string, Fake>();
 const mails: { to: { email: string }[]; subject: string; htmlContent: string; attachment?: unknown[] }[] = [];
-let down = false, mailStatus = 201, noFiles = false, seq = 0;
+let down = false, mailStatus = 201, noFiles = false, noCopy = false, seq = 0;
 const json = (v: unknown, status = 200) => new Response(JSON.stringify(v), { status });
 
-/** Le File de jsdom n’a pas arrayBuffer(). */
-const bytesOf = (file: File) =>
-  new Promise<Uint8Array>((resolve) => {
-    const reader = new FileReader();
-    reader.onload = () => resolve(new Uint8Array(reader.result as ArrayBuffer));
-    reader.readAsArrayBuffer(file);
-  });
 async function fakeDocumenso(path: string, init?: RequestInit): Promise<Response> {
   if (down) throw new Error("coupure");
   const body = typeof init?.body === "string" ? JSON.parse(init.body) : null;
   if (path === "/envelope/create") {
     const form = init!.body as FormData, p = JSON.parse(String(form.get("payload"))), id = `envelope_${run}${++seq}`;
-    docs.set(id, { id, externalId: p.externalId, status: "DRAFT", original: await bytesOf(form.get("files") as File), recipients: [{ id: Date.now() + seq, email: p.recipients[0].email, name: p.recipients[0].name, role: "SIGNER", token: `jeton-${id}`, readStatus: "NOT_OPENED", signingStatus: "NOT_SIGNED", signedAt: null, expiresAt: new Date(Date.now() + p.meta.envelopeExpirationPeriod.amount * 86_400_000).toISOString(), rejectionReason: null }] });
+    docs.set(id, { id, externalId: p.externalId, status: "DRAFT", original: new Uint8Array(await (form.get("files") as File).arrayBuffer()), recipients: [{ id: Date.now() + seq, email: p.recipients[0].email, name: p.recipients[0].name, role: "SIGNER", token: `jeton-${id}`, readStatus: "NOT_OPENED", signingStatus: "NOT_SIGNED", signedAt: null, expiresAt: new Date(Date.now() + p.meta.envelopeExpirationPeriod.amount * 86_400_000).toISOString(), rejectionReason: null }] });
     return json({ id });
   }
   const id = body?.envelopeId ?? path.split("/")[2]!.replace("item-", "");
@@ -84,6 +78,7 @@ describe.skipIf(!(URL_ && ANON && SERVICE))("signature électronique des devis",
       const url = String(input instanceof Request ? input.url : input);
       if (url.startsWith(API)) return fakeDocumenso(url.slice(API.length), init);
       if (url.startsWith("https://brevo.test")) return mailStatus === 201 && mails.push(JSON.parse(String(init!.body))), json({ messageId: "x" }, mailStatus);
+      if (noCopy && (init?.method ?? "GET") === "GET" && url.endsWith("/devis-signe.pdf") && ok(await admin().from("signature_requests").select("status").eq("id", url.split("/").at(-2)!).single()).status === "accepte") return json({ message: "Archive indisponible" }, 503);
       if (url.includes("/__l5e/")) return new Response(null, { status: 404 });
       return real(input, init);
     });
@@ -100,7 +95,7 @@ describe.skipIf(!(URL_ && ANON && SERVICE))("signature électronique des devis",
     }));
   }, 60_000);
   beforeEach(() => {
-    down = noFiles = false;
+    down = noFiles = noCopy = false;
     mailStatus = 201;
     mails.length = 0;
     vi.spyOn(console, "error").mockImplementation(() => undefined);
@@ -251,6 +246,21 @@ describe.skipIf(!(URL_ && ANON && SERVICE))("signature électronique des devis",
     await reconcileSignatures(200);
     expect(await req(q)).toMatchObject({ status: "accepte", error: "" });
     expect(await gate(c)).toMatchObject({ allowed: true });
+  });
+
+  it("copie signée : archive illisible au moment de l’envoi, l’accord tient et la copie part au contrôle suivant, une seule fois", async () => {
+    const { q, r, d } = await sent();
+    signs(d);
+    noCopy = true;
+    expect(await syncSignature(r.id)).toBe("accepte");
+    expect(await req(q)).toMatchObject({ status: "accepte", copy_sent_at: null });
+    expect((await req(q)).error).toContain("Copie signée à renvoyer");
+    expect(mails).toHaveLength(1);
+    noCopy = false;
+    await reconcileSignatures(200);
+    await syncSignature(r.id);
+    expect(mails).toHaveLength(2);
+    expect(await req(q)).toMatchObject({ status: "accepte", error: "" });
   });
 
   it("Documenso ou Brevo en panne : rien n’est envoyé ni ouvert, et l’envoi peut être refait", async () => {

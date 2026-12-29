@@ -293,8 +293,8 @@ async function sendCopy(admin: Client, id: string) {
   const brevo = brevoConfig();
   if (!brevo) return;
   try {
-    if (!(await rpc<boolean>(admin, "claim_signature_copy", { p_id: id }))) return;
     const request = await read(admin, id);
+    if (request.copy_sent_at) return;
     const [quote, company, stored] = await Promise.all([
       admin.from("quotes").select("*").eq("id", request.quote_id).single(),
       admin.from("company_settings").select("*").eq("id", 1).single(),
@@ -303,6 +303,8 @@ async function sendCopy(admin: Client, id: string) {
     if (quote.error || company.error || !stored.data) throw new Error("pièces inaccessibles");
     const bytes = new Uint8Array(await stored.data.arrayBuffer());
     const heavy = bytes.length > MAX_ATTACHMENT;
+    // Réservé une fois les pièces lues : une archive momentanément illisible laisse la copie à renvoyer.
+    if (!(await rpc<boolean>(admin, "claim_signature_copy", { p_id: id }))) return;
     const q = quote.data as unknown as Quote;
     const sent = await sendMail(brevo, { request, quote: q, valid_until: "" }, companySchema.parse(company.data), {
       subject: `Votre devis ${q.number} signé`,

@@ -282,7 +282,7 @@ END $$;
 /* Réserve l'unique envoi de la copie signée au client. */
 CREATE FUNCTION public.claim_signature_copy(p_id uuid) RETURNS boolean LANGUAGE plpgsql SECURITY DEFINER SET search_path = public AS $$
 BEGIN
-  UPDATE public.signature_requests SET copy_sent_at = now() WHERE id = p_id AND status = 'accepte' AND copy_sent_at IS NULL;
+  UPDATE public.signature_requests SET copy_sent_at = now(), error = '' WHERE id = p_id AND status = 'accepte' AND copy_sent_at IS NULL;
   RETURN FOUND;
 END $$;
 
