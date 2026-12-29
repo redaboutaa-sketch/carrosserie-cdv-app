@@ -53,6 +53,9 @@ export type Task = {
   validated_at: string | null;
   /** Créée avant l’accord sur le devis (diagnostic, démontage) : ne compte pas comme réparation. */
   before_quote?: boolean;
+  /** Travail supplémentaire : le client n’a pas encore accepté le devis complémentaire. */
+  quote_hold?: boolean;
+  needs_quote?: boolean;
   damage_ids: string[];
   /** Collaborateurs supplémentaires, chacun avec son chronomètre. */
   members: { person_id: string; timer_started_at: string | null }[];
@@ -92,8 +95,22 @@ export const defaultPlanning: PlanningSettings = {
   break_end: null,
   workstations: [],
 };
+/** État du devis initial du dossier, calculé par la base (`quote_state`). */
+export type QuoteState = "aucun" | "brouillon" | "envoye" | "expire" | "refuse" | "annule" | "accepte";
 export type Case = {
   id: string;
+  quote_state?: QuoteState;
+  /** Présence à l’atelier : « devis » (réceptionné sur un devis accepté) ou « historique » (déjà là avant cette règle) ; vide sinon. */
+  reception_origin?: "" | "devis" | "historique";
+  received_at?: string | null;
+  received_by?: string | null;
+  reception_quote_id?: string | null;
+  reception_inspection_id?: string | null;
+  /** Rendez-vous d’estimation, possible avant tout devis. */
+  estimate_at?: string | null;
+  /** Rendez-vous de réception ; provisoire tant que `reception_confirmed_at` est vide. */
+  reception_at?: string | null;
+  reception_confirmed_at?: string | null;
   /** Numéro de dossier attribué par la base. */
   number?: number;
   vehicle_id?: string | null;
@@ -228,18 +245,36 @@ export function pageOf<T>(rows: T[], page: number, size: number) {
 }
 export const READY = "Prêt à restituer";
 export const CONTROL = "En attente de contrôle qualité";
-export const caseStatuses = ["Devis à valider", "À planifier", "En réparation", "En attente de pièces", "Bloqué", CONTROL, READY, "Restitué"];
-/** Tous les travaux sont terminés ; le véhicule n’est prêt qu’après un contrôle qualité conforme. */
+export const AT_WORKSHOP = "Présents à l’atelier";
+export const caseStatuses = [
+  "Devis à préparer", "Devis en préparation", "En attente d’acceptation", "Devis expiré", "Devis refusé", "Réception à planifier", "Réception planifiée",
+  "Devis à régulariser", "En attente d’affectation", "À planifier", "En réparation", "En attente de pièces", "Bloqué", CONTROL, READY, "Restitué", "Classé sans suite",
+];
+export const NO_RECEPTION = "La réception du véhicule est impossible tant que le devis n’a pas été accepté par le client.";
+/** Physiquement entré à l’atelier pour ce dossier, y compris s’il est déjà rendu. */
+export const isReceived = (c: Pick<Case, "reception_origin">) => !!c.reception_origin;
+/** Physiquement présent : reçu et pas encore rendu. */
+export const isPresent = (c: Pick<Case, "reception_origin" | "returned_at">) => isReceived(c) && !c.returned_at;
+/** Dossier ouvert, véhicule pas encore reçu. */
+export const isExpected = (c: Pick<Case, "reception_origin" | "returned_at" | "closed_at">) => !isReceived(c) && !c.returned_at && !c.closed_at;
+export const quoteAccepted = (c: Pick<Case, "quote_state">) => c.quote_state === "accepte";
+const beforeReception: Record<QuoteState, string> = {
+  aucun: "Devis à préparer", annule: "Devis à préparer", brouillon: "Devis en préparation", envoye: "En attente d’acceptation", expire: "Devis expiré", refuse: "Devis refusé", accepte: "Réception à planifier",
+};
+/** Même définition que `case_status` dans la base. Tous les travaux finis, le véhicule n’est prêt qu’après un contrôle conforme. */
 export function caseStatus(c: Case, tasks: Task[]): string {
   if (c.returned_at) return "Restitué";
-  if (!c.quote_validated_at) return "Devis à valider";
+  if (c.closed_at) return "Classé sans suite";
+  if (!isReceived(c)) return quoteAccepted(c) && c.reception_confirmed_at ? "Réception planifiée" : beforeReception[c.quote_state ?? "aucun"];
+  if (!c.quote_validated_at) return "Devis à régulariser";
   const ts = tasks.filter((t) => t.case_id === c.id);
   if (ts.some((t) => !t.before_quote) && ts.every((t) => t.status === "Terminée")) return c.quality_checked_at ? READY : CONTROL;
   if (ts.some((t) => t.status === "En attente de pièces")) return "En attente de pièces";
   if (ts.some((t) => t.status === "Bloquée")) return "Bloqué";
   if (ts.some((t) => t.status === "En cours de réparation" || (t.status === "Terminée" && !t.before_quote)))
     return "En réparation";
-  return "À planifier";
+  const open = ts.filter((t) => t.status !== "Terminée");
+  return !open.length || open.some((t) => !t.assignee_id) ? "En attente d’affectation" : "À planifier";
 }
 export function progress(c: Case, tasks: Task[]) {
   const ts = tasks.filter((t) => t.case_id === c.id);
@@ -336,6 +371,8 @@ export function demoAction(
       quote_method: null,
       quote_validated_by: null,
       returned_at: null,
+      quote_state: "aucun",
+      reception_origin: "",
       created_at: now,
       ready_email_status: "",
       ready_email_recipient: "",
@@ -346,7 +383,7 @@ export function demoAction(
       ready_email_attempt_id: null,
     };
     d.cases.unshift(c);
-    title = "Véhicule enregistré à l’accueil";
+    title = "Dossier créé · véhicule attendu";
   }
   if (action === "task_status") {
     const t = d.tasks.find((t) => t.id === id);
@@ -354,6 +391,7 @@ export function demoAction(
     c = d.cases.find((c) => c.id === t.case_id);
     if (!c?.quote_validated_at) throw Error("Validez le devis avant les interventions");
     if (c.returned_at) throw Error("Dossier restitué");
+    if (!isReceived(c) && ["En cours de réparation", "Terminée"].includes(p["status"] ?? "")) throw Error("Véhicule non réceptionné");
     if (!taskStatuses.includes(p["status"] as TaskStatus)) throw Error("Statut invalide");
     t.status = p["status"] as TaskStatus;
     t.part = p["part"] ?? t.part;
@@ -442,20 +480,32 @@ export function demoAction(
     title = "Coordonnées et notes de réception mises à jour";
   }
   if (action === "quote") {
-    if (!p["reference"]?.trim()) throw Error("Renseignez la référence du devis");
-    c.quote_reference = p["reference"];
-    c.quote_validated_at = now;
-    c.quote_method = p["method"] ?? "Signature";
-    title = "Devis validé par le client";
-    if (p["notify"])
-      d.notifications.unshift({
-        id: `quote-${now}`,
-        case_id: c.id,
-        title: `Devis ${p["reference"]} accepté · démarrage des travaux autorisé`,
-        created_at: now,
-        recipient_id: null,
-        read_at: null,
-      });
+    // Accord, refus, annulation ou nouvelle version, reportés depuis les devis de la démonstration.
+    const state = (p["state"] ?? "aucun") as QuoteState;
+    c.quote_state = state;
+    c.quote_reference = state === "accepte" ? (p["reference"] ?? "") : "";
+    c.quote_validated_at = state === "accepte" ? now : null;
+    c.quote_method = state === "accepte" ? (p["method"] ?? "Signature") : null;
+    if (state !== "accepte") c.reception_confirmed_at = null;
+    title = state === "accepte" ? `Devis ${p["reference"]} accepté par le client` : `Devis ${p["reference"]} · ${state}`;
+    if (state === "accepte")
+      d.notifications.unshift({ id: `quote-${now}`, case_id: c.id, title: `Devis ${p["reference"]} accepté · réception à planifier · ${c.plate}`, created_at: now, recipient_id: null, read_at: null });
+  }
+  if (action === "visit") {
+    if (isReceived(c)) throw Error("Ce véhicule est déjà réceptionné pour ce dossier");
+    if (p["kind"] === "estimation") c.estimate_at = p["at"] || null;
+    else {
+      if (p["confirm"] === "true" && !quoteAccepted(c)) throw Error(NO_RECEPTION);
+      c.reception_at = p["at"] || null;
+      c.reception_confirmed_at = p["confirm"] === "true" ? now : null;
+    }
+    title = "Rendez-vous mis à jour";
+  }
+  if (action === "receive") {
+    if (isReceived(c)) throw Error("Ce véhicule est déjà réceptionné pour ce dossier");
+    if (!quoteAccepted(c)) throw Error(NO_RECEPTION);
+    Object.assign(c, { reception_origin: "devis", received_at: now, sent_to_workshop_at: now });
+    title = `Véhicule réceptionné · devis ${c.quote_reference} accepté`;
   }
   if (action === "task_add") {
     if (!c.quote_validated_at) throw Error("Validez le devis avant les interventions");
@@ -507,6 +557,7 @@ export function demoAction(
     });
   }
   if (action === "return") {
+    if (!isReceived(c)) throw Error("Ce véhicule n’a pas été réceptionné");
     if (![CONTROL, READY].includes(caseStatus(c, d.tasks)) && !c.return_override_at)
       throw Error("Toutes les interventions doivent être terminées");
     if (!c.quality_checked_at && !c.return_override_at)
@@ -611,6 +662,10 @@ export function makeDemo(now: Date = new Date()): WorkshopData {
     quote_validated_at: i === 3 || i === 7 ? null : "2026-12-08T09:00:00Z",
     quote_method: "Signature",
     quote_validated_by: null,
+    // Citroën et Dacia : devis attendu ou accepté, véhicules pas encore à l’atelier.
+    quote_state: i === 3 ? "brouillon" : i === 7 ? "envoye" : "accepte",
+    reception_origin: i === 3 || i === 7 ? "" : "devis",
+    received_at: i === 3 || i === 7 ? null : "2026-12-08T10:00:00Z",
     returned_at: null,
     created_at: "2026-12-08T09:00:00Z",
     ready_email_status: "",

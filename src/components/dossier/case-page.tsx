@@ -13,6 +13,8 @@ import { OpenedInspection } from "@/components/inspections/inspections-page";
 import { useNames } from "@/components/pilotage/people";
 import { JourneyBar } from "./journey-bar";
 import { useFacts } from "./use-facts";
+import { ReceptionGate, visitLabel } from "@/components/reception/gate";
+import { isReceived } from "@/lib/workshop";
 import { CaseTabContent, type TabContext } from "./case-tabs";
 
 export type CaseSearch = { onglet?: CaseTab | undefined; fiche?: string | undefined };
@@ -56,7 +58,8 @@ function Sheet({ c, f, search }: { c: Case; f: NonNullable<ReturnType<ReturnType
   const mine = j.next && (DEMO_BUILD || canDo(j.next.need, w.role, w.user?.id, j.next.people));
 
   function start(next: NextAction) {
-    if (next.key === "etat-des-lieux" || next.key === "transmettre") return void navigate({ to: "/reception", search: { case: c.id } });
+    if (next.key === "planifier-reception") return setIntent({ key: next.key, at: Date.now() });
+    if (!DEMO_BUILD && (next.key === "etat-des-lieux" || next.key === "transmettre")) return void navigate({ to: "/reception", search: { case: c.id } });
     setIntent({ key: next.key, at: Date.now() });
     go(next.tab);
   }
@@ -76,7 +79,8 @@ function Sheet({ c, f, search }: { c: Case; f: NonNullable<ReturnType<ReturnType
           <div><dt>Dossier</dt><dd>{c.number ? caseLabel(c.number) : "—"}</dd></div>
           <div><dt>Client</dt><dd><User size={14} /> {c.client_name}{c.phone && <a href={`tel:${c.phone.replace(/\s/g, "")}`} aria-label={`Appeler ${c.client_name}`}><Phone size={14} /> {c.phone}</a>}</dd></div>
           <div><dt>Responsable</dt><dd><UserCog size={14} /> {c.manager_id ? name(c.manager_id) : "À désigner"}</dd></div>
-          <div><dt>Entrée</dt><dd><Calendar size={14} /> {dateLabel(c.entry_date)}</dd></div>
+          <div><dt>Dossier créé le</dt><dd><Calendar size={14} /> {dateLabel(c.entry_date)}</dd></div>
+          <div><dt>Véhicule reçu le</dt><dd><Calendar size={14} /> {c.received_at ? visitLabel(c.received_at) : isReceived(c) ? "Date non enregistrée" : "Pas encore réceptionné"}</dd></div>
           <div><dt>{c.returned_at ? "Rendu le" : "Livraison prévue"}</dt><dd><Calendar size={14} /> {c.returned_at ? dateLabel(c.returned_at.slice(0, 10)) : c.expected_return_date ? dateLabel(c.expected_return_date) : "À fixer"}</dd></div>
         </dl>
         <JourneyBar steps={j.steps} go={(t) => go(tabs.some(([k]) => k === t) ? t : "synthese")} />
@@ -98,10 +102,11 @@ function Sheet({ c, f, search }: { c: Case; f: NonNullable<ReturnType<ReturnType
               )}
             </>
           ) : (
-            <div><span>Prochaine action</span><b>Aucune : dossier terminé</b></div>
+            <div><span>Prochaine action</span><b>Aucune : dossier {c.closed_at && !c.returned_at ? "classé sans suite" : "terminé"}</b></div>
           )}
         </section>
       </header>
+      <ReceptionGate key={intent?.key === "planifier-reception" ? intent.at : "gate"} c={c} f={f} next={j.next} planning={intent?.key === "planifier-reception"} quote={() => j.next && start(j.next)} />
       <div className="detail-tabs dos-tabs" role="tablist" aria-label="Rubriques du dossier">
         {tabs.map(([k, label]) => (
           <button key={k} role="tab" type="button" aria-selected={tab === k} className={tab === k ? "active" : ""} onClick={() => go(k)}>{label}</button>

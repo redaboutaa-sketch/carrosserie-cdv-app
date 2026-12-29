@@ -2,6 +2,7 @@
 import { createClient } from "@supabase/supabase-js";
 import { beforeAll, describe, expect, it } from "vitest";
 import type { Role } from "@/lib/workshop";
+import { acceptedQuote, receive as enter } from "./flow";
 
 const URL = process.env["SUPABASE_IT_URL"] ?? "";
 const ANON = process.env["SUPABASE_IT_ANON_KEY"] ?? "";
@@ -26,7 +27,7 @@ describe.skipIf(!(URL && ANON && SERVICE))("réception unifiée", { timeout: 30_
   const receive = (w: Who, p: string, patch: object = {}) =>
     by[w].rpc("receive_vehicle", { p_data: { plate: p, vehicle: { brand: "Marque", model: "Test" }, customer: { name: `Client ${p}`, kind: "Particulier" }, reason: "Choc avant fictif", mileage: "1200", ...patch } });
   const row = async (id: string) => ok(await admin().from("cases").select("*").eq("id", id).single());
-  const close = async (id: string) => ok(await admin().from("cases").update({ returned_at: new Date().toISOString() }).eq("id", id).select("id"));
+  const close = async (id: string) => ok(await by.administratif.rpc("close_case", { p_case: id, p_note: "Dossier fictif sans suite" }).then((r) => ({ ...r, data: true })));
 
   beforeAll(async () => {
     await Promise.all(
@@ -96,25 +97,22 @@ describe.skipIf(!(URL && ANON && SERVICE))("réception unifiée", { timeout: 30_
     expect((await row(id)).vehicle_id).not.toBeNull();
   });
 
-  it("travaux et transmission refusés sans état des lieux ; dérogation motivée réservée au chef et à l’administration", async () => {
+  it("travaux et transmission refusés avant la réception ; plus aucune dérogation", async () => {
     const id = ok(await receive("accueil", plate())) as string;
-    ok(await admin().from("cases").update({ quote_validated_at: new Date().toISOString() }).eq("id", id).select("id"));
+    await acceptedQuote(id);
     const task = ok(await by.chef_atelier.rpc("save_task", { p_id: null, p_case: id, p_data: { title: "Peinture fictive", category: "Peinture", assignee_id: ids.technicien } })) as string;
     const start = () => by.technicien.rpc("task_action", { p_id: task, p_action: "start", p_data: {} });
     refused(await start(), "état des lieux d’entrée");
     refused(await by.accueil.rpc("send_to_workshop", { p_case: id }), "état des lieux d’entrée");
     for (const w of ["accueil", "administratif", "technicien"] as const) refused(await by[w].rpc("waive_reception", { p_case: id, p_reason: "Motif suffisant" }), "réservée");
-    refused(await by.chef_atelier.rpc("waive_reception", { p_case: id, p_reason: "abc" }), "motif");
-    expect((await by.chef_atelier.from("cases").update({ reception_waived_at: new Date().toISOString() }).eq("id", id)).error).not.toBeNull();
-    ok(await by.chef_atelier.rpc("waive_reception", { p_case: id, p_reason: "Véhicule remorqué, client absent" }));
-    expect(await row(id)).toMatchObject({ reception_waived_by: ids.chef_atelier, reception_waiver_reason: "Véhicule remorqué, client absent" });
+    refused(await by.chef_atelier.rpc("waive_reception", { p_case: id, p_reason: "Véhicule remorqué, client absent" }), "Aucune dérogation");
+    await enter(id);
     ok(await start());
     refused(await by.technicien.rpc("send_to_workshop", { p_case: id }), "Réservé");
     ok(await by.accueil.rpc("send_to_workshop", { p_case: id }));
     ok(await by.accueil.rpc("send_to_workshop", { p_case: id }));
     const events = ok(await admin().from("events").select("title").eq("case_id", id)).map((e) => e.title as string);
     expect(events.filter((t) => t === "Véhicule transmis à l’atelier")).toHaveLength(1);
-    expect(events.some((t) => t.includes("sans état des lieux d’entrée"))).toBe(true);
   });
 
   it("faits du dossier : limités aux dossiers accessibles, sans montant", async () => {

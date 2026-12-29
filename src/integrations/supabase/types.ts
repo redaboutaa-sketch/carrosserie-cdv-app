@@ -238,6 +238,7 @@ export type Database = {
           closing_note: string
           created_at: string
           entry_date: string
+          estimate_at: string | null
           expected_return_date: string | null
           id: string
           manager_id: string | null
@@ -263,6 +264,13 @@ export type Database = {
           ready_email_sent_at: string | null
           ready_email_status: string
           reason: string
+          received_at: string | null
+          received_by: string | null
+          reception_at: string | null
+          reception_confirmed_at: string | null
+          reception_inspection_id: string | null
+          reception_origin: string
+          reception_quote_id: string | null
           reception_waived_at: string | null
           reception_waived_by: string | null
           reception_waiver_reason: string
@@ -273,8 +281,10 @@ export type Database = {
           sent_to_workshop_at: string | null
           sent_to_workshop_by: string | null
           vehicle_id: string | null
+          case_status: string | null
+          quote_state: string | null
         }
-        ComputedFields: never
+        ComputedFields: "case_status" | "quote_state"
         Insert: {
           brand: string
           client_name: string
@@ -283,6 +293,7 @@ export type Database = {
           closing_note?: string
           created_at?: string
           entry_date?: string
+          estimate_at?: string | null
           expected_return_date?: string | null
           id?: string
           manager_id?: string | null
@@ -308,6 +319,13 @@ export type Database = {
           ready_email_sent_at?: string | null
           ready_email_status?: string
           reason?: string
+          received_at?: string | null
+          received_by?: string | null
+          reception_at?: string | null
+          reception_confirmed_at?: string | null
+          reception_inspection_id?: string | null
+          reception_origin?: string
+          reception_quote_id?: string | null
           reception_waived_at?: string | null
           reception_waived_by?: string | null
           reception_waiver_reason?: string
@@ -327,6 +345,7 @@ export type Database = {
           closing_note?: string
           created_at?: string
           entry_date?: string
+          estimate_at?: string | null
           expected_return_date?: string | null
           id?: string
           manager_id?: string | null
@@ -352,6 +371,13 @@ export type Database = {
           ready_email_sent_at?: string | null
           ready_email_status?: string
           reason?: string
+          received_at?: string | null
+          received_by?: string | null
+          reception_at?: string | null
+          reception_confirmed_at?: string | null
+          reception_inspection_id?: string | null
+          reception_origin?: string
+          reception_quote_id?: string | null
           reception_waived_at?: string | null
           reception_waived_by?: string | null
           reception_waiver_reason?: string
@@ -368,6 +394,18 @@ export type Database = {
             foreignKeyName: "cases_manager_id_fkey"
             columns: ["manager_id"]
             referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "cases_reception_inspection_id_fkey"
+            columns: ["reception_inspection_id"]
+            referencedRelation: "inspections"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "cases_reception_quote_id_fkey"
+            columns: ["reception_quote_id"]
+            referencedRelation: "quotes"
             referencedColumns: ["id"]
           },
           {
@@ -1627,20 +1665,30 @@ export type Database = {
       }
       quotes: {
         Row: {
+          accepted_amount: number | null
           accepted_at: string | null
           accepted_by: string | null
           accepted_method: string | null
+          accepted_name: string
           accepted_proof_path: string
+          accepted_recorded_at: string | null
           case_id: string
+          closed_at: string | null
+          closed_by: string | null
+          closed_reason: string
           created_at: string
           created_by: string | null
           customer_address: string
           customer_email: string
           customer_name: string
+          expiry_notified: boolean
+          external_reference: string
           id: string
           insurance: NonNullable<Json>
+          kind: string
           lines: NonNullable<Json>
           number: string
+          previous_id: string | null
           send_attempt_id: string | null
           send_attempted_at: string | null
           send_error: string
@@ -1653,23 +1701,35 @@ export type Database = {
           template: string
           vat_rate: number
           vehicle: string
+          version: number
+          quote_valid_until: string | null
         }
-        ComputedFields: never
+        ComputedFields: "quote_valid_until"
         Insert: {
+          accepted_amount?: number | null
           accepted_at?: string | null
           accepted_by?: string | null
           accepted_method?: string | null
+          accepted_name?: string
           accepted_proof_path?: string
+          accepted_recorded_at?: string | null
           case_id: string
+          closed_at?: string | null
+          closed_by?: string | null
+          closed_reason?: string
           created_at?: string
           created_by?: string | null
           customer_address?: string
           customer_email?: string
           customer_name: string
+          expiry_notified?: boolean
+          external_reference?: string
           id?: string
           insurance?: NonNullable<Json>
+          kind?: string
           lines?: NonNullable<Json>
           number?: string
+          previous_id?: string | null
           send_attempt_id?: string | null
           send_attempted_at?: string | null
           send_error?: string
@@ -1682,22 +1742,33 @@ export type Database = {
           template?: string
           vat_rate?: number
           vehicle?: string
+          version?: number
         }
         Update: {
+          accepted_amount?: number | null
           accepted_at?: string | null
           accepted_by?: string | null
           accepted_method?: string | null
+          accepted_name?: string
           accepted_proof_path?: string
+          accepted_recorded_at?: string | null
           case_id?: string
+          closed_at?: string | null
+          closed_by?: string | null
+          closed_reason?: string
           created_at?: string
           created_by?: string | null
           customer_address?: string
           customer_email?: string
           customer_name?: string
+          expiry_notified?: boolean
+          external_reference?: string
           id?: string
           insurance?: NonNullable<Json>
+          kind?: string
           lines?: NonNullable<Json>
           number?: string
+          previous_id?: string | null
           send_attempt_id?: string | null
           send_attempted_at?: string | null
           send_error?: string
@@ -1710,12 +1781,19 @@ export type Database = {
           template?: string
           vat_rate?: number
           vehicle?: string
+          version?: number
         }
         Relationships: [
           {
             foreignKeyName: "quotes_case_id_fkey"
             columns: ["case_id"]
             referencedRelation: "cases"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "quotes_previous_id_fkey"
+            columns: ["previous_id"]
+            referencedRelation: "quotes"
             referencedColumns: ["id"]
           },
         ]
@@ -2277,6 +2355,7 @@ export type Database = {
           finished_at: string | null
           id: string
           late_notified: boolean
+          needs_quote: boolean
           notes: string
           overrun_notified: boolean
           part: string
@@ -2292,8 +2371,9 @@ export type Database = {
           validated_by: string | null
           worked_seconds: number
           workstation: string
+          quote_hold: boolean | null
         }
-        ComputedFields: never
+        ComputedFields: "quote_hold"
         Insert: {
           assignee_id?: string | null
           before_quote?: boolean
@@ -2309,6 +2389,7 @@ export type Database = {
           finished_at?: string | null
           id?: string
           late_notified?: boolean
+          needs_quote?: boolean
           notes?: string
           overrun_notified?: boolean
           part?: string
@@ -2340,6 +2421,7 @@ export type Database = {
           finished_at?: string | null
           id?: string
           late_notified?: boolean
+          needs_quote?: boolean
           notes?: string
           overrun_notified?: boolean
           part?: string
@@ -2505,6 +2587,7 @@ export type Database = {
         Returns: string
       }
       adjust_stock: { Args: { p_data: Json; p_id: string }; Returns: string }
+      assert_reception: { Args: { p_case: string }; Returns: string }
       assert_timer_free: {
         Args: { p_person: string; p_task: string }
         Returns: undefined
@@ -2544,6 +2627,15 @@ export type Database = {
       case_facts: { Args: { p_cases: string[] }; Returns: Json }
       case_part_deliveries: { Args: { p_case: string }; Returns: Json }
       case_reception: { Args: { p_case: string }; Returns: Json }
+      case_status: {
+        Args: {
+          c: Omit<
+            Database["public"]["Tables"]["cases"]["Row"],
+            Database["public"]["Tables"]["cases"]["ComputedFields"]
+          >
+        }
+        Returns: string
+      }
       check_inspection: { Args: { p_id: string }; Returns: boolean }
       check_staff_action: {
         Args: {
@@ -2586,6 +2678,54 @@ export type Database = {
         Args: { p_data: Json; p_vehicle: string }
         Returns: string
       }
+      current_quote: {
+        Args: { p_case: string }
+        Returns: {
+          accepted_amount: number | null
+          accepted_at: string | null
+          accepted_by: string | null
+          accepted_method: string | null
+          accepted_name: string
+          accepted_proof_path: string
+          accepted_recorded_at: string | null
+          case_id: string
+          closed_at: string | null
+          closed_by: string | null
+          closed_reason: string
+          created_at: string
+          created_by: string | null
+          customer_address: string
+          customer_email: string
+          customer_name: string
+          expiry_notified: boolean
+          external_reference: string
+          id: string
+          insurance: NonNullable<Json>
+          kind: string
+          lines: NonNullable<Json>
+          number: string
+          previous_id: string | null
+          send_attempt_id: string | null
+          send_attempted_at: string | null
+          send_error: string
+          send_origin: string
+          send_provider_id: string
+          send_status: string
+          sent_at: string | null
+          sent_by: string | null
+          status: string
+          template: string
+          vat_rate: number
+          vehicle: string
+          version: number
+        }
+        SetofOptions: {
+          from: "*"
+          to: "quotes"
+          isOneToOne: true
+          isSetofReturn: false
+        }
+      }
       delete_absence: { Args: { p_id: string }; Returns: undefined }
       delivery_board: { Args: Record<PropertyKey, never>; Returns: Json }
       discard_inspection: { Args: { p_id: string }; Returns: undefined }
@@ -2619,6 +2759,10 @@ export type Database = {
           isOneToOne: true
           isSetofReturn: false
         }
+      }
+      drop_extra_task: {
+        Args: { p_reason: string; p_task: string }
+        Returns: undefined
       }
       edit_case: { Args: { p_data: Json; p_id: string }; Returns: undefined }
       edit_task: { Args: { p_data: Json; p_id: string }; Returns: undefined }
@@ -2739,6 +2883,15 @@ export type Database = {
         Returns: number
       }
       plan_task: { Args: { p_data: Json; p_id: string }; Returns: undefined }
+      plan_visit: {
+        Args: {
+          p_at: string
+          p_case: string
+          p_confirm?: boolean
+          p_kind: string
+        }
+        Returns: undefined
+      }
       profitability_report: {
         Args: { p_from: string; p_to: string }
         Returns: Json
@@ -2757,8 +2910,40 @@ export type Database = {
         Args: { p_action: string; p_data: Json; p_id: string }
         Returns: string
       }
+      quote_action_base: {
+        Args: { p_action: string; p_data: Json; p_id: string }
+        Returns: string
+      }
       quote_declined: { Args: { p_case: string }; Returns: boolean }
+      quote_hold: {
+        Args: {
+          t: Omit<
+            Database["public"]["Tables"]["tasks"]["Row"],
+            Database["public"]["Tables"]["tasks"]["ComputedFields"]
+          >
+        }
+        Returns: boolean
+      }
       quote_line_type: { Args: { p_kind: string }; Returns: string }
+      quote_state: {
+        Args: {
+          c: Omit<
+            Database["public"]["Tables"]["cases"]["Row"],
+            Database["public"]["Tables"]["cases"]["ComputedFields"]
+          >
+        }
+        Returns: string
+      }
+      quote_state_of: { Args: { p_case: string }; Returns: string }
+      quote_valid_until: {
+        Args: {
+          q: Omit<
+            Database["public"]["Tables"]["quotes"]["Row"],
+            Database["public"]["Tables"]["quotes"]["ComputedFields"]
+          >
+        }
+        Returns: string
+      }
       quote_work: { Args: { p_case: string }; Returns: Json }
       ready_email_preview: { Args: { p_case: string }; Returns: Json }
       receive_order_line: {
@@ -2766,8 +2951,14 @@ export type Database = {
         Returns: string
       }
       receive_vehicle: { Args: { p_data: Json }; Returns: string }
+      reception_check: { Args: { p_case: string }; Returns: Json }
+      reception_gate: { Args: { p_case: string }; Returns: Json }
       reception_ok: { Args: { p_case: string }; Returns: boolean }
       remove_inspection_photo: { Args: { p_photo: string }; Returns: undefined }
+      remove_unstarted_task: {
+        Args: { p_reason: string; p_task: string }
+        Returns: boolean
+      }
       rename_staff: {
         Args: { p_name: string; p_user: string }
         Returns: undefined
@@ -2867,10 +3058,15 @@ export type Database = {
         Args: { p_case: string; p_kind: string }
         Returns: string
       }
+      start_refusal: {
+        Args: { p_case: string; p_needs_quote: boolean; p_task: string }
+        Returns: string
+      }
       stop_member_timer: {
         Args: { p_person: string; p_task: string }
         Returns: boolean
       }
+      sync_case_quote: { Args: { p_case: string }; Returns: undefined }
       task_action: {
         Args: { p_action: string; p_data?: Json; p_id: string }
         Returns: string

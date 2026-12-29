@@ -12,7 +12,7 @@ export function lookupPlate(plate: string, registry: Registry, cases: Case[]) {
   return {
     vehicle,
     owner: vehicle && registry.customers.find((c) => c.id === vehicle.customer_id),
-    open: cases.filter((c) => !c.returned_at && plateKey(c.plate) === key),
+    open: cases.filter((c) => !c.returned_at && !c.closed_at && plateKey(c.plate) === key),
     past: cases.filter((c) => c.returned_at && plateKey(c.plate) === key).length,
   };
 }
@@ -41,16 +41,28 @@ export function similarCustomers(input: { name: string; phone: string; email: st
   );
 }
 
-/** Où en est la réception d’un dossier ; `signed` et `draft` viennent des états des lieux. */
-export type ReceptionStage = "a-commencer" | "en-cours" | "a-transmettre" | "terminee";
-export function receptionStage(c: Pick<Case, "sent_to_workshop_at" | "reception_waived_at">, signed: boolean, draft: boolean): ReceptionStage {
-  if (c.sent_to_workshop_at && (signed || c.reception_waived_at)) return "terminee";
-  if (signed || c.reception_waived_at) return "a-transmettre";
-  return draft ? "en-cours" : "a-commencer";
+/** Où en est la réception d’un dossier ouvert ; le devis accepté passe avant tout. */
+export type ReceptionStage = "devis" | "a-planifier" | "a-recevoir" | "en-cours" | "a-transmettre" | "terminee";
+export function receptionStage(c: Pick<Case, "reception_origin" | "quote_state" | "reception_at" | "reception_confirmed_at" | "sent_to_workshop_at">, draft: boolean): ReceptionStage {
+  if (c.reception_origin) return c.sent_to_workshop_at ? "terminee" : "a-transmettre";
+  if (c.quote_state !== "accepte") return "devis";
+  if (draft) return "en-cours";
+  return c.reception_confirmed_at ? "a-recevoir" : "a-planifier";
 }
 export const stageLabels: Record<ReceptionStage, string> = {
-  "a-commencer": "État des lieux à faire",
+  devis: "Devis non accepté",
+  "a-planifier": "Réception à planifier",
+  "a-recevoir": "Réception planifiée",
   "en-cours": "État des lieux commencé",
   "a-transmettre": "À transmettre à l’atelier",
   terminee: "Réception terminée",
+};
+/** Rendez-vous de réception : confirmé, simple créneau provisoire, ou bloqué parce que le devis n’est plus valable. */
+export function receptionSlot(c: Pick<Case, "reception_at" | "reception_confirmed_at" | "quote_state">): "aucun" | "confirme" | "provisoire" | "bloque" {
+  if (!c.reception_at) return "aucun";
+  if (["refuse", "annule", "expire"].includes(c.quote_state ?? "")) return "bloque";
+  return c.reception_confirmed_at && c.quote_state === "accepte" ? "confirme" : "provisoire";
+}
+export const quoteStateLabels: Record<NonNullable<Case["quote_state"]>, string> = {
+  aucun: "Aucun devis", brouillon: "En préparation", envoye: "Envoyé, réponse attendue", expire: "Expiré", refuse: "Refusé par le client", annule: "Annulé", accepte: "Accepté",
 };

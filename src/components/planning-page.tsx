@@ -9,7 +9,8 @@ import { CaseTeam, TaskProgress } from "./pilotage/assign";
 import { QuickAssign } from "./pilotage/people";
 import { taskState } from "@/lib/pilotage";
 import { Category, Plate, StatusBadge } from "./workshop-shared";
-import { type Task } from "@/lib/workshop";
+import { isPresent, type Task } from "@/lib/workshop";
+import { Appointments } from "./pilotage/appointments";
 import {
   absenceOn,
   categorySlug,
@@ -63,7 +64,7 @@ export function Planning({ search, go }: { search: PlanningSearch; go: (next: Pl
   const scale = view === "jour" ? 1.6 : 1.1;
   const canAbsence = DEMO_BUILD || isAdmin(w.role);
 
-  const cases = new Map(w.data.cases.filter((c) => !c.returned_at).map((c) => [c.id, c]));
+  const cases = new Map(w.data.cases.filter((c) => !c.returned_at && !c.closed_at).map((c) => [c.id, c]));
   const tasks = w.data.tasks.filter((t) => cases.has(t.case_id));
   const unplanned = tasks
     .filter((t) => !t.planned_start && t.status !== "Terminée")
@@ -74,7 +75,7 @@ export function Planning({ search, go }: { search: PlanningSearch; go: (next: Pl
     const slot = taskSlot(t);
     return slot && days.includes(slot.day) && (view === "jour" || !person || workersOf(t).includes(person));
   });
-  const late = tasks.filter((t) => isLate(t, now));
+  const late = tasks.filter((t) => isPresent(cases.get(t.case_id)!) && isLate(t, now));
   const alerts = tasks.filter((t) => conflictMap[t.id] || late.includes(t));
   const name = (id: string | null) => w.data.people.find((p) => p.id === id)?.display_name ?? "Non assignée";
   const editingTask = tasks.find((t) => t.id === editing);
@@ -122,6 +123,7 @@ export function Planning({ search, go }: { search: PlanningSearch; go: (next: Pl
         </span>
         <b>{c.plate} · {task.title}</b>
         <span>{c.brand} {c.model} · {c.client_name}</span>
+        {!isPresent(c) && <span>Véhicule attendu{c.quote_reference ? ` · devis ${c.quote_reference}` : ""}</span>}
         <span>
           {byStation || view !== "jour" ? workersOf(task).map(name).join(", ") || "À affecter" : task.workstation || "Sans poste"} · {taskState(task)}
         </span>
@@ -169,7 +171,7 @@ export function Planning({ search, go }: { search: PlanningSearch; go: (next: Pl
               draggable
               onDragStart={(e) => startDrag(e, task.id, true)}
               onClick={() => setEditing(task.id)}
-              className={`plan-block cat-${categorySlug(task.category)}${conflictMap[task.id] ? " conflict" : ""}${task.status === "Terminée" ? " done" : ""}`}
+              className={`plan-block cat-${categorySlug(task.category)}${conflictMap[task.id] ? " conflict" : ""}${task.status === "Terminée" ? " done" : ""}${isPresent(cases.get(task.case_id)!) ? "" : " attendu"}`}
               style={{
                 top,
                 height: Math.max(30, Math.min(slot.end, close) * scale - Math.max(slot.start, open) * scale),
@@ -262,6 +264,7 @@ export function Planning({ search, go }: { search: PlanningSearch; go: (next: Pl
           </select>
         )}
       </div>
+      <Appointments days={days} />
       <div className="plan-legend" aria-label="Couleurs des activités">
         {w.data.categories.map((c) => <Category key={c} name={c} />)}
       </div>
@@ -394,6 +397,8 @@ export function Planning({ search, go }: { search: PlanningSearch; go: (next: Pl
               <div><dt>Durée prévue</dt><dd>{durationLabel(editingTask.planned_minutes)}</dd></div>
               <div><dt>Temps réellement travaillé</dt><dd>{durationLabel(elapsedSeconds(editingTask, now) / 60)}</dd></div>
               <div><dt>Pièces</dt><dd>{editingTask.status === "En attente de pièces" ? `En attente${editingTask.part ? ` : ${editingTask.part}` : ""}${editingTask.delivery_date ? ` · livraison le ${parseDay(editingTask.delivery_date).toLocaleDateString("fr-FR")}` : ""}` : "Aucune pièce en attente"}</dd></div>
+              <div><dt>Devis</dt><dd>{c.quote_reference || "Non accepté"}</dd></div>
+              <div><dt>Présence</dt><dd>{isPresent(c) ? "À l’atelier" : c.reception_confirmed_at ? "Réception planifiée" : "Pas encore réceptionné"}</dd></div>
               <div><dt>Restitution prévue</dt><dd>{c.expected_return_date ? parseDay(c.expected_return_date).toLocaleDateString("fr-FR") : "Non renseignée"}</dd></div>
             </dl>
             <button className="text-button" onClick={() => { setEditing(null); w.openTask(editingTask.id); }}>Ouvrir l’intervention <ChevronRight size={13} /></button>{" "}

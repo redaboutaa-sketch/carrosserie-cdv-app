@@ -2,6 +2,7 @@
  * Droits de chaque rôle contre un Supabase JETABLE (jamais la production). Voir selfhosted.integration.test.ts.
  * Les appels passent par l'API publique avec le jeton de chaque compte, comme le ferait un appel direct hors interface.
  */
+import { receivedCase } from "./flow";
 import { createClient } from "@supabase/supabase-js";
 import { beforeAll, describe, expect, it } from "vitest";
 import type { Role } from "@/lib/workshop";
@@ -52,13 +53,8 @@ describe.skipIf(!(URL && ANON && SERVICE))("RBAC : droits réels de chaque rôle
     const customer = await db.from("customers").insert({ name: "Client Fictif" }).select("id").single();
     if (customer.error) throw customer.error;
     customerId = customer.data.id;
-    const cases = await db.from("cases").insert([
-      { plate: "RB-001-AC", brand: "Marque", model: "A", client_name: "Client Fictif", reception_waived_at: new Date().toISOString(), quote_validated_at: new Date().toISOString() },
-      { plate: "RB-002-AC", brand: "Marque", model: "B", client_name: "Client Fictif", reception_waived_at: new Date().toISOString(), quote_validated_at: new Date().toISOString() },
-    ]).select("id");
-    if (cases.error) throw cases.error;
-    caseId = cases.data[0]!.id;
-    otherCase = cases.data[1]!.id;
+    caseId = await receivedCase("RB-001-AC");
+    otherCase = await receivedCase("RB-002-AC");
     const task = await db.from("tasks").insert({ case_id: caseId, title: "Peinture fictive", category: "Peinture", assignee_id: by.peintre.id }).select("id").single();
     if (task.error) throw task.error;
     taskId = task.data.id;

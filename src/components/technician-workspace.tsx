@@ -7,7 +7,7 @@ import { planSummary } from "@/components/plan-form";
 import { TaskActions, TimerLine, useNow } from "@/components/pilotage/task-actions";
 import { useNames } from "@/components/pilotage/people";
 import { durationLabel, isLate, workersOf } from "@/lib/planning";
-import { blockText, byPriority, casePriority, isForToday, isOpen, taskState } from "@/lib/pilotage";
+import { blockText, byPriority, casePriority, isForToday, isOpen, startHold, taskState } from "@/lib/pilotage";
 import { caseStatus, type Task } from "@/lib/workshop";
 
 const tabs = { jour: "Aujourd’hui", suite: "À venir", vehicules: "Mes véhicules", historique: "Historique" } as const;
@@ -21,11 +21,11 @@ export function TechnicianWorkspace() {
   const me = w.user?.id ?? "";
   const cases = new Map(w.data.cases.map((c) => [c.id, c]));
   const mine = w.data.tasks.filter((t) => workersOf(t).includes(me));
-  const active = mine.filter((t) => isOpen(t) && cases.has(t.case_id) && !cases.get(t.case_id)?.returned_at).sort((a, b) => Number(b.status === "En cours de réparation") - Number(a.status === "En cours de réparation") || byPriority(a, b));
-  const today = now === null ? [] : active.filter((t) => isForToday(t, now));
-  const next = now === null ? [] : active.filter((t) => !isForToday(t, now));
+  const active = mine.filter((t) => isOpen(t) && cases.has(t.case_id) && !cases.get(t.case_id)?.returned_at && !cases.get(t.case_id)?.closed_at).sort((a, b) => Number(b.status === "En cours de réparation") - Number(a.status === "En cours de réparation") || byPriority(a, b));
+  const today = now === null ? [] : active.filter((t) => isForToday(t, now) && !startHold(t, cases.get(t.case_id)));
+  const next = now === null ? [] : active.filter((t) => !isForToday(t, now) || !!startHold(t, cases.get(t.case_id)));
   const done = mine.filter((t) => !isOpen(t)).sort((a, b) => (b.finished_at ?? "").localeCompare(a.finished_at ?? ""));
-  const vehicles = w.data.cases.filter((c) => !c.returned_at && (c.manager_id === me || c.member_ids?.includes(me) || active.some((t) => t.case_id === c.id))).sort(casePriority);
+  const vehicles = w.data.cases.filter((c) => !c.returned_at && !c.closed_at && (c.manager_id === me || c.member_ids?.includes(me) || active.some((t) => t.case_id === c.id))).sort(casePriority);
   const counts: Record<Tab, number> = { jour: today.length, suite: next.length, vehicules: vehicles.length, historique: done.length };
 
   const card = (task: Task) => {
@@ -40,7 +40,7 @@ export function TechnicianWorkspace() {
           <StatusBadge status={state} />
           <ReadyBadge task={task} />
           <PriorityBadge value={task.priority} />
-          {now !== null && isLate(task, now) && <span className="badge late">En retard</span>}
+          {now !== null && isLate(task, now) && !startHold(task, c) && <span className="badge late">En retard</span>}
         </div>
         <h2>{task.title}</h2>
         <p>{c.brand} {c.model} · {c.client_name}</p>

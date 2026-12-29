@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { lookupPlate, receptionStage, searchCustomers, similarCustomers } from "@/lib/reception";
+import { lookupPlate, receptionSlot, receptionStage, searchCustomers, similarCustomers } from "@/lib/reception";
 import { makeRegistry } from "@/lib/registry";
 import { makeDemo } from "@/lib/workshop";
 
@@ -22,14 +22,24 @@ describe("réception", () => {
     expect(similarCustomers({ name: "Autre", phone: "0612345678", email: "" }, customers)).toHaveLength(1);
     expect(similarCustomers({ name: "Autre", phone: "", email: "" }, customers)).toEqual([]);
   });
-  it("déduit l’étape de la réception des données du dossier", () => {
+  it("déduit l’étape de la réception : jamais avant un devis accepté", () => {
     const at = "2026-12-25T10:00:00Z";
-    expect(receptionStage({}, false, false)).toBe("a-commencer");
-    expect(receptionStage({}, false, true)).toBe("en-cours");
-    expect(receptionStage({}, true, false)).toBe("a-transmettre");
-    expect(receptionStage({ reception_waived_at: at }, false, false)).toBe("a-transmettre");
-    expect(receptionStage({ reception_waived_at: at, sent_to_workshop_at: at }, false, false)).toBe("terminee");
-    // Transmis avant la règle, sans fiche ni dispense : la réception reste à faire.
-    expect(receptionStage({ sent_to_workshop_at: at }, false, false)).toBe("a-commencer");
+    for (const quote_state of ["aucun", "brouillon", "envoye", "expire", "refuse", "annule"] as const)
+      for (const draft of [false, true]) expect(receptionStage({ quote_state, reception_confirmed_at: at }, draft)).toBe("devis");
+    expect(receptionStage({}, false)).toBe("devis");
+    const ok = { quote_state: "accepte" } as const;
+    expect(receptionStage(ok, false)).toBe("a-planifier");
+    expect(receptionStage({ ...ok, reception_at: at, reception_confirmed_at: at }, false)).toBe("a-recevoir");
+    expect(receptionStage(ok, true)).toBe("en-cours");
+    expect(receptionStage({ ...ok, reception_origin: "devis" }, false)).toBe("a-transmettre");
+    expect(receptionStage({ reception_origin: "historique", sent_to_workshop_at: at }, false)).toBe("terminee");
+  });
+  it("rendez-vous : provisoire avant l’accord, confirmé après, bloqué si le devis tombe", () => {
+    const at = "2026-12-25T10:00:00Z";
+    expect(receptionSlot({ quote_state: "envoye" })).toBe("aucun");
+    expect(receptionSlot({ quote_state: "envoye", reception_at: at })).toBe("provisoire");
+    expect(receptionSlot({ quote_state: "accepte", reception_at: at })).toBe("provisoire");
+    expect(receptionSlot({ quote_state: "accepte", reception_at: at, reception_confirmed_at: at })).toBe("confirme");
+    for (const quote_state of ["refuse", "annule", "expire"] as const) expect(receptionSlot({ quote_state, reception_at: at, reception_confirmed_at: at })).toBe("bloque");
   });
 });

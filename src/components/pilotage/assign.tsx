@@ -5,7 +5,7 @@ import { useWorkshop } from "@/components/workshop-provider";
 import { Plate, Progress, ReadyBadge, StatusBadge } from "@/components/workshop-shared";
 import { DEMO_BUILD } from "@/lib/demo";
 import { isLead, isSupervisor } from "@/lib/roles";
-import { caseStatus, type Case, type Task } from "@/lib/workshop";
+import { caseStatus, type Case, type Task, isExpected } from "@/lib/workshop";
 import { durationLabel, elapsedSeconds, workersOf } from "@/lib/planning";
 import { byPriority, isOpen, needsAssignee, taskProgress, taskState } from "@/lib/pilotage";
 import { CaseFollowup } from "./case-followup";
@@ -67,12 +67,13 @@ export function AssignDialog({ id }: { id: string }) {
           </li>
         ))}
       </ul>
-      {!tasks.length && <p className="form-hint">{c.quote_validated_at ? "Aucune intervention pour le moment." : "Le devis doit être validé avant de créer des interventions."}</p>}
+      {!tasks.length && <p className="form-hint">{c.quote_validated_at ? "Aucune intervention pour le moment." : "Le client doit accepter le devis avant la création des interventions."}</p>}
       {c.quote_validated_at && !c.returned_at && (DEMO_BUILD || isSupervisor(w.role)) && (adding ? (
         <div className="task-edit"><TaskForm caseId={id} onDone={() => setAdding(false)} /></div>
       ) : (
         <button type="button" className="button secondary dashed" onClick={() => setAdding(true)}><Plus size={16} /> Ajouter une intervention</button>
       ))}
+      {isExpected(c) && <p className="form-hint">Véhicule pas encore réceptionné : l’affectation prépare le travail, sans le démarrer.</p>}
       <h3>Véhicule</h3>
       <CaseFollowup c={c} />
     </Modal>

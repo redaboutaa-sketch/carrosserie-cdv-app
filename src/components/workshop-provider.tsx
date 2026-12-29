@@ -28,8 +28,8 @@ const empty: WorkshopData = {
   categories: [...taskCategories],
   earlyCategories: ["Diagnostic", "Démontage"],
 };
-const TASK_COLUMNS = "*,task_members(person_id,timer_started_at),task_dependencies!task_dependencies_task_id_fkey(depends_on)";
-const CASE_COLUMNS = "*,case_members(person_id),case_authorizations(*)";
+const TASK_COLUMNS = "*,quote_hold,task_members(person_id,timer_started_at),task_dependencies!task_dependencies_task_id_fkey(depends_on)";
+const CASE_COLUMNS = "*,quote_state,case_members(person_id),case_authorizations(*)";
 const NOTICE_COLUMNS = "*,notification_reads(read_at)";
 /** Lecture propre à chacun : `read_at` de la notification n’était jamais renseigné. */
 export const toNotice = ({ notification_reads, ...n }: Record<string, unknown>) =>
@@ -344,7 +344,7 @@ export function WorkshopProvider({ children }: { children: ReactNode }) {
         a === "create"
           ? "Dossier créé"
           : a === "quote"
-            ? "Devis externe enregistré"
+            ? "Dossier mis à jour"
             : a === "return"
               ? "Restitution enregistrée"
               : a === "quality"

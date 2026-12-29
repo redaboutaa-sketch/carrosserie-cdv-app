@@ -3,7 +3,7 @@ import { Archive, CircleCheck } from "lucide-react";
 import { supabase } from "@/lib/supabase";
 import { DEMO_BUILD } from "@/lib/demo";
 import { isAdmin, isBilling } from "@/lib/roles";
-import type { Case } from "@/lib/workshop";
+import { isReceived, quoteAccepted, type Case } from "@/lib/workshop";
 import { useWorkshop } from "@/components/workshop-provider";
 import { useNames } from "@/components/pilotage/people";
 import { ReasonDialog } from "@/components/pilotage/reason-dialog";
@@ -50,5 +50,28 @@ export function ClosingPanel({ c, clear }: { c: Case; clear: boolean }) {
       <div><b>Véhicule rendu, dossier à clôturer</b><p>{clear ? "Tout est facturé et réglé." : "Il reste une facture ou une somme à régulariser : le dossier reste visible dans le suivi administratif."}{!isBilling(w.role) ? " Le service administratif s’en charge." : ""}</p></div>
       <CloseButton caseId={c.id} clear={clear} />
     </section>
+  );
+}
+
+/** Client perdu ou devis sans suite : le dossier sort des listes actives, rien n’est supprimé. */
+export function NoFollowUp({ c }: { c: Case }) {
+  const w = useWorkshop();
+  const name = useNames();
+  const close = useClosing();
+  const [asking, setAsking] = useState(false);
+  if (DEMO_BUILD || c.returned_at || isReceived(c)) return null;
+  if (c.closed_at)
+    return (
+      <section className="dos-note"><Archive size={20} />
+        <div><b>Dossier classé sans suite</b><p>Le {new Date(c.closed_at).toLocaleDateString("fr-FR")}{c.closed_by ? ` par ${name(c.closed_by)}` : ""} · {c.closing_note}</p></div>
+        {isBilling(w.role) && <button type="button" className="text-button" disabled={w.busy} onClick={() => void w.run(() => supabase.rpc("reopen_closed_case", { p_case: c.id }), null, "Dossier rouvert").catch(() => undefined)}>Rouvrir le dossier</button>}
+      </section>
+    );
+  if (!isBilling(w.role) || quoteAccepted(c)) return null;
+  return (
+    <p>
+      <button type="button" className="text-button" onClick={() => setAsking(true)}><Archive size={14} /> Classer le dossier sans suite</button>
+      {asking && <ReasonDialog title="Classer sans suite" description="Le véhicule n’a pas été réceptionné. Le dossier et ses devis restent consultables, et le dossier peut être rouvert." label="Motif" confirm="Classer sans suite" min={5} suggestions={["Devis refusé par le client", "Client sans réponse", "Réparé ailleurs"]} busy={w.busy} onConfirm={(reason) => close(c.id, reason)} close={() => setAsking(false)} />}
+    </p>
   );
 }

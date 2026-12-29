@@ -7,7 +7,7 @@ import { isSupervisor } from "@/lib/roles";
 import { preparePhoto } from "@/lib/photo";
 import { useWorkshop } from "@/components/workshop-provider";
 import { useNames } from "@/components/pilotage/people";
-import { activePeople, type Case } from "@/lib/workshop";
+import { activePeople, isReceived, type Case } from "@/lib/workshop";
 
 const methods = ["En personne", "Téléphone", "E-mail", "Signature", "Courrier"];
 const localNow = () => new Date(Date.now() - new Date().getTimezoneOffset() * 60_000).toISOString().slice(0, 16);
@@ -26,7 +26,7 @@ export function EarlyWorkPanel({ c }: { c: Case }) {
   const [open, setOpen] = useState(false);
   const [f, setF] = useState({ method: methods[0]!, at: "", by: "", notes: "" });
   const [proof, setProof] = useState<File | null>(null);
-  if (DEMO_BUILD || c.returned_at || c.quote_validated_at) return null;
+  if (DEMO_BUILD || !isReceived(c) || c.returned_at || c.quote_validated_at) return null;
   const last = [...(c.authorizations ?? [])].sort((a, b) => b.created_at.localeCompare(a.created_at))[0];
   const can = isSupervisor(w.role);
 

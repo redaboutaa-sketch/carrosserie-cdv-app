@@ -2,6 +2,7 @@
 import { createClient } from "@supabase/supabase-js";
 import { beforeAll, describe, expect, it } from "vitest";
 import type { Role } from "@/lib/workshop";
+import { accord, openCase, receive, receivedCase } from "./flow";
 
 const URL = process.env["SUPABASE_IT_URL"] ?? "";
 const ANON = process.env["SUPABASE_IT_ANON_KEY"] ?? "";
@@ -22,9 +23,10 @@ describe.skipIf(!(URL && ANON && SERVICE))("décisions métier", { timeout: 30_0
   };
   const refused = (r: { error: { message: string } | null }, text: string) => expect(r.error?.message ?? "accepté").toContain(text);
   let n = 0;
+  /** Sans argument : dossier créé, véhicule attendu. Avec : réceptionné sur un devis accepté. */
   async function newCase(validated = false) {
     const plate = `${run}-${++n}`.toUpperCase();
-    return ok(await admin().from("cases").insert({ plate, brand: "Marque", model: "Test", client_name: "Client Fictif", reception_waived_at: new Date().toISOString(), quote_validated_at: validated ? new Date().toISOString() : null }).select("id").single()).id as string;
+    return validated ? receivedCase(plate) : openCase(plate);
   }
   const row = async (id: string) => ok(await admin().from("cases").select("*").eq("id", id).single());
   const status = async (id: string) => (ok(await by.accueil.rpc("search_cases", { p_query: (await row(id)).plate })) as { rows: { computed_status: string }[] }).rows[0]?.computed_status;
@@ -34,6 +36,7 @@ describe.skipIf(!(URL && ANON && SERVICE))("décisions métier", { timeout: 30_0
     by[w].rpc("authorize_early_work", { p_case: c, p_data: { method: "Téléphone", obtained_at: new Date().toISOString(), collected_by: ids.accueil, notes: "60 € maximum", ...patch } });
   const quote = async (c: string, price = 100, insurance?: object) =>
     ok(await by.administratif.rpc("quote_action", { p_action: "save", p_id: null, p_data: { case_id: c, customer_name: "Client Fictif", vat_rate: 20, lines: [{ kind: "Main-d’œuvre", label: "Réparation fictive", qty: 1, unit_price: price }], ...(insurance ? { insurance } : {}) } })) as string;
+  const agree = async (c: string, id: string) => ok(await q("administratif", id, "accept", await accord(c)));
   const q = (w: Who, id: string, action: string, data: object = {}) => by[w].rpc("quote_action", { p_action: action, p_id: id, p_data: data });
   const giveBack = async (w: Who, c: string) => by[w].rpc("case_action", { p_action: "return", p_id: c, p_data: {} });
   const billing = async (w: Who, c: string) => ok(await by[w].rpc("case_billing", { p_case: c })) as Record<string, unknown>;
@@ -72,22 +75,23 @@ describe.skipIf(!(URL && ANON && SERVICE))("décisions métier", { timeout: 30_0
     ok(await task("accueil", c, "Démontage"));
     // Une réparation ne se glisse pas par un changement de catégorie
     refused(await by.chef_atelier.rpc("save_task", { p_id: diag, p_case: null, p_data: { category: "Peinture" } }), "Validez le devis");
-    ok(await act("technicien", diag, "start"));
-    ok(await act("technicien", diag, "finish"));
-    expect(await status(c)).toBe("Devis à valider");
+    // Préparé seulement : rien ne commence avant que le véhicule soit réceptionné sur un devis accepté
+    refused(await act("technicien", diag, "start"), "Véhicule non réceptionné");
+    expect(await status(c)).toBe("Devis à préparer");
     // Une ancienne réparation d'un dossier sans devis reste fermée
     const old = ok(await admin().from("tasks").insert({ case_id: c, title: "Ancienne", category: "Peinture", assignee_id: ids.technicien }).select("id").single()).id;
-    refused(await act("technicien", old, "start"), "Validez le devis");
+    expect((await act("technicien", old, "start")).error).not.toBeNull();
   });
 
-  it("diagnostic terminé puis devis accepté : dossier à planifier, pas de contrôle qualité prématuré", async () => {
+  it("diagnostic préparé puis devis accepté et véhicule reçu : interventions à affecter, pas de contrôle qualité prématuré", async () => {
     const c = await newCase();
     ok(await consent("chef_atelier", c));
     const diag = ok(await task("chef_atelier", c, "Diagnostic", ids.technicien)) as string;
+    await agree(c, await quote(c));
+    await receive(c);
     ok(await act("technicien", diag, "start"));
     ok(await act("technicien", diag, "finish"));
-    ok(await q("administratif", await quote(c), "accept", { method: "Signature" }));
-    expect(await status(c)).toBe("À planifier");
+    expect(await status(c)).toBe("En attente d’affectation");
     refused(await by.chef_atelier.rpc("quality_check", { p_case: c, p_ok: true }), "doivent être terminées");
     expect(ok(await admin().from("notifications").select("id").eq("case_id", c).eq("kind", "controle"))).toHaveLength(0);
     refused(await consent("accueil", c), "déjà validé");
@@ -97,7 +101,7 @@ describe.skipIf(!(URL && ANON && SERVICE))("décisions métier", { timeout: 30_0
     expect(await status(c)).toBe("En attente de contrôle qualité");
   });
 
-  it("devis refusé : remontage possible, restitution sans réparation ni facture", async () => {
+  it("devis refusé : aucune réparation ni restitution d’un véhicule jamais reçu, dossier classé sans suite", async () => {
     const c = await newCase();
     ok(await consent("accueil", c));
     ok(await task("chef_atelier", c, "Démontage", ids.technicien));
@@ -105,10 +109,9 @@ describe.skipIf(!(URL && ANON && SERVICE))("décisions métier", { timeout: 30_0
     ok(await q("administratif", await quote(c), "refuse"));
     const refit = ok(await task("chef_atelier", c, "Remontage", ids.technicien)) as string;
     refused(await task("chef_atelier", c, "Peinture"), "Validez le devis");
-    refused(await giveBack("accueil", c), "doivent être terminées");
-    for (const t of ok(await admin().from("tasks").select("id").eq("case_id", c))) ok(await act("chef_atelier", t.id, "finish"));
-    expect(refit).toBeTruthy();
-    refused(await giveBack("accueil", c), "état des lieux de sortie signé");
+    expect((await act("technicien", refit, "start")).error?.message).toContain("Véhicule non réceptionné");
+    refused(await giveBack("accueil", c), "pas été réceptionné");
+    ok(await by.administratif.rpc("close_case", { p_case: c, p_note: "Devis refusé par le client" }));
     expect(await billing("accueil", c)).toMatchObject({ anomaly: false });
   });
 
@@ -132,7 +135,8 @@ describe.skipIf(!(URL && ANON && SERVICE))("décisions métier", { timeout: 30_0
   it("facturation : non émise, partielle, assurance ; confirmation motivée et valable pour le montant connu", async () => {
     const c = await newCase();
     const id = await quote(c, 1000, { name: "Assureur Fictif", covered: 900 });
-    ok(await q("administratif", id, "accept", { method: "E-mail" }));
+    await agree(c, id);
+    await receive(c);
     expect(await billing("accueil", c)).toMatchObject({ missing: true, anomaly: true, uninvoiced: 1200, confirmed: false });
     const seen = await billing("chef_atelier", c);
     expect(seen).toMatchObject({ to_invoice: true, anomaly: true, amounts: false });
@@ -154,7 +158,7 @@ describe.skipIf(!(URL && ANON && SERVICE))("décisions métier", { timeout: 30_0
     refused(await by.administratif.rpc("confirm_billing", { p_case: c, p_reason: "Sans objet ici" }), "à jour");
     // Un nouveau montant dû dépasse ce qui avait été confirmé
     const second = await quote(c, 2000);
-    ok(await q("administratif", second, "accept", { method: "Signature" }));
+    await agree(c, second);
     expect(await billing("accueil", c)).toMatchObject({ uninvoiced: 2400, anomaly: true, confirmed: false });
     expect((await admin().from("billing_confirmations").insert({ case_id: c, reason: "Intrus", uninvoiced: 9e9, customer_due: 0 })).error).not.toBeNull();
     expect(ok(await by.chef_atelier.from("billing_confirmations").select("id").eq("case_id", c))).toHaveLength(0);

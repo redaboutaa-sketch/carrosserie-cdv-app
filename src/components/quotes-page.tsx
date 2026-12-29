@@ -29,7 +29,6 @@ import { useRegistry } from "./registry-provider";
 import { useParts } from "./parts-provider";
 import { partSalePrice } from "@/lib/parts";
 import {
-  acceptMethods,
   freeLineKinds,
   hasInsurance,
   documentModel,
@@ -42,7 +41,10 @@ import {
   lineVatRate,
   quoteArchiveFolder,
   quoteContact,
+  quoteExpired,
+  quoteLabel,
   quoteStatuses,
+  quoteValidUntil,
   quoteSendLabel,
   rateLabel,
   totals,
@@ -62,6 +64,9 @@ import {
 } from "@/lib/rates";
 import { createDocument, documentBlob, downloadDocument } from "@/lib/quote-pdf";
 import { PdfPreviewButton } from "./pdf-preview";
+import { AcceptQuoteForm } from "./dossier/accept-quote";
+import { ReasonDialog } from "./pilotage/reason-dialog";
+import { isReceived, quoteAccepted } from "@/lib/workshop";
 import { QuoteAssistants } from "./quote-assistants";
 import { partsMargin } from "@/lib/quote-builders";
 
@@ -389,7 +394,8 @@ export function QuotesPage({
                             <td>{day(q.created_at)}</td>
                             <td>{eur(totals(q.lines, q.vat_rate).ttc)}</td>
                             <td>
-                              <span className={`quote-status s-${q.status}`}>{q.status}</span>
+                              <span className={`quote-status s-${quoteLabel(q)}`}>{quoteLabel(q)}</span>
+                              {q.kind === "complementaire" && <span className="table-subtext"> · complémentaire</span>}
                               {quoteSendLabel(q) && <span className="table-subtext"> · {quoteSendLabel(q)}</span>}
                             </td>
                             <td>
@@ -475,6 +481,7 @@ export function QuotesPage({
               q={open}
               close={() => change({ id: undefined })}
               edit={() => setForm(open)}
+              opened={(id) => change({ id })}
               toDraft={(id) => change({ id: undefined, tab: "factures", draft: id, page: undefined })}
             />
           )}
@@ -557,12 +564,18 @@ function useArchives(q: Quote, invoice: Invoice | null, issuer: Parameters<typeo
   });
 }
 
-export function QuoteDetail({ q, close, edit, toDraft }: { q: Quote; close: () => void; edit: () => void; toDraft: (id: string) => void }) {
+export function QuoteDetail({ q, close, edit, toDraft, opened }: { q: Quote; close: () => void; edit: () => void; toDraft: (id: string) => void; opened: (id: string) => void }) {
   const s = useQuotes();
   const w = useWorkshop();
-  const [method, setMethod] = useState<string>("Signature");
-  const [proof, setProof] = useState<File | null>(null);
-  const [proofBusy, setProofBusy] = useState(false);
+  const [asking, setAsking] = useState<"refuse" | "cancel" | "revise" | null>(null);
+  const vehicle = w.data.cases.find((c) => c.id === q.case_id);
+  const received = !!vehicle && isReceived(vehicle) && quoteAccepted(vehicle);
+  const closed = !!vehicle && (!!vehicle.returned_at || !!vehicle.closed_at);
+  const expired = quoteExpired(q);
+  const waiting = q.status === "Brouillon" || q.status === "Envoyé";
+  // Le véhicule est entré sur ce devis : il ne change plus, un devis complémentaire le complète.
+  const locked = received && q.kind !== "complementaire" && q.status === "Accepté";
+  const revisable = !closed && !locked && !(received && q.kind !== "complementaire") && !["Facturé", "Remplacé"].includes(q.status);
   const t = totals(q.lines, q.vat_rate);
   const invoice = useInvoiceOf(q.id);
   const archives = useArchives(q, invoice, s.company, s.canWrite);
@@ -577,24 +590,6 @@ export function QuoteDetail({ q, close, edit, toDraft }: { q: Quote; close: () =
     ...q,
   };
   const pdf = () => downloadDocument(quoteDoc, s.company);
-  async function acceptQuote() {
-    let proofPath = "";
-    setProofBusy(true);
-    try {
-      if (proof && !DEMO_BUILD) {
-        if (proof.size > 10 * 1024 * 1024 || proof.type !== "application/pdf")
-          throw Error("Le justificatif doit être un PDF de moins de 10 Mo");
-        proofPath = `${q.case_id}/accord-${q.id}-${Date.now()}.pdf`;
-        const { error } = await supabase.storage.from("dossiers").upload(proofPath, proof);
-        if (error) throw error;
-      }
-      await s.act("accept", q.id, { method, proof_path: proofPath });
-    } catch (error) {
-      toast.error(error instanceof Error ? error.message : "L’accord n’a pas pu être enregistré");
-    } finally {
-      setProofBusy(false);
-    }
-  }
   return (
     <Dialog open onOpenChange={(o) => !o && close()}>
       <DialogContent className="quote-dialog">
@@ -641,14 +636,14 @@ export function QuoteDetail({ q, close, edit, toDraft }: { q: Quote; close: () =
           <p className="form-hint">Consultation seule : la modification, l’envoi, l’accord et la facturation sont réservés au service administratif et à l’administrateur.</p>
         )}
         {q.accepted_at && (
-          <div className="alert-box">
+          <div className="alert-box ok">
             <Check size={18} />
             <div>
-              <b>Accord enregistré hors application ou après envoi</b>
+              <b>Accepté par {q.accepted_name || "le client"}{q.accepted_amount != null ? ` pour ${eur(q.accepted_amount)} TTC` : ""}</b>
               <p>
-                {day(q.accepted_at)} · {q.accepted_method} · {" "}
-                {w.data.people.find((p) => p.id === q.accepted_by)?.display_name ?? "Collaborateur"}
-                · démarrage des travaux synchronisé avec le dossier.
+                {new Date(q.accepted_at).toLocaleString("fr-FR", { dateStyle: "short", timeStyle: "short" })} · {q.accepted_method} · version {q.version ?? 1} · enregistré par{" "}
+                {w.data.people.find((p) => p.id === q.accepted_by)?.display_name ?? "un collaborateur"}
+                {!q.accepted_proof_path && !DEMO_BUILD ? " · aucun justificatif joint" : ""}
               </p>
               {q.accepted_proof_path && !DEMO_BUILD && (
                 <button
@@ -725,8 +720,8 @@ export function QuoteDetail({ q, close, edit, toDraft }: { q: Quote; close: () =
           <div className="quote-review">
             <b>Conversion du devis en facture</b>
             <p className="form-hint">
-              {q.status === "Refusé"
-                ? "Ce devis a été refusé et ne peut pas être converti en facture."
+              {["Refusé", "Annulé", "Remplacé"].includes(q.status)
+                ? `Ce devis est ${q.status.toLowerCase()} et ne peut pas être converti en facture.`
                 : "Enregistrez d’abord l’accord du client ci-dessous. Vous pourrez ensuite vérifier le devis et le convertir en facture."}
             </p>
             <div className="quote-actions">
@@ -736,31 +731,34 @@ export function QuoteDetail({ q, close, edit, toDraft }: { q: Quote; close: () =
             </div>
           </div>
         )}
-        {s.canWrite && (q.status === "Brouillon" || q.status === "Envoyé") && (
+        {["Refusé", "Annulé", "Remplacé"].includes(q.status) && q.closed_reason && <p className="form-hint">{q.status} · {q.closed_reason}</p>}
+        {expired && <p className="warning-text">Ce devis a dépassé ses 30 jours de validité ({quoteValidUntil(q).toLocaleDateString("fr-FR")}). Préparez une nouvelle version, ou enregistrez un accord donné avant cette date.</p>}
+        {s.canWrite && waiting && !closed && (
           <div className="quote-review">
-            <b>Accord reçu hors de l’application</b>
-            <p className="form-hint">L’accord reste enregistrable même sans envoi Brevo. La date et le collaborateur sont ajoutés automatiquement.</p>
-            <div className="form-grid">
-              <label className="form-field">
-                <span>Mode d’accord</span>
-                <select aria-label="Mode d’acceptation" value={method} onChange={(e) => setMethod(e.target.value)}>
-                  {acceptMethods.map((m) => <option key={m}>{m}</option>)}
-                </select>
-              </label>
-              <label className="form-field">
-                <span>Pièce justificative PDF (facultative)</span>
-                <input type="file" accept="application/pdf" onChange={(e) => setProof(e.target.files?.[0] ?? null)} />
-              </label>
-            </div>
-            <div className="quote-actions">
-              <button className="button primary small" disabled={s.busy || proofBusy} onClick={acceptQuote}>
-                <Check size={14} /> Enregistrer l’accord et ouvrir les interventions
-              </button>
-              <button className="button secondary small" disabled={s.busy || proofBusy} onClick={() => s.act("refuse", q.id)}>
-                <X size={14} /> Refusé
-              </button>
-            </div>
+            <b>Accord du client</b>
+            <p className="form-hint">Un devis envoyé ou consulté n’est pas un devis accepté : enregistrez ici l’accord écrit ou signé, avec son justificatif.</p>
+            <AcceptQuoteForm caseId={q.case_id} customer={q.customer_name} submit={(p) => s.act("accept", q.id, p)} />
           </div>
+        )}
+        {s.canWrite && !closed && (
+          <div className="quote-actions">
+            {waiting && <button className="button secondary small" disabled={s.busy} onClick={() => setAsking("refuse")}><X size={14} /> Refusé par le client</button>}
+            {revisable && q.status !== "Brouillon" && <button className="button secondary small" disabled={s.busy} onClick={() => setAsking("revise")}><FileText size={14} /> Préparer une nouvelle version</button>}
+            {(waiting || (q.status === "Accepté" && !locked)) && <button className="button secondary small" disabled={s.busy} onClick={() => setAsking("cancel")}><X size={14} /> Annuler le devis</button>}
+          </div>
+        )}
+        {s.canWrite && locked && !closed && <p className="form-hint">Le véhicule est réceptionné sur ce devis : il n’est plus modifiable. Pour des travaux en plus, créez un nouveau devis dans le dossier ; il sera complémentaire.</p>}
+        {asking && (
+          <ReasonDialog
+            title={{ refuse: "Devis refusé par le client", cancel: "Annuler ce devis", revise: "Préparer une nouvelle version" }[asking]}
+            description={asking === "refuse" ? "Le véhicule ne pourra pas être réceptionné sur ce devis." : asking === "cancel" ? (q.status === "Accepté" ? "L’accord du client ne permettra plus de réceptionner le véhicule. Un rendez-vous déjà confirmé sera signalé." : "Le devis reste dans l’historique du dossier.") : q.status === "Accepté" ? "La version acceptée est conservée mais ne vaut plus accord : le client devra accepter la nouvelle version avant la réception." : "La version actuelle est conservée dans l’historique. La nouvelle repart en brouillon, valable 30 jours."}
+            label="Motif"
+            confirm={{ refuse: "Enregistrer le refus", cancel: "Annuler le devis", revise: "Créer la nouvelle version" }[asking]}
+            suggestions={{ refuse: ["Prix trop élevé", "Réparation reportée", "Sans réponse du client"], cancel: ["Demande du client", "Erreur de saisie"], revise: ["Travaux modifiés", "Prix modifiés", "Devis expiré"] }[asking]}
+            busy={s.busy}
+            onConfirm={(reason) => s.act(asking, q.id, { reason }).then((id) => { if (asking === "revise" && id) opened(id); return true; }, () => false)}
+            close={() => setAsking(null)}
+          />
         )}
         <div className="quote-actions">
           <button className="button secondary small" onClick={pdf}>
@@ -769,7 +767,7 @@ export function QuoteDetail({ q, close, edit, toDraft }: { q: Quote; close: () =
           {s.canWrite && q.status === "Brouillon" && (
             <button className="button secondary small" onClick={edit}>Modifier</button>
           )}
-          {s.canWrite && q.status !== "Refusé" && (
+          {s.canWrite && !["Refusé", "Annulé", "Remplacé"].includes(q.status) && !expired && (
             <button
               className="button secondary small"
               disabled={s.busy || s.missingCompanyFields.length > 0 || q.send_status === "En cours" || q.send_status === "Résultat à vérifier"}
@@ -1013,7 +1011,7 @@ export function QuoteForm({
     parts = useParts();
   const invoice = kind === "invoice";
   // Une facture peut concerner un véhicule déjà restitué ; un devis, non.
-  const cases = w.data.cases.filter((c) => invoice || !c.returned_at || c.id === row?.case_id);
+  const cases = w.data.cases.filter((c) => invoice || (!c.returned_at && !c.closed_at) || c.id === row?.case_id);
   const today = useMemo(() => isoDay(), []);
   const contact = (id: string) => quoteContact(w.data.cases.find((c) => c.id === id), registry.data);
   const [caseId, setCaseId] = useState(
@@ -1057,6 +1055,8 @@ export function QuoteForm({
   const split = insuranceSplit(t.ttc, ins);
   const margin = partsMargin(lines);
   const { role } = useWorkshop();
+  const target = w.data.cases.find((c) => c.id === caseId);
+  const extra = !invoice && (row ? "kind" in row && row.kind === "complementaire" : !!target && isReceived(target) && quoteAccepted(target));
   return (
     <Dialog open onOpenChange={(o) => !o && close()}>
       <DialogContent className="quote-dialog">
@@ -1067,7 +1067,7 @@ export function QuoteForm({
               : "Nouvelle facture (brouillon)"
             : row && "number" in row
               ? `Modifier ${row.number}`
-              : "Nouveau devis"}
+              : extra ? "Nouveau devis complémentaire" : "Nouveau devis"}
         </DialogTitle>
         <DialogDescription>
           Coordonnées reprises de la fiche client du véhicule et tarifs proposés depuis la grille en vigueur ;
@@ -1328,6 +1328,7 @@ export function QuoteForm({
               </>
             )}
           </div>
+          {extra && <p className="form-hint">Le véhicule est déjà réceptionné : ce devis ne reprend que les travaux supplémentaires. Ils pourront commencer après l’accord du client.</p>}
           <button className="button primary full" disabled={s.busy}>
             {invoice ? "Enregistrer la facture brouillon" : "Enregistrer le devis"}
           </button>

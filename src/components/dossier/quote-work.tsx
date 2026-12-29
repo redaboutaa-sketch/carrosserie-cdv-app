@@ -5,7 +5,7 @@ import { supabase } from "@/lib/supabase";
 import { DEMO_BUILD } from "@/lib/demo";
 import { assignablePeople, type Case, type Task } from "@/lib/workshop";
 import { dayKey, durationLabel } from "@/lib/planning";
-import { isOpen, mergeWork, proposeWork, skillFor, skillLabels, splitWork, suggestPeople, workload, workPayload, type QuoteLine, type WorkItem } from "@/lib/pilotage";
+import { isOpen, mergeWork, presentTasks, proposeWork, skillFor, skillLabels, splitWork, suggestPeople, workload, workPayload, type QuoteLine, type WorkItem } from "@/lib/pilotage";
 import { useWorkshop } from "@/components/workshop-provider";
 import { PeoplePicker, PersonOptions } from "@/components/pilotage/people";
 
@@ -64,14 +64,16 @@ function Item({ x, items, before, tasks, set, merge, split }: { x: WorkItem; ite
   const today = dayKey(new Date());
   const best = suggestPeople({ category: x.category, planned_start: null }, w.data, today)
     .filter((s) => s.match && !s.absent && s.person.assignable !== false)
-    .map((s) => ({ ...s.person, load: workload(s.person.id, w.data.tasks).minutes }))
+    .map((s) => ({ ...s.person, load: workload(s.person.id, presentTasks(w.data)).minutes }))
     .sort((a, b) => a.load - b.load)[0];
   const skill = skillFor(x.category);
-  const open = tasks.filter(isOpen);
+  const pending = x.lines.some((l) => l.accepted === false);
+  // Des travaux non acceptés ne rejoignent pas une intervention déjà autorisée : elle serait arrêtée.
+  const open = tasks.filter((t) => isOpen(t) && (!pending || t.needs_quote));
   const earlier = before.filter((y) => y.on && !y.task_id);
   return (
     <fieldset className={`dos-item ${x.on ? "" : "off"}`}>
-      <label className="dos-item-head"><input type="checkbox" checked={x.on} onChange={(e) => set({ on: e.target.checked })} /><span><b>{x.lines.map((l) => l.label).join(" + ")}</b><small>{x.lines[0]!.number}</small></span></label>
+      <label className="dos-item-head"><input type="checkbox" checked={x.on} onChange={(e) => set({ on: e.target.checked })} /><span><b>{x.lines.map((l) => l.label).join(" + ")}</b><small>{x.lines[0]!.number}{pending ? " · devis complémentaire non accepté : à préparer, sans commencer" : ""}</small></span></label>
       {x.on && <>
         {open.length > 0 && <label className="form-field"><span>Enregistrer dans</span><select value={x.task_id} onChange={(e) => set({ task_id: e.target.value })}><option value="">Une nouvelle intervention</option>{open.map((t) => <option key={t.id} value={t.id}>Déjà prévu : {t.title}</option>)}</select></label>}
         {!x.task_id && <>
@@ -86,7 +88,7 @@ function Item({ x, items, before, tasks, set, merge, split }: { x: WorkItem; ite
           {best && !x.assignee_id && <button type="button" className="text-button" onClick={() => set({ assignee_id: best.id })}><UserPlus size={14} /> Choisir {best.display_name}{skill ? ` · ${skillLabels[skill]?.toLowerCase()}` : ""} · {best.load ? `${durationLabel(best.load)} déjà prévues` : "disponible"}</button>}
           <details className="pil-more"><summary>Regrouper, ordre des travaux et renforts{x.after && earlier.some((y) => y.key === x.after) ? ` · après « ${earlier.find((y) => y.key === x.after)!.title} »` : ""}</summary>
             <div className="form-grid">
-              {items.length > 1 && <label className="form-field"><span>Regrouper avec</span><select value="" onChange={(e) => e.target.value && merge(e.target.value)}><option value="">Garder séparée</option>{items.filter((y) => y.key !== x.key && !y.task_id).map((y) => <option key={y.key} value={y.key}>{y.title}</option>)}</select></label>}
+              {items.length > 1 && <label className="form-field"><span>Regrouper avec</span><select value="" onChange={(e) => e.target.value && merge(e.target.value)}><option value="">Garder séparée</option>{items.filter((y) => y.key !== x.key && !y.task_id && y.lines.some((l) => l.accepted === false) === pending).map((y) => <option key={y.key} value={y.key}>{y.title}</option>)}</select></label>}
               {earlier.length > 0 && <label className="form-field"><span>À faire après</span><select value={earlier.some((y) => y.key === x.after) ? x.after : ""} onChange={(e) => set({ after: e.target.value })}><option value="">Sans attendre</option>{earlier.map((y) => <option key={y.key} value={y.key}>{y.title}</option>)}</select></label>}
             </div>
             {x.lines.length > 1 && <button type="button" className="text-button" onClick={split}>Séparer les {x.lines.length} lignes</button>}

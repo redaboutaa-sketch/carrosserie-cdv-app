@@ -1,12 +1,12 @@
 import { useState } from "react";
 import { Link, useNavigate } from "@tanstack/react-router";
 import { useQueryClient } from "@tanstack/react-query";
-import { ClipboardCheck, FileCheck2, ListChecks, Plus, Search } from "lucide-react";
+import { ClipboardCheck, FileCheck2, KeyRound, ListChecks, Search } from "lucide-react";
 import { toast } from "sonner";
 import { DEMO_BUILD } from "@/lib/demo";
 import { isAdmin, isSupervisor } from "@/lib/roles";
 import { caseLabel, dateTime, type InspectionKind } from "@/lib/inspections";
-import { caseStatus, pageOf, type Case } from "@/lib/workshop";
+import { caseStatus, pageOf, type Case, isExpected, NO_RECEPTION, quoteAccepted } from "@/lib/workshop";
 import { Plate, StatusBadge } from "@/components/workshop-shared";
 import { WorkshopShell } from "@/components/workshop-shell";
 import { useWorkshop } from "@/components/workshop-provider";
@@ -164,7 +164,9 @@ function Listing({ search }: { search: InspectionSearch }) {
     })
     .filter(({ vehicle }) => !search.case || vehicle.id === search.case);
   // À faire : brouillons et corrections en cours, puis véhicules présents sans fiche signée.
-  const isTodo = (r: Row) => !!r.draft || (!r.signed && !r.vehicle.returned_at);
+  // Une réception ne se commence que sur un devis accepté ; un véhicule jamais entré n’a rien à restituer.
+  const blocked = (c: Case) => kind === "reception" && isExpected(c) && !quoteAccepted(c);
+  const isTodo = (r: Row) => !!r.draft || (!r.signed && !r.vehicle.returned_at && !r.vehicle.closed_at && (kind === "reception" ? !blocked(r.vehicle) : !isExpected(r.vehicle)));
   const words = query.split(/\s+/).map(plain).filter(Boolean);
   const matching = rows.filter(({ vehicle: c }) => {
     const hay = plain(
@@ -217,7 +219,7 @@ function Listing({ search }: { search: InspectionSearch }) {
             </button>
           )}
           <Link className="button primary" to="/reception">
-            <Plus size={18} /> Réceptionner un véhicule
+            <KeyRound size={18} /> Réceptions à faire
           </Link>
         </div>
       </div>
@@ -343,10 +345,13 @@ function Listing({ search }: { search: InspectionSearch }) {
                         <FileCheck2 size={18} /> Ouvrir
                       </button>
                     )}
+                    {blocked(c) && <span className="badge warning">Devis non accepté</span>}
                     {draft && (
                       <button
                         type="button"
                         className="button primary"
+                        disabled={blocked(c)}
+                        title={blocked(c) ? NO_RECEPTION : undefined}
                         onClick={() => go({ tab: kind, fiche: draft.id })}
                       >
                         Reprendre
@@ -354,6 +359,7 @@ function Listing({ search }: { search: InspectionSearch }) {
                     )}
                     {!draft &&
                       !signed &&
+                      !blocked(c) &&
                       !(kind === "reception" && c.returned_at) &&
                       (missing ? (
                         <button

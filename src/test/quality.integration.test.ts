@@ -2,6 +2,7 @@
 import { createClient } from "@supabase/supabase-js";
 import { beforeAll, describe, expect, it } from "vitest";
 import type { Role } from "@/lib/workshop";
+import { receivedCase } from "./flow";
 
 const URL = process.env["SUPABASE_IT_URL"] ?? "";
 const ANON = process.env["SUPABASE_IT_ANON_KEY"] ?? "";
@@ -32,13 +33,7 @@ describe.skipIf(!(URL && ANON && SERVICE))("contrôle qualité", { timeout: 30_0
   /** Véhicule fictif avec une intervention, terminée ou non. */
   async function newCase(finished = true) {
     const plate = `${run}-${++n}`.toUpperCase();
-    const customer = ok(await admin().from("customers").insert({ name: "Client Fictif", email: "client@example.test" }).select("id").single()).id;
-    const car = ok(await admin().from("vehicles").insert({ customer_id: customer, plate, brand: "Marque", model: "Test" }).select("id").single()).id;
-    const c = ok(
-      await admin().from("cases")
-        .insert({ vehicle_id: car, plate, brand: "Marque", model: "Test", client_name: "Client Fictif", reception_waived_at: new Date().toISOString(), quote_validated_at: new Date().toISOString() })
-        .select("id").single(),
-    ).id as string;
+    const c = await receivedCase(plate);
     const t = ok(await by.chef_atelier.rpc("save_task", { p_id: null, p_case: c, p_data: { title: "Peinture fictive", category: "Peinture", assignee_id: ids.peintre } })) as string;
     if (finished) {
       ok(await act("peintre", t, "start"));

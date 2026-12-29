@@ -18,6 +18,8 @@ import {
 import { toast } from "sonner";
 import { WorkshopShell } from "./workshop-shell";
 import { CaseTeam } from "./pilotage/assign";
+import { ReceiveButton } from "./reception/gate";
+import { quoteStateLabels } from "@/lib/reception";
 import { useWorkshop } from "./workshop-provider";
 import { useRegistry } from "./registry-provider";
 import { Field, Modal } from "./workshop-dialogs";
@@ -252,11 +254,11 @@ export function RegistryPage({
                         </p>
                         <Link
                           className="button primary"
-                          to="/reception"
+                          to="/dossiers/nouveau"
                           search={{ plate: vehicle!.plate }}
                         >
                           <Plus size={15} />
-                          Réceptionner ce véhicule
+                          Nouveau dossier pour ce véhicule
                         </Link>
                       </>
                     )}
@@ -542,7 +544,7 @@ function History({
     queryFn: async ({ signal }) => {
       const { data, error, count } = await supabase
         .from("cases")
-        .select("*", { count: "exact" })
+        .select("*,quote_state", { count: "exact" })
         .in("vehicle_id", ids)
         .order("entry_date", { ascending: false })
         .order("id")
@@ -554,7 +556,7 @@ function History({
         for (let offset = 0; ; offset += 200) {
           const result = await supabase
             .from("tasks")
-            .select("*,task_members(person_id,timer_started_at),task_dependencies!task_dependencies_task_id_fkey(depends_on)")
+            .select("*,quote_hold,task_members(person_id,timer_started_at),task_dependencies!task_dependencies_task_id_fkey(depends_on)")
             .in(
               "case_id",
               data.map((c) => c.id),
@@ -566,7 +568,7 @@ function History({
           tasks.push(...(result.data ?? []).map(toTask));
           if ((result.data?.length ?? 0) < 200) break;
         }
-      return { cases: (data ?? []) as Case[], total: count ?? 0, tasks };
+      return { cases: (data ?? []) as unknown as Case[], total: count ?? 0, tasks };
     },
   });
   const demoCases = w.data.cases.filter((c) => !!c.vehicle_id && ids.includes(c.vehicle_id));
@@ -606,14 +608,15 @@ function History({
             <span>
               <Plate value={c.plate} />
               <b>
-                {dateLabel(c.entry_date)} · {c.reason || "Entrée à l’atelier"}
+                {dateLabel(c.entry_date)} · {c.reason || "Demande du client"}
               </b>
-              <span>{c.quote_reference || "Devis non validé"}</span>
+              <span>Devis {c.quote_reference ? `${c.quote_reference} · ` : ""}{quoteStateLabels[c.quote_state ?? "aucun"].toLowerCase()}</span>
             </span>
             <StatusBadge status={caseStatus(c, DEMO_BUILD ? w.data.tasks : (q.data?.tasks ?? []))} />
             <ArrowRight size={15} />
           </button>
-          {!c.returned_at && <CaseTeam c={c} />}
+          <ReceiveButton c={c} small primary={false} />
+          {!c.returned_at && !c.closed_at && <CaseTeam c={c} />}
           </div>
         ))
       )}

@@ -2,7 +2,7 @@ import { z } from "zod";
 import type { Case } from "./workshop";
 import type { Registry } from "./registry";
 
-export const quoteStatuses = ["Brouillon", "Envoyé", "Accepté", "Refusé", "Facturé"] as const;
+export const quoteStatuses = ["Brouillon", "Envoyé", "Accepté", "Refusé", "Annulé", "Remplacé", "Facturé"] as const;
 export type QuoteStatus = (typeof quoteStatuses)[number];
 export const acceptMethods = ["Signature", "E-mail", "Courrier"] as const;
 /** `vat_rate` : taux de TVA propre à la ligne ; absent sur les anciens documents, qui gardent le taux du document. */
@@ -127,6 +127,14 @@ export type Quote = {
   created_at: string;
   insurance?: Partial<QuoteInsurance>;
   template?: string;
+  /** « complementaire » : travaux ajoutés après la réception. */
+  kind?: "initial" | "complementaire";
+  version?: number;
+  previous_id?: string | null;
+  external_reference?: string;
+  accepted_name?: string;
+  accepted_amount?: number | null;
+  closed_reason?: string;
 };
 export type Invoice = {
   id: string;
@@ -171,6 +179,16 @@ export type QuoteInput = {
   insurance?: QuoteInsurance;
   template?: string;
 };
+
+export const QUOTE_DAYS = 30;
+/** Dernier jour de validité annoncé sur le PDF. */
+export function quoteValidUntil(q: Pick<Quote, "created_at">) {
+  const d = new Date(q.created_at);
+  return new Date(d.getFullYear(), d.getMonth(), d.getDate() + QUOTE_DAYS, 23, 59, 59);
+}
+/** Un devis accepté à temps reste valable ; seul un devis sans réponse expire. */
+export const quoteExpired = (q: Pick<Quote, "created_at" | "status">, now = Date.now()) => ["Brouillon", "Envoyé"].includes(q.status) && quoteValidUntil(q).getTime() < now;
+export const quoteLabel = (q: Pick<Quote, "created_at" | "status">) => (quoteExpired(q) ? "Expiré" : q.status);
 
 /** Lignes libres toujours disponibles ; les prestations tarifées viennent de la grille (src/lib/rates.ts). */
 export const freeLineKinds = ["Pièce", "Autre", "Remise"] as const;
@@ -261,11 +279,13 @@ export type QuoteState = {
 const year = (now: string) => now.slice(0, 4);
 const pad = (n: number) => String(n).padStart(4, "0");
 
+export type QuoteAction = "save" | "accept" | "refuse" | "cancel" | "revise" | "external" | "send" | "invoice";
+export type QuotePayload = Partial<QuoteInput> & { method?: string; proof_path?: string; name?: string; accepted_at?: string; reason?: string; reference?: string; amount?: string };
 export function quoteDemo(
   s: QuoteState,
-  action: "save" | "accept" | "refuse" | "send" | "invoice",
+  action: QuoteAction,
   id: string | null,
-  p: Partial<QuoteInput> & { method?: string; proof_path?: string },
+  p: QuotePayload,
   now: string,
   cases: Case[] = [],
 ): QuoteState {
@@ -330,12 +350,24 @@ export function quoteDemo(
     q.accepted_method = p.method!;
     q.accepted_by = "demo";
     q.accepted_proof_path = p.proof_path ?? "";
+    q.accepted_name = p.name || q.customer_name;
+    q.accepted_amount = totals(q.lines, q.vat_rate).ttc;
   } else if (action === "refuse") {
     if (q.status !== "Brouillon" && q.status !== "Envoyé")
       throw Error("Ce devis ne peut plus être refusé");
     q.status = "Refusé";
+  } else if (action === "cancel") {
+    if (!["Brouillon", "Envoyé", "Accepté"].includes(q.status)) throw Error("Ce devis ne peut plus être annulé");
+    if ((p.reason ?? "").trim().length < 3) throw Error("Indiquez le motif de l’annulation");
+    q.status = "Annulé";
+    q.closed_reason = p.reason!;
+  } else if (action === "revise") {
+    if (["Facturé", "Remplacé"].includes(q.status)) throw Error("Ce devis ne peut plus être révisé");
+    const version = (q.version ?? 1) + 1;
+    d.quotes.unshift({ ...structuredClone(q), id: `${q.id}-v${version}`, number: `${q.number.replace(/-V\d+$/, "")}-V${version}`, version, previous_id: q.id, status: "Brouillon", accepted_at: null, accepted_method: null, accepted_by: null, accepted_proof_path: "", accepted_name: "", accepted_amount: null, sent_at: null, send_status: "", created_at: now });
+    if (["Brouillon", "Envoyé", "Accepté"].includes(q.status)) q.status = "Remplacé";
   } else if (action === "send") {
-    if (q.status === "Refusé") throw Error("Un devis refusé ne peut pas être envoyé");
+    if (["Refusé", "Annulé", "Remplacé"].includes(q.status)) throw Error("Un devis refusé, annulé ou remplacé ne peut pas être envoyé");
     if (!q.customer_email.includes("@")) throw Error("Renseignez l’e-mail du client");
     q.sent_at = now;
     q.sent_by = "demo";

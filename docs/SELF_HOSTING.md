@@ -295,9 +295,23 @@ automatique : l'accueil l'envoie depuis le dossier après le contrôle. Son bout
 
 ## Parcours unique du véhicule (migrations 0028 à 0033)
 
-- Une réception, un dossier : état des lieux d'entrée obligatoire ou dispensé avec motif, puis transmission à l'atelier.
+- Une réception, un dossier : état des lieux d'entrée obligatoire, puis transmission à l'atelier (la dispense a été supprimée par la migration 0034).
 - Contrôle qualité et restitution sont séparés : `inspection_checklist.phase` vaut `controle` ou `sortie`. Une sortie après contrôle validé ne redemande que les points `sortie`.
 - Restitution physique (`cases.returned_at`) et clôture administrative (`cases.closed_at`) sont distinctes. Un dossier rendu avec un solde reste dans « Livraison ». La clôture avec solde est réservée à l'administrateur, avec motif.
 - À la migration, les dossiers déjà rendus et sans somme due sont marqués clos. Les dossiers ouverts sans état des lieux d'entrée en sont dispensés.
 - Anciennes adresses conservées par redirection : `/interventions`, `/planning`, `/equipe`, `/?status=…`.
 - Retour arrière : les migrations n'ajoutent que des colonnes, tables et fonctions ; l'image précédente fonctionne sur la base migrée.
+
+## Devis accepté avant réception (migration 0034)
+
+Parcours : [workflow-atelier.md](workflow-atelier.md). Règles : [quote-approval-rules.md](quote-approval-rules.md) et [vehicle-reception-process.md](vehicle-reception-process.md).
+
+- La migration ajoute des colonnes, des fonctions et des déclencheurs. Aucune colonne existante n'est modifiée ; les véhicules dont la présence est prouvée sont marqués « historique ».
+- Aucun service, secret ni e-mail automatique nouveau.
+
+### Mise en production et retour arrière
+
+1. Sauvegarde complète, puis lecture du rapport d'anomalies.
+2. `db/migrate.sh --dry-run`, puis la migration 0034, puis l'application (elle a besoin de la migration).
+3. Contrôle : statuts des dossiers ouverts, un dossier sans accord (bouton grisé), un véhicule présent (travaux possibles).
+4. Retour arrière : `scripts/rollback.sh previous`. La version précédente fonctionne sur la base migrée (vérifié), et **la règle reste appliquée par la base** : ses anciens boutons affichent alors le refus. La migration n'est pas défaite ; la restauration de la sauvegarde ne sert qu'en cas de données abîmées.

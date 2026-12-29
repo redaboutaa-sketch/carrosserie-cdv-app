@@ -8,20 +8,23 @@ const facts = (p: Partial<Facts> = {}): Facts => ({
   parts: { to_validate: 0, to_order: 0, waiting: 0, available: 0 },
   billing: { invoices: 0, to_invoice: false, unpaid: false, insurance_pending: false, drafts: 0, confirmed: false }, ...p,
 });
-const car = (p: Partial<Case> = {}) => ({ id: "c", plate: "AA", sent_to_workshop_at: at, quote_validated_at: null, returned_at: null, quality_checked_at: null, quote_reference: "", ...p }) as Case;
+const car = (p: Partial<Case> = {}) => ({ id: "c", plate: "AA", reception_origin: "devis", sent_to_workshop_at: at, quote_validated_at: null, returned_at: null, quality_checked_at: null, quote_reference: "", ...p }) as Case;
 let n = 0;
 const task = (p: Partial<Task> = {}) => ({ ...taskDefaults, id: `t${++n}`, case_id: "c", title: "Peinture", category: "Peinture", status: "À faire", assignee_id: null, planned_start: null, part: "", worked_seconds: 0, timer_started_at: null, ...p }) as Task;
 const next = (c: Case, t: Task[] = [], f = facts()) => journey(c, t, f).next?.key;
 const state = (key: string, c: Case, t: Task[] = [], f = facts()) => journey(c, t, f).steps.find((s) => s.key === key)!.state;
-const ok = { quote_validated_at: at };
+const ok = { quote_validated_at: at, quote_state: "accepte" as const };
+const out = (quote_state: NonNullable<Case["quote_state"]>, p: Partial<Case> = {}) => car({ reception_origin: "", sent_to_workshop_at: null, quote_state, ...p });
 
 describe("parcours du dossier", () => {
   it("suit le parcours normal du début à la fin", () => {
-    expect(next(car({ sent_to_workshop_at: null }), [], facts({ reception: "aucun" }))).toBe("etat-des-lieux");
-    expect(next(car({ sent_to_workshop_at: null }))).toBe("transmettre");
-    expect(next(car())).toBe("devis");
-    expect(next(car(), [], facts({ quote: { status: "Brouillon" } }))).toBe("envoyer");
-    expect(next(car(), [], facts({ quote: { status: "Envoyé" } }))).toBe("accord");
+    const none = facts({ reception: "aucun" });
+    expect(next(out("aucun"), [], none)).toBe("devis");
+    expect(next(out("brouillon"), [], none)).toBe("envoyer");
+    expect(next(out("envoye"), [], none)).toBe("accord");
+    expect(next(out("accepte"), [], none)).toBe("planifier-reception");
+    expect(next(out("accepte", { reception_at: at, reception_confirmed_at: at }), [], none)).toBe("etat-des-lieux");
+    expect(next(car({ ...ok, sent_to_workshop_at: null }))).toBe("transmettre");
     expect(next(car(ok))).toBe("creer");
     expect(next(car(ok), [task()])).toBe("affecter");
     expect(next(car(ok), [task({ assignee_id: "p" })])).toBe("planifier");
@@ -39,8 +42,25 @@ describe("parcours du dossier", () => {
     // Rendu avec un solde : le règlement reste à suivre, même après confirmation.
     expect(next(car({ ...ok, quality_checked_at: at, returned_at: at }), done, bill({ invoices: 1, unpaid: true, confirmed: true }))).toBe("reglement");
   });
-  it("diagnostic facultatif, avant ou sans devis", () => {
-    expect(state("diagnostic", car())).toBe("facultatif");
+  it("sans devis accepté, aucune étape ne propose de réceptionner", () => {
+    for (const q of ["aucun", "brouillon", "envoye", "expire", "refuse", "annule"] as const) {
+      const j = journey(out(q, { reception_at: at }), [task()], facts({ reception: "brouillon" }));
+      expect(j.next?.tab, q).toBe("devis");
+      expect(j.steps.find((s) => s.key === "reception")!.state).toBe("a-venir");
+    }
+    expect(next(out("expire"))).toBe("version");
+    expect(next(out("refuse"))).toBe("version");
+    expect(journey(out("refuse", { reception_at: at }), [], facts()).blockers.join()).toContain("bloqué");
+    expect(next(out("refuse", { closed_at: at }))).toBeUndefined();
+    expect(state("livraison", out("refuse"), [], facts({ declined: true, quote: { status: "Refusé" } }))).toBe("a-venir");
+  });
+  it("travail supplémentaire : à faire accepter, sans arrêter les autres", () => {
+    const held = task({ assignee_id: "p", planned_start: at, quote_hold: true });
+    expect(next(car(ok), [held])).toBe("devis");
+    expect(next(car(ok), [held], facts({ extra: 1 }))).toBe("accord");
+    expect(next(car(ok), [held, task({ assignee_id: "p", planned_start: at })])).toBe("travaux");
+  });
+  it("diagnostic d’un véhicule déjà présent avant la règle", () => {
     const diag = task({ category: "Diagnostic", before_quote: true });
     expect(state("diagnostic", car(), [diag])).toBe("en-cours");
     expect(next(car(), [diag])).toBe("affecter");

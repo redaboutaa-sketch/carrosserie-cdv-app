@@ -297,5 +297,10 @@ export function useInspectionList(enabled: boolean) {
   });
 }
 export async function startInspection(caseId: string, kind: InspectionKind) {
+  if (kind === "reception") {
+    // Refus expliqué à l’écran et inscrit au dossier ; la base refuserait de toute façon la création de la fiche.
+    const gate = (await rows(supabase.rpc("reception_gate", { p_case: caseId }))) as { allowed: boolean; code: string; message: string };
+    if (!gate.allowed && gate.code !== "deja_recu") throw new Error(gate.message);
+  }
   return rows(supabase.rpc("start_inspection", { p_case: caseId, p_kind: kind }));
 }

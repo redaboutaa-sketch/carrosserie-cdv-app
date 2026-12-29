@@ -7,9 +7,9 @@ import { useWorkshop } from "@/components/workshop-provider";
 import { Category, Plate, PriorityBadge, Progress, ReadyBadge, StatusBadge, dateLabel } from "@/components/workshop-shared";
 import { DEMO_BUILD } from "@/lib/demo";
 import { isLead, isSupervisor } from "@/lib/roles";
-import { assignablePeople, caseStatus, CONTROL, priorities, priorityLabels, READY, type Case, type Priority, type Task } from "@/lib/workshop";
+import { assignablePeople, caseStatus, CONTROL, isPresent, priorities, priorityLabels, READY, type Case, type Priority, type Task } from "@/lib/workshop";
 import { absenceOn, dayKey, durationLabel, elapsedSeconds, isLate, isRunning, nextWorkingDay, occupancy, weekDays, workersOf } from "@/lib/planning";
-import { blockText, boardCounts, byPriority, casePriority, drift, isOpen, needsAssignee, taskState, taskStates, workload, type Focus, type TaskState } from "@/lib/pilotage";
+import { blockText, boardCounts, byPriority, casePriority, drift, isOpen, needsAssignee, presentTasks, startHold, taskState, taskStates, workload, type Focus, type TaskState } from "@/lib/pilotage";
 import { CaseTeam, TaskProgress } from "./assign";
 import { QuickAssign, initials, useNames } from "./people";
 import { CommandDialog, useNow } from "./task-actions";
@@ -45,8 +45,8 @@ function Board() {
   const columns = view === "liste" && search.affichage === "colonnes";
   const calendar = view === "collaborateurs" && search.affichage !== "charge";
   const go = (values: Partial<typeof search>) => void navigate({ to: ".", search: (prev) => ({ ...prev, ...values }), resetScroll: false });
-  const cases = new Map(w.data.cases.filter((c) => !c.returned_at).map((c) => [c.id, c]));
-  const { tasks: all, focus, control } = boardCounts(w.data, now);
+  const cases = new Map(w.data.cases.filter((c) => !c.returned_at && !c.closed_at).map((c) => [c.id, c]));
+  const { tasks: all, focus, control, present, expected } = boardCounts(w.data, now);
   // « arret » : tout ce qui est à l’arrêt, quel qu’en soit le motif.
   const lists: Record<string, Task[]> = { ...focus, arret: [...focus.bloquees, ...focus.pieces] };
   const focused = search.focus ? lists[search.focus] : undefined;
@@ -55,9 +55,11 @@ function Board() {
     .filter((t) => (!search.technician || workersOf(t).includes(search.technician)) && (!search.category || t.category === search.category))
     .sort(byPriority);
   const filtered = !!(focused || search.technician || search.category);
-  /** Rien à faire à l’atelier : devis attendu ou véhicule prêt, affiché après les autres. */
-  const idleCase = (c: Case) => [READY, "Devis à valider"].includes(caseStatus(c, w.data.tasks));
-  const vehicles = (controlOnly ? control : [...cases.values()]).filter((c) => !filtered || tasks.some((t) => t.case_id === c.id)).sort((a, b) => Number(idleCase(a)) - Number(idleCase(b)) || casePriority(a, b));
+  /** Rien à faire à l’atelier : véhicule prêt, affiché après les autres. */
+  const idleCase = (c: Case) => caseStatus(c, w.data.tasks) === READY;
+  const shown = (c: Case) => !filtered || tasks.some((t) => t.case_id === c.id);
+  const awaited = controlOnly ? [] : expected.filter(shown);
+  const vehicles = (controlOnly ? control : present).filter(shown).sort((a, b) => Number(idleCase(a)) - Number(idleCase(b)) || casePriority(a, b));
 
   const chips: { key: Focus | "controle"; label: string; value: number; warn?: boolean }[] = [
     { key: "aujourdhui", label: "Travaux du jour", value: focus.aujourdhui.length },
@@ -77,6 +79,8 @@ function Board() {
     if (to === "À affecter" && open && !isRunning(task)) return void assign(task, "");
     if (to === "À faire" && !open) return setDialog({ task, command: "reopen" });
     if (to === "À faire" && from === "À affecter") return w.openTask(task.id);
+    const hold = startHold(task, cases.get(task.case_id));
+    if (hold && (to === "En cours" || to === "Terminée")) return void toast.info(hold);
     if (to === "En cours" && open) return task.assignee_id ? void act(task, "start") : w.openTask(task.id);
     if (to === "En pause" && from === "En cours") return void act(task, "pause");
     if (to === "Bloquée" && open) return setDialog({ task, command: "block" });
@@ -101,13 +105,14 @@ function Board() {
   const card = (t: Task, extra?: ReactNode) => {
     const c = cases.get(t.case_id);
     if (!c) return null;
-    const late = isLate(t, now);
+    const late = isLate(t, now) && isPresent(c);
     return (
       <article className={`pil-card${late ? " late" : ""}`} key={t.id} {...drag(t)}>
         <button className="pil-card-open" onClick={() => w.openTask(t.id)}>
           <span className="pil-card-top"><Plate value={c.plate} /><PriorityBadge value={t.priority} />{late && <span className="badge late">En retard</span>}</span>
           <b>{t.title}</b>
           <span className="pil-muted">{c.brand} {c.model}</span>
+          {startHold(t, c) && <span className="warning-text">{startHold(t, c)}</span>}
           <Category name={t.category} />
           {taskState(t) === "Bloquée" && <span className="warning-text">{blockText(t)}</span>}
           {(t.due_date || t.planned_start) && <span className="pil-muted"><CalendarDays size={12} /> {t.due_date ? `Pour le ${dateLabel(t.due_date)}` : `Prévue le ${dateLabel(dayKey(new Date(t.planned_start!)))}`} · {durationLabel(t.planned_minutes)}</span>}
@@ -185,6 +190,7 @@ function Board() {
       {calendar && <Planning search={{ view: search.periode, date: search.date, group: search.group, person: search.person }} go={({ view: periode, ...rest }) => go({ ...rest, ...(periode ? { periode } : {}) })} />}
       {view === "collaborateurs" && !calendar && <TeamView tasks={tasks.filter(isOpen)} now={now} card={card} onDropTask={(e, id) => { const t = dropped(e); if (t && t.assignee_id !== (id || null) && isOpen(t)) void assign(t, id); }} />}
       {view === "vehicules" && <VehicleView list={vehicles} now={now} lead={lead} />}
+      {view === "vehicules" && awaited.length > 0 && <section aria-label="Véhicules attendus"><h2 className="atl-awaited">Véhicules attendus <span className="count-chip">{awaited.length}</span></h2><p className="form-hint">Travaux préparés après l’accord du client. Ces véhicules ne sont pas encore à l’atelier.</p><VehicleView list={awaited} now={now} lead={lead} /></section>}
       {view === "liste" && !columns && <ListView tasks={tasks} cases={cases} now={now} lead={lead} />}
       {dialog && <CommandDialog task={dialog.task} command={dialog.command} close={() => setDialog(null)} />}
     </div>
@@ -205,9 +211,9 @@ function TeamView({ tasks, now, card, onDropTask }: { tasks: Task[]; now: number
       </section>
       {people.map((p) => {
         const own = tasks.filter((t) => workersOf(t).includes(p.id));
-        const load = workload(p.id, w.data.tasks);
+        const load = workload(p.id, presentTasks(w.data));
         const away = absenceOn(p.id, dayKey(new Date(now)), w.data.absences);
-        const managed = w.data.cases.filter((c) => !c.returned_at && c.manager_id === p.id);
+        const managed = w.data.cases.filter((c) => isPresent(c) && c.manager_id === p.id);
         const rate = occupancy(p.id, days, w.data.tasks, w.data.absences, w.data.planning).rate;
         return (
           <section className="kanban-column" key={p.id} aria-label={p.display_name} onDragOver={allowDrop} onDrop={(e) => onDropTask(e, p.id)}>
@@ -248,13 +254,13 @@ function VehicleView({ list, now, lead }: { list: Case[]; now: number; lead: boo
             <ul className="pil-lines">
               {tasks.map((t) => (
                 <li key={t.id}>
-                  <button className="pil-line-open" onClick={() => w.openTask(t.id)}><b>{t.title}</b>{isLate(t, now) && <span className="badge late">En retard</span>}</button>
+                  <button className="pil-line-open" onClick={() => w.openTask(t.id)}><b>{t.title}</b>{isPresent(c) && isLate(t, now) && <span className="badge late">En retard</span>}</button>
                   <StatusBadge status={taskState(t)} />
                   {isOpen(t) && lead ? <QuickAssign task={t} /> : <span className="pil-muted">{w.data.people.find((p) => p.id === t.assignee_id)?.display_name ?? "Non affectée"}</span>}
                 </li>
               ))}
             </ul>
-            {!tasks.length && <p className="form-hint">{c.quote_validated_at ? "Aucune intervention : ouvrez le dossier pour en ajouter." : "Devis à valider avant les interventions."}</p>}
+            {!tasks.length && <p className="form-hint">{c.quote_validated_at ? "Aucune intervention : ouvrez le dossier pour en ajouter." : "Devis à régulariser avant les interventions."}</p>}
           </article>
         );
       })}
@@ -268,7 +274,7 @@ export function CaseQuickEdit({ c }: { c: Case }) {
   const w = useWorkshop();
   const { followup } = usePilotage();
   const lead = DEMO_BUILD || isLead(w.role);
-  const off = w.busy || !!c.returned_at;
+  const off = w.busy || !!c.returned_at || !!c.closed_at;
   return (
     <span className="pil-quick" onClick={(e) => e.stopPropagation()}>
       <select aria-label={`Responsable de ${c.plate}`} value={c.manager_id ?? ""} disabled={off || !lead} onChange={(e) => void followup(c.id, { manager_id: e.target.value })}>
@@ -300,7 +306,7 @@ function ListView({ tasks, cases, now, lead }: { tasks: Task[]; cases: Map<strin
               return (
                 <tr key={t.id}>
                   <td><button className="text-button" onClick={() => w.openCase(t.case_id)}>{cases.get(t.case_id)?.plate}</button></td>
-                  <td><button className="text-button" onClick={() => w.openTask(t.id)}>{t.title}</button>{isLate(t, now) && <span className="badge late">En retard</span>}</td>
+                  <td><button className="text-button" onClick={() => w.openTask(t.id)}>{t.title}</button>{cases.get(t.case_id) && isPresent(cases.get(t.case_id)!) && isLate(t, now) && <span className="badge late">En retard</span>}</td>
                   <td>{isOpen(t) && lead ? <QuickAssign task={t} /> : name(t.assignee_id)}{t.members.length > 0 && <span className="pil-muted atl-extra">avec {t.members.map((m) => name(m.person_id)).join(", ")}</span>}</td>
                   <td><ReadyBadge task={t} /><StatusBadge status={taskState(t)} /></td>
                   <td><TaskProgress task={t} now={now} />{!isOpen(t) && seconds > 0 && gap !== 0 && <small className={gap > 10 ? "warning-text" : "pil-muted"}>{durationLabel(seconds / 60)} pour {durationLabel(t.planned_minutes)} ({gap > 0 ? "+" : ""}{gap} %)</small>}</td>
