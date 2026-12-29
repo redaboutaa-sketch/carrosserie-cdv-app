@@ -66,6 +66,8 @@ import { createDocument, documentBlob, downloadDocument } from "@/lib/quote-pdf"
 import { PdfPreviewButton } from "./pdf-preview";
 import { AcceptQuoteForm } from "./dossier/accept-quote";
 import { ReasonDialog } from "./pilotage/reason-dialog";
+import { SignatureFilters, SignaturePanel } from "./signature-panel";
+import { signatureLabel } from "@/lib/signature";
 import { isReceived, quoteAccepted } from "@/lib/workshop";
 import { QuoteAssistants } from "./quote-assistants";
 import { partsMargin } from "@/lib/quote-builders";
@@ -78,6 +80,8 @@ export type QuotesSearch = {
   q?: string | undefined;
   id?: string | undefined;
   page?: number | undefined;
+  /** Filtre sur la signature en ligne (« en_attente », « signes »…). */
+  sign?: string | undefined;
   /** Dossier pour lequel ouvrir directement un nouveau devis (bouton « Générer un devis »). */
   new?: string | undefined;
   /** Dossier pour lequel ouvrir directement une nouvelle facture brouillon, sans devis. */
@@ -90,6 +94,15 @@ export type QuotesSearch = {
 const PAGE_SIZE = 25;
 type InvoiceRow = Invoice & { quote_number?: string | undefined };
 type DraftRow = InvoiceDraft & { quote_number?: string | undefined };
+/** États de signature correspondant à chaque compteur, identiques à signature_counts(). */
+const signatureStates: Record<string, string[]> = {
+  a_envoyer: ["", "annule"],
+  en_attente: ["preparation", "envoye", "consulte", "signe"],
+  signes: ["accepte"],
+  refuses: ["refuse"],
+  expires: ["expire"],
+  erreurs: ["erreur", "a_verifier"],
+};
 const matches = (text: string, term: string) => text.toLowerCase().includes(term.toLowerCase());
 
 /** Liste paginée : filtrée et découpée par Lovable Cloud en réel, en mémoire pour la démonstration. */
@@ -99,18 +112,22 @@ function useQuoteList(search: QuotesSearch, tab: "devis" | "factures") {
   const page = Math.max(1, Math.floor(search.page ?? 1));
   const term = (search.q ?? "").trim();
   const status = search.status ?? "";
+  const sign = DEMO_BUILD ? "" : (search.sign ?? "");
   const from = (page - 1) * PAGE_SIZE;
   const enabled = !DEMO_BUILD && !!w.user && s.allowed;
   const list = useQuery({
-    queryKey: ["quotes", "list", w.user?.id, tab, term, status, page],
+    queryKey: ["quotes", "list", w.user?.id, tab, term, status, sign, page],
     enabled,
     placeholderData: keepPreviousData,
     queryFn: async ({ signal }) => {
       const safe = term.replace(/["\\%]/g, " ").trim();
       const or = ["number", "customer_name", "vehicle"].map((c) => `${c}.ilike."%${safe}%"`).join(",");
       if (tab === "devis") {
-        let query = supabase.from("quotes").select("*", { count: "exact" });
+        let query = supabase.from("quotes").select("*, signature_state", { count: "exact" });
         if (status) query = query.eq("status", status);
+        const states = signatureStates[sign];
+        if (states) query = query.in("signature_state", states);
+        if (sign === "a_envoyer") query = query.eq("status", "Brouillon").gte("quote_valid_until", new Date().toLocaleDateString("sv-SE", { timeZone: "Europe/Paris" }));
         if (safe) query = query.or(or);
         const r = await query
           .order("created_at", { ascending: false })
@@ -299,6 +316,7 @@ export function QuotesPage({
               </button>
             ))}
           </div>
+          {tab === "devis" && <SignatureFilters value={search.sign} change={(sign) => change({ sign, status: undefined, page: undefined })} />}
           {tab === "factures" && drafts.rows.length > 0 && (
             <div className="vehicles-panel draft-panel">
               <div className="table-toolbar">
@@ -396,7 +414,7 @@ export function QuotesPage({
                             <td>
                               <span className={`quote-status s-${quoteLabel(q)}`}>{quoteLabel(q)}</span>
                               {q.kind === "complementaire" && <span className="table-subtext"> · complémentaire</span>}
-                              {quoteSendLabel(q) && <span className="table-subtext"> · {quoteSendLabel(q)}</span>}
+                              {q.signature_state ? <span className="table-subtext"> · {signatureLabel(q.signature_state)}</span> : quoteSendLabel(q) && <span className="table-subtext"> · {quoteSendLabel(q)}</span>}
                             </td>
                             <td>
                               <button
@@ -733,6 +751,7 @@ export function QuoteDetail({ q, close, edit, toDraft, opened }: { q: Quote; clo
         )}
         {["Refusé", "Annulé", "Remplacé"].includes(q.status) && q.closed_reason && <p className="form-hint">{q.status} · {q.closed_reason}</p>}
         {expired && <p className="warning-text">Ce devis a dépassé ses 30 jours de validité ({quoteValidUntil(q).toLocaleDateString("fr-FR")}). Préparez une nouvelle version, ou enregistrez un accord donné avant cette date.</p>}
+        <SignaturePanel q={q} sendable={waiting && !closed && !expired} issuer={s.company} />
         {s.canWrite && waiting && !closed && (
           <div className="quote-review">
             <b>Accord du client</b>

@@ -48,7 +48,13 @@ export type DocumentData = {
   insurance?: Partial<QuoteInsurance> | undefined;
   /** Modèle mécanique, carrosserie ou pare-brise ; vide : choisi d’après les lignes. */
   template?: string | undefined;
+  /** Devis à signer en ligne : réserve l’emplacement de la signature et de la date, et en donne la position. */
+  onSignatureSlot?: ((slot: SignatureSlot) => void) | undefined;
 };
+
+/** Zone en pourcentage de la page, origine en haut à gauche. */
+type Box = { positionX: number; positionY: number; width: number; height: number };
+export type SignatureSlot = { page: number; signature: Box; date: Box };
 
 const M = 12.4; // marge gauche (35 pt)
 const R = 197.6; // bord droit (560 pt)
@@ -104,7 +110,7 @@ export async function createDocument(doc: DocumentData, issuer: CompanyInfo = de
   pdf.setFillColor(...BLUE).rect(0, 56.8, 210, 1.4, "F");
 
   if (logoBytes) {
-    pdf.addImage(logoBytes, "PNG", 8.5, 5.4, 92, 46);
+    pdf.addImage(logoBytes, "PNG", 8.5, 5.4, 92, 46, undefined, "MEDIUM");
   } else {
     pdf.setTextColor(255).setFont("helvetica", "bold").setFontSize(16);
     pdf.text(clean((issuer.company_name || "Carrosserie de Vendeville").toUpperCase()), M, 30);
@@ -304,7 +310,9 @@ export async function createDocument(doc: DocumentData, issuer: CompanyInfo = de
   const leftCardW = 87;
   pdf.setFont("helvetica", "normal").setFontSize(8.5);
   const insuranceRows = insuranceNotes.length ? wrap(insuranceNotes.join(" · "), leftCardW - 10.4) : [];
-  const leftCardH = 33 + (insuranceRows.length ? insuranceRows.length * 4.2 + 1.5 : 0);
+  const signable = doc.type === "Devis" && !doc.accepted && !!doc.onSignatureSlot;
+  const cardBase = signable ? 38 : 33;
+  const leftCardH = cardBase + (insuranceRows.length ? insuranceRows.length * 4.2 + 1.5 : 0);
   const summaryH = Math.max(totalsH, leftCardH);
   if (y + 5 + summaryH > CONTENT_BOTTOM) newPage();
   const sumTop = y + 5;
@@ -328,6 +336,21 @@ export async function createDocument(doc: DocumentData, issuer: CompanyInfo = de
       pdf.text("Bon pour accord", M + 5.2, sumTop + 15);
       pdf.setFont("helvetica", "normal").setFontSize(9.5);
       pdf.text(clean(`Devis accepté le ${date(doc.accepted)}`), M + 5.2, sumTop + 21.8);
+    } else if (signable) {
+      pdf.setTextColor(...INK).setFont("helvetica", "bold").setFontSize(8.5);
+      pdf.text(clean(`Bon pour accord · ${eur(t.ttc)} TTC`), M + 5.2, sumTop + 12.8);
+      const top = sumTop + 15.2;
+      const slot = (x: number, width: number, label: string): Box => {
+        pdf.setFillColor(255, 255, 255).setDrawColor(...BORDER).setLineWidth(0.23).roundedRect(x, top, width, 15, 1.5, 1.5, "FD");
+        pdf.setTextColor(...MUTED).setFont("helvetica", "normal").setFontSize(7);
+        pdf.text(label, x, top + 18.2);
+        return { positionX: ((x + 1) / 210) * 100, positionY: ((top + 1) / 297) * 100, width: ((width - 2) / 210) * 100, height: (13 / 297) * 100 };
+      };
+      doc.onSignatureSlot?.({
+        page: pdf.getNumberOfPages(),
+        signature: slot(M + 5.2, 45, "Signature du client"),
+        date: slot(M + 52.2, 29.6, "Date"),
+      });
     } else {
       pdf.setTextColor(...INK).setFont("helvetica", "bold").setFontSize(9.5);
       pdf.text("Validité de l'offre : 30 jours", M + 5.2, sumTop + 15);
@@ -339,7 +362,7 @@ export async function createDocument(doc: DocumentData, issuer: CompanyInfo = de
 
   if (insuranceNotes.length) {
     pdf.setTextColor(...INK).setFont("helvetica", "normal").setFontSize(8.5);
-    pdf.text(insuranceRows, M + 5.2, sumTop + 33.5);
+    pdf.text(insuranceRows, M + 5.2, sumTop + cardBase + 0.5);
   }
 
   // Colonne droite : Total HT, TVA, Total TTC + encadré NET À PAYER / MONTANT DU DEVIS

@@ -1,0 +1,8 @@
+[Unit]
+Description=Carrosserie CDV App - contrôle périodique des signatures Documenso
+After=carrosserie-cdv-app.service
+[Service]
+Type=oneshot
+# Contient DOCUMENSO_SYNC_SECRET ; transmis à curl par l'entrée standard, jamais dans la liste des processus.
+EnvironmentFile=/opt/carrosserie-cdv-app/shared/app.env
+ExecStart=/bin/bash -c 'printf "header = \\"Authorization: Bearer %%s\\"\\n" "$DOCUMENSO_SYNC_SECRET" | curl -sS --fail -m 280 -X POST -K - http://172.23.0.1:3101/api/signatures/sync'

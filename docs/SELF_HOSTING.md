@@ -83,6 +83,7 @@ Jamais de clé `service_role` dans une variable `VITE_*`.
 
 Serveur (`shared/app.env`, 640 root:cdvapp) : `SUPABASE_URL`, `SUPABASE_PUBLISHABLE_KEY`,
 `BREVO_API_KEY`, `BREVO_SENDER_EMAIL`, `BREVO_SENDER_NAME`, `BREVO_SANDBOX`, `BREVO_TEST_RECIPIENT`,
+`DOCUMENSO_*` (signature en ligne, voir `docs/electronic-signature.md`),
 `AI_REVIEW_ENABLED`, `AI_PROVIDER`, `DEEPSEEK_API_KEY`, `DEEPSEEK_BASE_URL`, `DEEPSEEK_MODEL`, `AI_TIMEOUT_MS`,
 `AI_MAX_RETRIES`, `AI_MAX_OUTPUT_TOKENS`, `AI_REVIEW_RATE_LIMIT`, `AI_REVIEW_RATE_WINDOW_MS`.
 Jeux prêts pour la bascule et le retour : `shared/cutover/{app,build}.env.{selfhosted,lovable}`.

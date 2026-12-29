@@ -102,6 +102,8 @@ export function companyMissingFields(info: CompanyInfo) {
 }
 
 export type Quote = {
+  /** État de la dernière demande de signature en ligne ; lu seulement dans la liste. */
+  signature_state?: string | null;
   id: string;
   number: string;
   case_id: string;

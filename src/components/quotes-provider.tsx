@@ -6,6 +6,7 @@ import { useServerFn } from "@tanstack/react-start";
 import { toast } from "sonner";
 import { supabase } from "@/lib/supabase";
 import { sendQuoteEmail } from "@/lib/quote-email.functions";
+import { refreshQuoteSignature } from "@/lib/signature.functions";
 import { useWorkshop } from "./workshop-provider";
 import {
   company as demoLegalCompany,
@@ -66,6 +67,7 @@ export function QuotesProvider({ children }: { children: ReactNode }) {
   const w = useWorkshop();
   const qc = useQueryClient();
   const runSendQuote = useServerFn(sendQuoteEmail);
+  const refreshSignature = useServerFn(refreshQuoteSignature);
   const [demo, setDemo] = useState<QuoteState>(() =>
     DEMO_BUILD ? makeQuoteDemo(w.data.cases) : { quotes: [], invoices: [], seq: { quote: 0, invoice: 0 } },
   );
@@ -109,6 +111,8 @@ export function QuotesProvider({ children }: { children: ReactNode }) {
         p_data: p as never,
       });
       if (error) throw Error(error.message);
+      // Un devis clos ou remplacé révoque son lien de signature ; à défaut, le contrôle périodique s’en charge.
+      if (id && ["accept", "refuse", "cancel", "revise"].includes(a)) void refreshSignature({ data: { quoteId: id } }).catch(() => undefined);
       await qc.invalidateQueries({ queryKey: ["quotes"] });
       void qc.invalidateQueries({ queryKey: ["billing"] });
       await qc.invalidateQueries({ queryKey: ["atelier"] });

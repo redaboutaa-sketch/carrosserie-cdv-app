@@ -8,6 +8,7 @@ export const Route = createFileRoute("/devis")({
     q: z.string().optional(),
     id: z.string().optional(),
     page: z.number().optional(),
+    sign: z.string().optional(),
     new: z.string().optional(),
     invoice: z.string().optional(),
     draft: z.string().optional(),

@@ -34,6 +34,8 @@ import { Route as AuthCallbackRouteImport } from './routes/auth.callback'
 import { Route as DossiersIndexRouteImport } from './routes/dossiers.index'
 import { Route as DossiersIdRouteImport } from './routes/dossiers.$id'
 import { Route as DossiersNouveauRouteImport } from './routes/dossiers.nouveau'
+import { Route as ApiSignaturesSyncRouteImport } from './routes/api.signatures.sync'
+import { Route as ApiWebhooksDocumensoRouteImport } from './routes/api.webhooks.documenso'
 
 const IndexRoute = IndexRouteImport.update({
   id: '/',
@@ -160,6 +162,16 @@ const DossiersNouveauRoute = DossiersNouveauRouteImport.update({
   path: '/dossiers/nouveau',
   getParentRoute: () => rootRouteImport,
 } as any)
+const ApiSignaturesSyncRoute = ApiSignaturesSyncRouteImport.update({
+  id: '/api/signatures/sync',
+  path: '/api/signatures/sync',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiWebhooksDocumensoRoute = ApiWebhooksDocumensoRouteImport.update({
+  id: '/api/webhooks/documenso',
+  path: '/api/webhooks/documenso',
+  getParentRoute: () => rootRouteImport,
+} as any)
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
@@ -187,6 +199,8 @@ export interface FileRoutesByFullPath {
   '/dossiers/$id': typeof DossiersIdRoute
   '/dossiers/nouveau': typeof DossiersNouveauRoute
   '/dossiers/': typeof DossiersIndexRoute
+  '/api/signatures/sync': typeof ApiSignaturesSyncRoute
+  '/api/webhooks/documenso': typeof ApiWebhooksDocumensoRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
@@ -214,6 +228,8 @@ export interface FileRoutesByTo {
   '/dossiers/$id': typeof DossiersIdRoute
   '/dossiers/nouveau': typeof DossiersNouveauRoute
   '/dossiers': typeof DossiersIndexRoute
+  '/api/signatures/sync': typeof ApiSignaturesSyncRoute
+  '/api/webhooks/documenso': typeof ApiWebhooksDocumensoRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
@@ -242,6 +258,8 @@ export interface FileRoutesById {
   '/dossiers/$id': typeof DossiersIdRoute
   '/dossiers/nouveau': typeof DossiersNouveauRoute
   '/dossiers/': typeof DossiersIndexRoute
+  '/api/signatures/sync': typeof ApiSignaturesSyncRoute
+  '/api/webhooks/documenso': typeof ApiWebhooksDocumensoRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
@@ -271,6 +289,8 @@ export interface FileRouteTypes {
     | '/dossiers/$id'
     | '/dossiers/nouveau'
     | '/dossiers/'
+    | '/api/signatures/sync'
+    | '/api/webhooks/documenso'
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/'
@@ -298,6 +318,8 @@ export interface FileRouteTypes {
     | '/dossiers/$id'
     | '/dossiers/nouveau'
     | '/dossiers'
+    | '/api/signatures/sync'
+    | '/api/webhooks/documenso'
   id:
     | '__root__'
     | '/'
@@ -325,6 +347,8 @@ export interface FileRouteTypes {
     | '/dossiers/$id'
     | '/dossiers/nouveau'
     | '/dossiers/'
+    | '/api/signatures/sync'
+    | '/api/webhooks/documenso'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
@@ -353,6 +377,8 @@ export interface RootRouteChildren {
   DossiersIdRoute: typeof DossiersIdRoute
   DossiersNouveauRoute: typeof DossiersNouveauRoute
   DossiersIndexRoute: typeof DossiersIndexRoute
+  ApiSignaturesSyncRoute: typeof ApiSignaturesSyncRoute
+  ApiWebhooksDocumensoRoute: typeof ApiWebhooksDocumensoRoute
 }
 
 declare module '@tanstack/react-router' {
@@ -532,6 +558,20 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof DossiersNouveauRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/api/signatures/sync': {
+      id: '/api/signatures/sync'
+      path: '/api/signatures/sync'
+      fullPath: '/api/signatures/sync'
+      preLoaderRoute: typeof ApiSignaturesSyncRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/webhooks/documenso': {
+      id: '/api/webhooks/documenso'
+      path: '/api/webhooks/documenso'
+      fullPath: '/api/webhooks/documenso'
+      preLoaderRoute: typeof ApiWebhooksDocumensoRouteImport
+      parentRoute: typeof rootRouteImport
+    }
   }
 }
 
@@ -561,6 +601,8 @@ const rootRouteChildren: RootRouteChildren = {
   DossiersIdRoute: DossiersIdRoute,
   DossiersNouveauRoute: DossiersNouveauRoute,
   DossiersIndexRoute: DossiersIndexRoute,
+  ApiSignaturesSyncRoute: ApiSignaturesSyncRoute,
+  ApiWebhooksDocumensoRoute: ApiWebhooksDocumensoRoute,
 }
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)

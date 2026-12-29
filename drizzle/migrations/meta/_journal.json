@@ -246,6 +246,13 @@
       "when": 1798570800000,
       "tag": "0034_devis_avant_reception",
       "breakpoints": true
+    },
+    {
+      "idx": 35,
+      "version": "7",
+      "when": 1798574400000,
+      "tag": "0035_signature_electronique",
+      "breakpoints": true
     }
   ]
 }
