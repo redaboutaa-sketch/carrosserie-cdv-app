@@ -2,13 +2,7 @@ import { createHash } from "node:crypto";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Database } from "@/integrations/supabase/types";
 import { accountAdmin } from "@/lib/auth/admin.server";
-import {
-  brevoConfig,
-  brevoHeaders,
-  brevoRecipients,
-  brevoSender,
-  brevoUrl,
-} from "@/lib/brevo.server";
+import { deliver, escapeHtml, MAIL_OFF, mailer, MAX_ATTACHMENT } from "@/lib/mail.server";
 import { createInspectionPdf } from "@/lib/inspection-pdf";
 import {
   BUCKET,
@@ -24,8 +18,6 @@ import {
 } from "@/lib/inspections";
 
 type Client = SupabaseClient<Database>;
-/** Brevo refuse une pièce jointe de 4 Mo ou plus. */
-export const MAX_ATTACHMENT = 3_900_000;
 const sha256 = (bytes: Uint8Array) => createHash("sha256").update(bytes).digest("hex");
 
 /** Lit la fiche avec les droits de l’appelant : un compte non autorisé ne trouve rien. */
@@ -114,24 +106,13 @@ export async function checkIntegrity(supabase: Client, id: string) {
   return { content: content === true, pdf: bytes ? sha256(bytes) === inspection.pdf_sha256 : null };
 }
 
-const escapeHtml = (value: string) =>
-  value.replace(
-    /[&<>"']/g,
-    (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]!,
-  );
-
 export async function sendInspectionPdf(
   supabase: Client,
   id: string,
   email: string,
 ): Promise<{ status: "sent" | "error" | "uncertain"; message: string }> {
-  const brevo = brevoConfig();
-  if (!brevo)
-    return {
-      status: "error",
-      message:
-        "Envoi indisponible : la connexion Brevo est incomplète. Le PDF reste téléchargeable.",
-    };
+  const mail = mailer();
+  if (!mail) return { status: "error", message: `${MAIL_OFF} Le PDF reste téléchargeable.` };
   const inspection = await readInspection(supabase, id);
   if (!inspection.pdf_path || !inspection.snapshot)
     return { status: "error", message: "Le PDF signé n’est pas encore disponible." };
@@ -167,45 +148,24 @@ export async function sendInspectionPdf(
   const ref = reference(inspection.kind, c.case_number, inspection.version);
   const vehicle = `${c.brand} ${c.model} (${c.plate})`;
   const company = c.company?.company_name || "Carrosserie de Vendeville";
-  try {
-    const response = await fetch(brevoUrl(brevo, "smtp/email"), {
-      method: "POST",
-      redirect: "manual",
-      headers: brevoHeaders(brevo, true),
-      signal: AbortSignal.timeout(30_000),
-      body: JSON.stringify({
-        sender: brevoSender(brevo, company),
-        replyTo: { email: brevo.senderEmail, name: company },
-        to: brevoRecipients(brevo, [{ email: email.trim(), name: c.client_name }]),
-        subject: `État des lieux de ${label} · ${c.brand} ${c.model} · ${c.plate}`,
-        textContent: `Bonjour ${c.client_name},\n\nVous trouverez en pièce jointe l’état des lieux de ${label} de votre véhicule ${vehicle}, référence ${ref}.\n\nConservez ce document.\n\n${company}`,
-        htmlContent: `<div style="font-family:Arial,sans-serif;max-width:600px;margin:auto;padding:28px;color:#17202a"><h1 style="font-size:22px;color:#1264a3">État des lieux de ${label}</h1><p>Bonjour ${escapeHtml(c.client_name)},</p><p>Vous trouverez en pièce jointe l’état des lieux de ${label} de votre véhicule <strong>${escapeHtml(vehicle)}</strong>, référence ${escapeHtml(ref)}.</p><p>Conservez ce document.</p><p>${escapeHtml(company)}</p></div>`,
-        attachment: [{ name: `${ref}.pdf`, content: Buffer.from(bytes).toString("base64") }],
-        tags: [`etat-des-lieux-${id}`, `envoi-${claim.data}`],
-      }),
-    });
-    if (!response.ok) {
-      const body = (await response.text()).slice(0, 300);
-      console.error(`Brevo inspection request failed [${response.status}]`);
-      await finish("Échec", "", `Brevo (${response.status}) : ${body}`);
-      return {
-        status: "error",
-        message: `L’e-mail n’est pas parti : Brevo a refusé l’envoi (${response.status}).`,
-      };
-    }
-    const result = (await response.json()) as { messageId?: string };
-    await finish("Envoyé", result.messageId ?? "");
-    return { status: "sent", message: `Document envoyé à ${email.trim()}.` };
-  } catch (error) {
-    console.error("Résultat Brevo de l’état des lieux incertain", error);
-    await finish(
-      "Résultat à vérifier",
-      "",
-      "Coupure ou réponse illisible après la demande d’envoi.",
-    );
-    return {
-      status: "uncertain",
-      message: "Résultat à vérifier : la connexion a été interrompue pendant l’envoi.",
-    };
+  const sent = await deliver(mail, {
+    to: { email: email.trim(), name: c.client_name },
+    company,
+    subject: `État des lieux de ${label} · ${c.brand} ${c.model} · ${c.plate}`,
+    text: `Bonjour ${c.client_name},\n\nVous trouverez en pièce jointe l’état des lieux de ${label} de votre véhicule ${vehicle}, référence ${ref}.\n\nConservez ce document.\n\n${company}`,
+    html: `<div style="font-family:Arial,sans-serif;max-width:600px;margin:auto;padding:28px;color:#17202a"><h1 style="font-size:22px;color:#1264a3">État des lieux de ${label}</h1><p>Bonjour ${escapeHtml(c.client_name)},</p><p>Vous trouverez en pièce jointe l’état des lieux de ${label} de votre véhicule <strong>${escapeHtml(vehicle)}</strong>, référence ${escapeHtml(ref)}.</p><p>Conservez ce document.</p><p>${escapeHtml(company)}</p></div>`,
+    attachment: { name: `${ref}.pdf`, bytes },
+    tags: [`etat-des-lieux-${id}`, `envoi-${claim.data}`],
+    key: `etat-des-lieux-${claim.data}`,
+  });
+  if (sent.status === "refused") {
+    await finish("Échec", "", sent.reason);
+    return { status: "error", message: `L’e-mail n’est pas parti : ${sent.reason}.` };
   }
+  if (sent.status === "uncertain") {
+    await finish("Résultat à vérifier", "", "Coupure ou réponse illisible après la demande d’envoi.");
+    return { status: "uncertain", message: "Résultat à vérifier : la connexion a été interrompue pendant l’envoi." };
+  }
+  await finish("Envoyé", sent.id);
+  return { status: "sent", message: `Document envoyé à ${email.trim()}.` };
 }

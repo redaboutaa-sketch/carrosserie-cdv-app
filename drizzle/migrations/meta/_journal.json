@@ -253,6 +253,13 @@
       "when": 1798574400000,
       "tag": "0035_signature_electronique",
       "breakpoints": true
+    },
+    {
+      "idx": 36,
+      "version": "7",
+      "when": 1798660800000,
+      "tag": "0036_finalisation_kilometrage",
+      "breakpoints": true
     }
   ]
 }

@@ -2,7 +2,7 @@
 import { createClient } from "@supabase/supabase-js";
 import { afterEach, beforeAll, describe, expect, it } from "vitest";
 import type { Role } from "@/lib/workshop";
-import { accord, acceptedQuote, draftReception, openCase, receive, receivedCase, saveQuote, signReception } from "./flow";
+import { accord, acceptedQuote, draftReception, openCase, receive, receivedCase, saveQuote, signReception, finalize } from "./flow";
 
 const URL = process.env["SUPABASE_IT_URL"] ?? "";
 const ANON = process.env["SUPABASE_IT_ANON_KEY"] ?? "";
@@ -74,7 +74,8 @@ describe.skipIf(!(URL && ANON && SERVICE))("devis accepté avant réception", { 
     const states: Record<string, (c: string) => Promise<unknown>> = {
       aucun: async () => undefined,
       brouillon: (c) => saveQuote(c),
-      envoye: async (c) => ok(await admin().from("quotes").update({ status: "Envoyé" }).eq("id", await saveQuote(c)).select("id")),
+      finalise: async (c) => finalize(await saveQuote(c)),
+      envoye: async (c) => ok(await admin().from("quotes").update({ status: "Envoyé" }).eq("id", await finalize(await saveQuote(c))).select("id")),
       refuse: async (c) => ok(await act("refuse", await saveQuote(c))),
       annule: async (c) => ok(await act("cancel", await acceptedQuote(c), { reason: "Client indécis" })),
       expire: async (c) => ok(await admin().from("quotes").insert({ case_id: c, customer_name: "Client Fictif", status: "Envoyé", lines: [], created_at: new Date(Date.now() - 40 * 86_400_000).toISOString() }).select("id")),
@@ -144,6 +145,14 @@ describe.skipIf(!(URL && ANON && SERVICE))("devis accepté avant réception", { 
   it("accord traçable : justificatif, mode écrit, montant et version ; ni envoi ni consultation ne valent accord", async () => {
     const c = await openCase(plate()), elsewhere = await openCase(plate());
     const q = await saveQuote(c);
+    // Un brouillon ne s’accepte pas et ne s’envoie pas, même par appel direct.
+    refused(await act("accept", q, await accord(c)), "Finalisez le devis");
+    refused(await by.administratif.rpc("claim_quote_send", { p_quote: q }), "Finalisez le devis");
+    for (const status of ["Envoyé", "Accepté"]) refused(await admin().from("quotes").update({ status }).eq("id", q), "finalisez-le");
+    await finalize(q);
+    refused(await act("save", q, { case_id: c, customer_name: "Autre", vat_rate: 20, lines: [{ kind: "Autre", label: "x", qty: 1, unit_price: 1 }] }), "");
+    for (const patch of [{ customer_email: "autre@example.test" }, { customer_address: "ailleurs" }, { lines: [] }]) refused(await admin().from("quotes").update(patch).eq("id", q), "brouillon");
+    refused(await admin().from("quotes").update({ final_sha256: "b".repeat(64) }).eq("id", q), "ne se remplace pas");
     refused(await act("accept", q, { method: "Signature", name: "Client Fictif" }), "justificatif");
     refused(await act("accept", q, await accord(c, { method: "Téléphone" })), "écrit ou signé");
     refused(await act("accept", q, await accord(elsewhere)), "introuvable");
@@ -157,6 +166,72 @@ describe.skipIf(!(URL && ANON && SERVICE))("devis accepté avant réception", { 
     refused(await admin().from("quotes").update({ accepted_amount: 1 }).eq("id", q), "ne se modifie pas");
     refused(await admin().from("quotes").update({ lines: [] }).eq("id", q), "brouillon");
     expect((await notices(c)).filter((t) => t.includes("réception à planifier"))).toHaveLength(1);
+  });
+
+  it("finalisation : contrôles bloquants, droits, relecture périmée et une seule finalisation", async () => {
+    const c = await openCase(plate());
+    const review = async (id: string, w: keyof typeof by = "administratif") => by[w].rpc("quote_finalization", { p_quote: id });
+    const codes = async (id: string, level: string) => (ok(await review(id)) as { issues: { code: string; level: string }[] }).issues.filter((i) => i.level === level).map((i) => i.code);
+    const free = await saveQuote(c, [{ kind: "Autre", label: "Gratuit", qty: 1, unit_price: 0 }]);
+    expect(await codes(free, "bloquant")).toEqual(["montants"]);
+    expect(await codes(free, "avertissement")).toEqual(["email", "adresse", "prix", "main_oeuvre", "pieces"]);
+    await expect(finalize(free)).rejects.toThrow("Impossible de finaliser le devis");
+    const orphan = ok(await admin().from("cases").insert({ plate: plate(), brand: "Marque", model: "Test", client_name: "Client Fictif" }).select("id").single()).id as string;
+    expect(await codes(await saveQuote(orphan), "bloquant")).toEqual(["vehicule"]);
+    const q = await saveQuote(c);
+    for (const w of ["accueil", "chef_atelier", "technicien"] as const) refused(await review(q, w), "réservée");
+    const { key } = ok(await review(q)) as { key: string };
+    const done = (patch: object = {}) => admin().rpc("quote_finalized", { p_quote: q, p_actor: ids.administratif, p_key: key, p_path: "devis/x/final-x.pdf", p_sha256: "a".repeat(64), p_slot: { page: 1 }, ...patch });
+    expect((await by.super_admin.rpc("quote_finalized", { p_quote: q, p_actor: ids.super_admin, p_key: key, p_path: "x", p_sha256: "", p_slot: {} })).error).not.toBeNull();
+    refused(await done({ p_actor: ids.technicien }), "réservée");
+    refused(await done(), "archivé");
+    ok(await admin().from("quotes").update({ customer_address: "2 rue Fictive" }).eq("id", q).select("id"));
+    refused(await done(), "a changé");
+    await finalize(q);
+    await expect(finalize(q)).rejects.toThrow("déjà");
+    expect(await quoteRow(q)).toMatchObject({ status: "Finalisé", accepted_at: null });
+    const next = ok(await act("revise", q, { reason: "Prix modifiés" })) as string;
+    expect(await quoteRow(next)).toMatchObject({ status: "Brouillon", finalized_at: null, final_path: "", final_sha256: "" });
+  });
+
+  it("facture : kilométrage repris du dossier, corrigé sur le brouillon, figé à l’émission", async () => {
+    const c = await openCase(plate(), { mileage: 0 });
+    const q = await acceptedQuote(c);
+    const draft = async (action: string, id: string | null, data: object = {}) => by.administratif.rpc("invoice_draft_action", { p_action: action, p_id: id, p_data: data });
+    const km = async (table: "invoice_drafts" | "invoices", id: string) => (ok(await admin().from(table).select("mileage").eq("id", id).single()) as { mileage: number | null }).mileage;
+    const unknown = ok(await draft("from_quote", q)) as string;
+    expect(await km("invoice_drafts", unknown)).toBeNull();
+    ok(await draft("delete", unknown));
+    await receive(c);
+    const d = ok(await draft("from_quote", q)) as string;
+    expect(await km("invoice_drafts", d)).toBe(1300);
+    const content = { case_id: c, customer_name: "Client Fictif", vat_rate: 20, lines: [{ kind: "T1", label: "Travail", qty: 1, unit_price: 100 }] };
+    for (const mileage of [0, -5, "abc", 99_999_999]) refused(await draft("save", d, { ...content, mileage }), "Kilométrage invalide");
+    ok(await draft("save", d, content));
+    expect(await km("invoice_drafts", d)).toBe(1300);
+    ok(await draft("save", d, { ...content, mileage: 1350 }));
+    const invoice = ok(await draft("issue", d)) as string;
+    expect(await km("invoices", invoice)).toBe(1350);
+    expect((await admin().from("invoices").update({ mileage: 1 }).eq("id", invoice)).error).not.toBeNull();
+    const direct = await openCase(plate(), { mileage: 42_100 });
+    expect(await km("invoices", ok(await act("invoice", await acceptedQuote(direct))) as string)).toBe(42_100);
+  });
+
+  it("conservation : durées réservées à l’administrateur, mesure de litige unique et tracée, aucune écriture directe", async () => {
+    const c = await openCase(plate());
+    const save = (w: keyof typeof by, years = 6) => by[w].rpc("save_retention", { p_kind: "autre", p_years: years, p_basis: "Essai", p_validated: false });
+    refused(await save("administratif"), "administrateur");
+    ok(await save("super_admin").then((r) => ({ ...r, data: true })));
+    refused(await save("super_admin", 0), "");
+    expect(ok(await by.accueil.from("retention_policies").select("years").eq("kind", "autre").single())).toEqual({ years: 6 });
+    expect(ok(await by.technicien.from("retention_policies").select("kind"))).toHaveLength(0);
+    const hold = (w: keyof typeof by, reason: string) => by[w].rpc("set_legal_hold", { p_case: c, p_reason: reason });
+    refused(await hold("accueil", "Litige"), "administrateur");
+    expect((await hold("super_admin", "Litige client")).error).toBeNull();
+    expect((await hold("super_admin", "Litige client")).error).not.toBeNull();
+    expect((await by.super_admin.from("legal_holds").delete().eq("case_id", c)).error).not.toBeNull();
+    expect((await hold("super_admin", "")).error).toBeNull();
+    expect((await events(c)).filter((e) => e.title.startsWith("Conservation prolongée"))).toHaveLength(2);
   });
 
   it("devis fait ailleurs : repris avec montant, référence et justificatif", async () => {
@@ -183,7 +258,7 @@ describe.skipIf(!(URL && ANON && SERVICE))("devis accepté avant réception", { 
     expect((await row(c)).reception_at).not.toBeNull();
     expect((await notices(c)).some((t) => t.includes("bloquée, devis plus accepté"))).toBe(true);
     refused(await act("accept", v1, await accord(c)), "ne peut plus");
-    ok(await act("accept", v2, await accord(c)));
+    ok(await act("accept", await finalize(v2), await accord(c)));
     await receive(c);
     expect((await row(c)).reception_quote_id).toBe(v2);
   });
@@ -274,7 +349,7 @@ describe.skipIf(!(URL && ANON && SERVICE))("devis accepté avant réception", { 
     refused(await work(extra), "complémentaire");
     expect(ok(await by.technicien.from("tasks").select("quote_hold").eq("id", extra).single())).toEqual({ quote_hold: true });
     ok(await work(agreed, "pause"));
-    ok(await act("accept", q, await accord(c)));
+    ok(await act("accept", await finalize(q), await accord(c)));
     ok(await work(extra));
     // Le devis initial et la réception n’ont pas bougé
     expect(await row(c)).toMatchObject({ reception_quote_id: first, reception_origin: "devis" });

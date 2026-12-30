@@ -48,6 +48,8 @@ export type DocumentData = {
   insurance?: Partial<QuoteInsurance> | undefined;
   /** Modèle mécanique, carrosserie ou pare-brise ; vide : choisi d’après les lignes. */
   template?: string | undefined;
+  /** Kilométrage relevé, imprimé sur la facture ; absent s’il n’est pas connu. */
+  mileage?: number | null | undefined;
   /** Devis à signer en ligne : réserve l’emplacement de la signature et de la date, et en donne la position. */
   onSignatureSlot?: ((slot: SignatureSlot) => void) | undefined;
 };
@@ -76,7 +78,7 @@ let cachedLogo: Promise<Uint8Array | null> | null = null;
 
 export function loadLogoBytes(): Promise<Uint8Array | null> {
   if (cachedLogo) return cachedLogo;
-  cachedLogo = (async () => {
+  const load = (async () => {
     try {
       const url =
         typeof window !== "undefined"
@@ -89,7 +91,10 @@ export function loadLogoBytes(): Promise<Uint8Array | null> {
       return null;
     }
   })();
-  return cachedLogo;
+  cachedLogo = load;
+  // Un échec passager ne prive pas de logo les documents suivants.
+  void load.then((logo) => logo ?? (cachedLogo = null));
+  return load;
 }
 
 function splitAddress(address: string): string[] {
@@ -185,12 +190,14 @@ export async function createDocument(doc: DocumentData, issuer: CompanyInfo = de
   const vehTop = Math.max(leftY, partyTop - 1 + clientCardH) + 4;
   pdf.setFont("helvetica", "bold").setFontSize(11.5);
   const vehRows = wrap((doc.vehicle || "Véhicule non renseigné").replace(/\s*·\s*/g, " • ").toUpperCase(), 108);
-  const vehH = Math.max(19, 11.5 + vehRows.length * 4.8 + 3);
+  const mileage = doc.type === "Facture" && doc.mileage ? `Kilométrage : ${doc.mileage.toLocaleString("fr-FR")} km` : "";
+  const vehH = Math.max(19, 11.5 + vehRows.length * 4.8 + (mileage ? 5.2 : 0) + 3);
   pdf.setFillColor(...CARD).roundedRect(M, vehTop, W, vehH, 3, 3, "F");
   pdf.setTextColor(...BLUE).setFont("helvetica", "bold").setFontSize(8);
   pdf.text("VÉHICULE", M + 4.8, vehTop + 5.5);
   pdf.setTextColor(...INK).setFont("helvetica", "bold").setFontSize(11.5);
   pdf.text(vehRows, M + 4.8, vehTop + 12.2);
+  if (mileage) pdf.setFont("helvetica", "normal").setFontSize(9).text(clean(mileage), M + 4.8, vehTop + 12.2 + vehRows.length * 4.8);
 
   pdf.setFont("helvetica", "normal").setFontSize(9);
   if (doc.type === "Facture") {

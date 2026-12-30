@@ -177,7 +177,7 @@ function Quotes({ ctx: { c, f, go, office, intent, clear } }: Props) {
   const accepted = quoteAccepted(c);
   const editable = s.canWrite && !c.returned_at && !c.closed_at;
   // Avant la réception, un dossier n’a qu’un devis à la fois : on le complète ou on en prépare une nouvelle version.
-  const single = !received && ["brouillon", "envoye", "accepte", "expire", "refuse"].includes(c.quote_state ?? "");
+  const single = !received && ["brouillon", "finalise", "envoye", "accepte", "expire", "refuse"].includes(c.quote_state ?? "");
   return (
     <>
       <EarlyWorkPanel c={c} />

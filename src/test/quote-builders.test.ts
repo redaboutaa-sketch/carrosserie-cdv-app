@@ -94,6 +94,7 @@ describe("remise et assurance", () => {
     const insurance = { name: "Assureur fictif", claim_number: "S-2", deductible: 50, covered: 70 };
     let s = quoteDemo(empty, "save", null, input({ case_id: cases[0]!.id, insurance }), now, cases);
     const id = s.quotes[0]!.id;
+    s = quoteDemo(s, "finalize", id, {}, now, cases);
     s = quoteDemo(s, "accept", id, { method: "Signature" }, now, cases);
     s = quoteDemo(s, "invoice", id, {}, now, cases);
     expect(s.invoices[0]?.insurance).toEqual(insurance);

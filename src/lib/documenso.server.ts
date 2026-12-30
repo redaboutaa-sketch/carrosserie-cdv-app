@@ -8,21 +8,26 @@
  *  - DOCUMENSO_API_KEY           (jeton de l'équipe Documenso)
  *  - DOCUMENSO_WEBHOOK_SECRET    (reçu dans l'en-tête X-Documenso-Secret)
  *  - DOCUMENSO_SYNC_SECRET       (appel du contrôle périodique)
- *  - DOCUMENSO_EMAIL_CODE=true   (facultatif : code à usage unique envoyé au signataire ; exige un SMTP dans Documenso)
+ *  - DOCUMENSO_LIVE=true         (envois commerciaux ; sinon seules les adresses de test ci-dessous sont acceptées)
+ *  - DOCUMENSO_TEST_RECIPIENTS   (adresses autorisées en mode test, séparées par des virgules)
+ *
+ * Le code à usage unique envoyé par Documenso au signataire est toujours exigé : Documenso doit disposer d’un SMTP.
  */
 import { timingSafeEqual, createHash } from "node:crypto";
 import { z } from "zod";
 import type { SignatureSlot } from "@/lib/quote-pdf";
 
-export type DocumensoConfig = { apiUrl: string; apiKey: string; webhookSecret: string; syncSecret: string; emailCode: boolean };
+export type DocumensoConfig = { apiUrl: string; apiKey: string; webhookSecret: string; syncSecret: string; live: boolean; testRecipients: string[] };
 
 export function documensoConfig(): DocumensoConfig | null {
   const apiUrl = (process.env["DOCUMENSO_API_URL"] ?? "").replace(/\/+$/, "");
   const apiKey = process.env["DOCUMENSO_API_KEY"] ?? "";
   const webhookSecret = process.env["DOCUMENSO_WEBHOOK_SECRET"] ?? "";
   if (process.env["DOCUMENSO_ENABLED"] !== "true" || !apiUrl || !apiKey || webhookSecret.length < 32) return null;
-  return { apiUrl, apiKey, webhookSecret, syncSecret: process.env["DOCUMENSO_SYNC_SECRET"] ?? "", emailCode: process.env["DOCUMENSO_EMAIL_CODE"] === "true" };
+  return { apiUrl, apiKey, webhookSecret, syncSecret: process.env["DOCUMENSO_SYNC_SECRET"] ?? "", live: process.env["DOCUMENSO_LIVE"] === "true", testRecipients: (process.env["DOCUMENSO_TEST_RECIPIENTS"] ?? "").toLowerCase().split(",").map((v) => v.trim()).filter(Boolean) };
 }
+/** Tant que les envois commerciaux ne sont pas activés, aucun vrai client ne peut être contacté. */
+export const recipientAllowed = (c: DocumensoConfig, email: string) => c.live || c.testRecipients.includes(email.trim().toLowerCase());
 
 /** Comparaison en temps constant ; un secret attendu vide ne valide jamais rien. */
 export function sameSecret(received: string | null, expected: string) {
@@ -52,6 +57,7 @@ const recipientSchema = z.object({
   signedAt: z.string().nullish(),
   expiresAt: z.string().nullish(),
   rejectionReason: z.string().nullish(),
+  authOptions: z.object({ accessAuth: z.array(z.string()).nullish() }).nullish(),
 });
 const envelopeSchema = z.object({
   id: z.string(),
@@ -116,7 +122,8 @@ export function documensoClient(config: DocumensoConfig, fetcher: typeof fetch =
             {
               ...input.signer,
               role: "SIGNER",
-              ...(config.emailCode ? { accessAuth: ["TWO_FACTOR_AUTH"] } : {}),
+              // Sans le code reçu à cette adresse, Documenso refuse la signature.
+              accessAuth: ["TWO_FACTOR_AUTH"],
               fields: [
                 { type: "SIGNATURE", page: input.slot.page, ...input.slot.signature },
                 { type: "DATE", page: input.slot.page, ...input.slot.date },
@@ -148,6 +155,20 @@ export function documensoClient(config: DocumensoConfig, fetcher: typeof fetch =
     signed: (itemId: string) => file(`/envelope/item/${id(itemId)}/download?version=signed`),
     certificate: (envelopeId: string) => file(`/envelope/${id(envelopeId)}/certificate/download`),
     auditLog: (envelopeId: string) => file(`/envelope/${id(envelopeId)}/audit-log/download`),
+    /** Date à laquelle ce signataire a saisi le code reçu par e-mail, d’après le journal de Documenso ; `null` si aucun code n’a été validé. */
+    async codeValidated(envelopeId: string, signer: { id: number; email: string }) {
+      const page = z.object({ data: z.array(z.object({ type: z.string(), createdAt: z.string(), data: z.unknown() })), totalPages: z.number() });
+      for (let n = 1; n <= 20; n++) {
+        const log = await json(page, await call("GET", `/envelope/${id(envelopeId)}/audit-log?page=${n}&perPage=100&orderByColumn=createdAt&orderByDirection=desc`));
+        const found = log.data.find((e) => {
+          const d = z.object({ recipientId: z.number(), recipientEmail: z.string(), method: z.string().optional() }).safeParse(e.data);
+          return e.type === "DOCUMENT_ACCESS_AUTH_2FA_VALIDATED" && d.success && d.data.recipientId === signer.id && d.data.recipientEmail.toLowerCase() === signer.email.toLowerCase() && d.data.method === "email";
+        });
+        if (found) return found.createdAt;
+        if (n >= log.totalPages) return null;
+      }
+      return null;
+    },
     signingUrl: (token: string) => `${new URL(config.apiUrl).origin}/sign/${id(token)}`,
   };
 }

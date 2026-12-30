@@ -9,7 +9,7 @@ export const signatureSetup = createServerFn({ method: "GET" })
   .middleware([requireStaff])
   .handler(async () => {
     const config = documensoConfig();
-    return { enabled: !!config, emailCode: !!config?.emailCode };
+    return { enabled: !!config, test: !!config && !config.live };
   });
 
 export const sendQuoteForSignature = createServerFn({ method: "POST" })

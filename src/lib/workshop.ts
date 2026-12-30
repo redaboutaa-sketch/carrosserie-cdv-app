@@ -96,7 +96,7 @@ export const defaultPlanning: PlanningSettings = {
   workstations: [],
 };
 /** État du devis initial du dossier, calculé par la base (`quote_state`). */
-export type QuoteState = "aucun" | "brouillon" | "envoye" | "expire" | "refuse" | "annule" | "accepte";
+export type QuoteState = "aucun" | "brouillon" | "finalise" | "envoye" | "expire" | "refuse" | "annule" | "accepte";
 export type Case = {
   id: string;
   quote_state?: QuoteState;
@@ -259,7 +259,7 @@ export const isPresent = (c: Pick<Case, "reception_origin" | "returned_at">) => 
 export const isExpected = (c: Pick<Case, "reception_origin" | "returned_at" | "closed_at">) => !isReceived(c) && !c.returned_at && !c.closed_at;
 export const quoteAccepted = (c: Pick<Case, "quote_state">) => c.quote_state === "accepte";
 const beforeReception: Record<QuoteState, string> = {
-  aucun: "Devis à préparer", annule: "Devis à préparer", brouillon: "Devis en préparation", envoye: "En attente d’acceptation", expire: "Devis expiré", refuse: "Devis refusé", accepte: "Réception à planifier",
+  aucun: "Devis à préparer", annule: "Devis à préparer", brouillon: "Devis en préparation", finalise: "Devis en préparation", envoye: "En attente d’acceptation", expire: "Devis expiré", refuse: "Devis refusé", accepte: "Réception à planifier",
 };
 /** Même définition que `case_status` dans la base. Tous les travaux finis, le véhicule n’est prêt qu’après un contrôle conforme. */
 export function caseStatus(c: Case, tasks: Task[]): string {

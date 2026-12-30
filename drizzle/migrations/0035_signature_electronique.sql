@@ -1,4 +1,5 @@
 -- Signature électronique des devis (Documenso). Ajouts uniquement : aucune donnée existante n'est modifiée.
+-- S'applique avec la migration 0036, qui ajoute l'étape « Finalisé » et le PDF figé.
 -- La base reste seule juge de l'accord : un devis n'est accepté qu'avec le PDF signé archivé, pour sa version exacte.
 
 -- 1. Demandes de signature et journal.
@@ -33,8 +34,10 @@ CREATE TABLE public.signature_requests (
   original_path text, original_sha256 text CHECK (original_sha256 ~ '^[0-9a-f]{64}$'),
   signed_path text, signed_sha256 text CHECK (signed_sha256 ~ '^[0-9a-f]{64}$'),
   certificate_path text, certificate_sha256 text CHECK (certificate_sha256 ~ '^[0-9a-f]{64}$'),
+  -- Code à usage unique validé par le signataire, relevé dans le journal de Documenso.
+  verified_at timestamptz,
   audit_path text, audit_sha256 text CHECK (audit_sha256 ~ '^[0-9a-f]{64}$'),
-  CHECK (status <> 'accepte' OR (signed_at IS NOT NULL AND accepted_at IS NOT NULL AND signed_path IS NOT NULL AND signed_sha256 IS NOT NULL AND audit_path IS NOT NULL AND certificate_path IS NOT NULL))
+  CHECK (status <> 'accepte' OR (signed_at IS NOT NULL AND accepted_at IS NOT NULL AND signed_path IS NOT NULL AND signed_sha256 IS NOT NULL AND audit_path IS NOT NULL AND certificate_path IS NOT NULL AND verified_at IS NOT NULL))
 );
 -- Une seule demande vivante par devis : c'est la protection contre les doubles envois.
 CREATE UNIQUE INDEX signature_requests_active_idx ON public.signature_requests(quote_id) WHERE status IN ('preparation','envoye','consulte','signe');
@@ -101,8 +104,10 @@ BEGIN
   SELECT * INTO c FROM public.cases WHERE id = v_case FOR UPDATE;
   SELECT * INTO q FROM public.quotes WHERE id = p_quote FOR UPDATE;
   IF q.id IS NULL THEN RAISE EXCEPTION 'Devis introuvable'; END IF;
-  IF q.status NOT IN ('Brouillon', 'Envoyé') THEN RAISE EXCEPTION 'Un devis « % » ne s’envoie pas en signature', q.status; END IF;
+  IF q.status = 'Brouillon' THEN RAISE EXCEPTION 'Finalisez le devis avant de l’envoyer pour signature'; END IF;
+  IF q.status NOT IN ('Finalisé', 'Envoyé') THEN RAISE EXCEPTION 'Un devis « % » ne s’envoie pas en signature', q.status; END IF;
   IF q.external_reference <> '' THEN RAISE EXCEPTION 'Un devis fait dans un autre logiciel ne s’envoie pas en signature'; END IF;
+  IF q.final_sha256 = '' THEN RAISE EXCEPTION 'Ce devis a été envoyé avant l’étape de finalisation : préparez une nouvelle version'; END IF;
   IF c.returned_at IS NOT NULL OR c.closed_at IS NOT NULL THEN RAISE EXCEPTION 'Ce dossier est clos'; END IF;
   v_missing := public.company_missing_fields();
   IF array_length(v_missing, 1) > 0 THEN RAISE EXCEPTION 'Informations de l’entreprise à compléter : %', array_to_string(v_missing, ', '); END IF;
@@ -160,6 +165,7 @@ END $$;
 CREATE FUNCTION public.signature_prepared(p_id uuid, p_envelope text, p_item text, p_path text, p_sha256 text) RETURNS void LANGUAGE plpgsql SECURITY DEFINER SET search_path = public AS $$
 BEGIN
   IF NOT EXISTS(SELECT 1 FROM storage.objects WHERE bucket_id = 'archives' AND name = p_path) THEN RAISE EXCEPTION 'Original non archivé'; END IF;
+  IF p_sha256 IS DISTINCT FROM (SELECT q.final_sha256 FROM public.quotes q JOIN public.signature_requests r ON r.quote_id = q.id WHERE r.id = p_id) THEN RAISE EXCEPTION 'Le document envoyé n’est pas la version finalisée du devis'; END IF;
   UPDATE public.signature_requests SET envelope_id = p_envelope, envelope_item_id = p_item, original_path = p_path, original_sha256 = p_sha256 WHERE id = p_id AND status = 'preparation';
   IF NOT FOUND THEN RAISE EXCEPTION 'Cette demande n’est plus en préparation'; END IF;
 END $$;
@@ -170,7 +176,7 @@ BEGIN
   UPDATE public.signature_requests SET status = 'envoye', recipient_id = p_recipient, expires_at = p_expires, sent_at = now(), synced_at = now(), error = left(coalesce(p_note, ''), 500)
     WHERE id = p_id AND status = 'preparation' AND envelope_id IS NOT NULL RETURNING * INTO r;
   IF r.id IS NULL THEN RAISE EXCEPTION 'Cette demande n’est plus en préparation'; END IF;
-  UPDATE public.quotes SET status = 'Envoyé', sent_at = now(), sent_by = r.created_by, send_origin = 'documenso', send_status = 'Envoyé', send_error = '' WHERE id = r.quote_id AND status IN ('Brouillon', 'Envoyé');
+  UPDATE public.quotes SET status = 'Envoyé', sent_at = now(), sent_by = r.created_by, send_origin = 'documenso', send_status = 'Envoyé', send_error = '' WHERE id = r.quote_id AND status IN ('Finalisé', 'Envoyé');
   INSERT INTO public.signature_events(request_id, source, title, actor_id) VALUES (r.id, 'application', 'Envoyé pour signature' || coalesce(' · ' || nullif(p_note, ''), ''), r.created_by);
   INSERT INTO public.events(case_id, actor_id, title) VALUES (r.case_id, r.created_by, 'Devis ' || r.quote_number || ' envoyé pour signature · accord du client attendu');
 END $$;
@@ -250,7 +256,8 @@ BEGIN
   v_why := CASE
     WHEN r.envelope_id IS NULL OR p_data->>'envelope_id' IS DISTINCT FROM r.envelope_id OR p_data->>'external_id' IS DISTINCT FROM r.id::text THEN 'le document signé n’est pas celui de cette demande'
     WHEN r.recipient_id IS NOT NULL AND (p_data->>'recipient_id')::bigint IS DISTINCT FROM r.recipient_id OR lower(btrim(coalesce(p_data->>'signer_email', ''))) <> r.signer_email THEN 'le signataire n’est pas le destinataire prévu'
-    WHEN p_data->>'original_sha256' IS DISTINCT FROM r.original_sha256 THEN 'le document original a changé'
+    WHEN p_data->>'verified_at' IS NULL THEN 'le code de vérification reçu par e-mail n’a pas été validé'
+    WHEN p_data->>'original_sha256' IS DISTINCT FROM r.original_sha256 OR r.original_sha256 IS DISTINCT FROM q.final_sha256 THEN 'le document original a changé'
     WHEN r.status NOT IN ('preparation', 'envoye', 'consulte', 'signe') THEN 'la demande était annulée ou close'
     WHEN q.status <> 'Envoyé' THEN 'le devis est « ' || q.status || ' »'
     WHEN q.version <> r.quote_version OR q.number <> r.quote_number OR public.document_ttc(q.lines, q.vat_rate) <> r.amount THEN 'la version signée n’est pas la version actuelle du devis'
@@ -258,7 +265,7 @@ BEGIN
     WHEN v_at < r.created_at OR v_at > now() + interval '5 minutes' THEN 'la date de signature est incohérente'
     WHEN (v_at AT TIME ZONE 'Europe/Paris')::date > public.quote_valid_until(q) THEN 'le devis avait dépassé ses 30 jours de validité' END;
 
-  UPDATE public.signature_requests SET status = CASE WHEN v_why IS NULL THEN 'accepte' ELSE 'a_verifier' END, error = coalesce('Signature non retenue : ' || v_why, ''), signed_at = v_at, accepted_at = CASE WHEN v_why IS NULL THEN now() END, synced_at = now(),
+  UPDATE public.signature_requests SET status = CASE WHEN v_why IS NULL THEN 'accepte' ELSE 'a_verifier' END, error = coalesce('Signature non retenue : ' || v_why, ''), signed_at = v_at, verified_at = (p_data->>'verified_at')::timestamptz, accepted_at = CASE WHEN v_why IS NULL THEN now() END, synced_at = now(),
     signed_path = p_data->>'signed_path', signed_sha256 = p_data->>'signed_sha256', certificate_path = p_data->>'certificate_path', certificate_sha256 = p_data->>'certificate_sha256', audit_path = p_data->>'audit_path', audit_sha256 = p_data->>'audit_sha256' WHERE id = r.id;
   IF v_why IS NOT NULL THEN
     INSERT INTO public.signature_events(request_id, source, title) VALUES (r.id, 'controle', 'Signature non retenue · ' || v_why);
@@ -314,7 +321,7 @@ CREATE FUNCTION public.signature_counts() RETURNS jsonb LANGUAGE plpgsql STABLE 
 BEGIN
   IF auth.uid() IS NULL OR NOT public.is_office() THEN RAISE EXCEPTION 'Accès réservé'; END IF;
   RETURN (SELECT jsonb_build_object(
-    'a_envoyer', count(*) FILTER (WHERE q.status = 'Brouillon' AND s.state IN ('', 'annule') AND public.quote_valid_until(q) >= (now() AT TIME ZONE 'Europe/Paris')::date),
+    'a_envoyer', count(*) FILTER (WHERE q.status = 'Finalisé' AND s.state IN ('', 'annule') AND public.quote_valid_until(q) >= (now() AT TIME ZONE 'Europe/Paris')::date),
     'en_attente', count(*) FILTER (WHERE s.state IN ('preparation', 'envoye', 'consulte', 'signe')),
     'signes', count(*) FILTER (WHERE s.state = 'accepte'), 'refuses', count(*) FILTER (WHERE s.state = 'refuse'),
     'expires', count(*) FILTER (WHERE s.state = 'expire'), 'erreurs', count(*) FILTER (WHERE s.state IN ('erreur', 'a_verifier')))

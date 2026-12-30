@@ -75,7 +75,7 @@ export function ReceptionGate({ c, f, next, planning, quote }: { c: Case; f: Fac
         <div><dt>Devis</dt><dd>{q ? `${q.number}${q.version > 1 ? ` · version ${q.version}` : ""}` : c.quote_reference || "Aucun"}</dd></div>
         {q?.amount != null && <div><dt>Montant TTC</dt><dd>{eur(q.amount)}</dd></div>}
         {ok ? <div><dt>Accepté le</dt><dd>{c.quote_validated_at ? new Date(c.quote_validated_at).toLocaleDateString("fr-FR") : "—"}{q?.accepted_name ? ` par ${q.accepted_name}` : ""}</dd></div>
-          : q && ["envoye", "brouillon"].includes(state) && <div><dt>Valable jusqu’au</dt><dd>{new Date(`${q.valid_until}T12:00:00`).toLocaleDateString("fr-FR")}</dd></div>}
+          : q && ["envoye", "finalise", "brouillon"].includes(state) && <div><dt>Valable jusqu’au</dt><dd>{new Date(`${q.valid_until}T12:00:00`).toLocaleDateString("fr-FR")}</dd></div>}
         <div><dt>Réception</dt><dd>{slot === "confirme" ? `Confirmée · ${visitLabel(c.reception_at!)}` : slot === "provisoire" ? `Provisoire · ${visitLabel(c.reception_at!)}` : slot === "bloque" ? `Rendez-vous bloqué · ${visitLabel(c.reception_at!)}` : ok ? "À planifier" : "Impossible pour l’instant"}</dd></div>
         {c.estimate_at && <div><dt>Estimation</dt><dd>{visitLabel(c.estimate_at)}</dd></div>}
       </dl>

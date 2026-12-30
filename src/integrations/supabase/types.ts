@@ -922,6 +922,7 @@ export type Database = {
           id: string
           insurance: NonNullable<Json>
           lines: NonNullable<Json>
+          mileage: number | null
           quote_id: string | null
           template: string
           updated_at: string
@@ -940,6 +941,7 @@ export type Database = {
           id?: string
           insurance?: NonNullable<Json>
           lines: NonNullable<Json>
+          mileage?: number | null
           quote_id?: string | null
           template?: string
           updated_at?: string
@@ -957,6 +959,7 @@ export type Database = {
           id?: string
           insurance?: NonNullable<Json>
           lines?: NonNullable<Json>
+          mileage?: number | null
           quote_id?: string | null
           template?: string
           updated_at?: string
@@ -1032,6 +1035,7 @@ export type Database = {
           issued_by: string | null
           issuer: NonNullable<Json>
           lines: NonNullable<Json>
+          mileage: number | null
           number: string
           quote_id: string | null
           template: string
@@ -1050,6 +1054,7 @@ export type Database = {
           issued_by?: string | null
           issuer?: NonNullable<Json>
           lines: NonNullable<Json>
+          mileage?: number | null
           number?: string
           quote_id?: string | null
           template?: string
@@ -1067,6 +1072,7 @@ export type Database = {
           issued_by?: string | null
           issuer?: NonNullable<Json>
           lines?: NonNullable<Json>
+          mileage?: number | null
           number?: string
           quote_id?: string | null
           template?: string
@@ -1663,6 +1669,65 @@ export type Database = {
           },
         ]
       }
+      retention_policies: {
+        Row: {
+          basis: string
+          kind: string
+          label: string
+          validated_at: string | null
+          validated_by: string | null
+          years: number
+        }
+        ComputedFields: never
+        Insert: {
+          basis?: string
+          kind: string
+          label: string
+          validated_at?: string | null
+          validated_by?: string | null
+          years: number
+        }
+        Update: {
+          basis?: string
+          kind?: string
+          label?: string
+          validated_at?: string | null
+          validated_by?: string | null
+          years?: number
+        }
+        Relationships: []
+      }
+      legal_holds: {
+        Row: {
+          case_id: string
+          created_at: string
+          created_by: string
+          id: string
+          reason: string
+          released_at: string | null
+          released_by: string | null
+        }
+        ComputedFields: never
+        Insert: {
+          case_id: string
+          created_at?: string
+          created_by: string
+          id?: string
+          reason: string
+          released_at?: string | null
+          released_by?: string | null
+        }
+        Update: {
+          case_id?: string
+          created_at?: string
+          created_by?: string
+          id?: string
+          reason?: string
+          released_at?: string | null
+          released_by?: string | null
+        }
+        Relationships: []
+      }
       quotes: {
         Row: {
           accepted_amount: number | null
@@ -1683,12 +1748,18 @@ export type Database = {
           customer_name: string
           expiry_notified: boolean
           external_reference: string
+          final_path: string
+          final_sha256: string
+          final_slot: Json | null
+          finalized_at: string | null
+          finalized_by: string | null
           id: string
           insurance: NonNullable<Json>
           kind: string
           lines: NonNullable<Json>
           number: string
           previous_id: string | null
+          quote_valid_until: string | null
           send_attempt_id: string | null
           send_attempted_at: string | null
           send_error: string
@@ -1697,13 +1768,12 @@ export type Database = {
           send_status: string
           sent_at: string | null
           sent_by: string | null
+          signature_state: string | null
           status: string
           template: string
           vat_rate: number
           vehicle: string
           version: number
-          quote_valid_until: string | null
-          signature_state: string | null
         }
         ComputedFields: "quote_valid_until" | "signature_state"
         Insert: {
@@ -1725,6 +1795,11 @@ export type Database = {
           customer_name: string
           expiry_notified?: boolean
           external_reference?: string
+          final_path?: string
+          final_sha256?: string
+          final_slot?: Json | null
+          finalized_at?: string | null
+          finalized_by?: string | null
           id?: string
           insurance?: NonNullable<Json>
           kind?: string
@@ -1764,6 +1839,11 @@ export type Database = {
           customer_name?: string
           expiry_notified?: boolean
           external_reference?: string
+          final_path?: string
+          final_sha256?: string
+          final_slot?: Json | null
+          finalized_at?: string | null
+          finalized_by?: string | null
           id?: string
           insurance?: NonNullable<Json>
           kind?: string
@@ -1946,6 +2026,7 @@ export type Database = {
           signer_name: string
           status: string
           synced_at: string | null
+          verified_at: string | null
         }
         Insert: {
           accepted_at?: string | null
@@ -1980,6 +2061,7 @@ export type Database = {
           signer_name: string
           status?: string
           synced_at?: string | null
+          verified_at?: string | null
         }
         Update: {
           accepted_at?: string | null
@@ -2014,6 +2096,7 @@ export type Database = {
           signer_name?: string
           status?: string
           synced_at?: string | null
+          verified_at?: string | null
         }
         Relationships: [
           {
@@ -3105,6 +3188,13 @@ export type Database = {
         }
         Returns: string
       }
+      quote_finalization: { Args: { p_quote: string }; Returns: Json }
+      quote_finalized: {
+        Args: { p_actor: string; p_key: string; p_path: string; p_quote: string; p_sha256: string; p_slot: Json }
+        Returns: undefined
+      }
+      save_retention: { Args: { p_basis: string; p_kind: string; p_validated: boolean; p_years: number }; Returns: undefined }
+      set_legal_hold: { Args: { p_case: string; p_reason: string }; Returns: undefined }
       quote_action: {
         Args: { p_action: string; p_data: Json; p_id: string }
         Returns: string

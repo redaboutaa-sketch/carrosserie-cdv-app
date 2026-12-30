@@ -2,7 +2,7 @@
 import { createClient } from "@supabase/supabase-js";
 import { beforeAll, describe, expect, it } from "vitest";
 import type { Role } from "@/lib/workshop";
-import { accord, openCase, receive, receivedCase } from "./flow";
+import { accord, openCase, receive, receivedCase, finalize } from "./flow";
 
 const URL = process.env["SUPABASE_IT_URL"] ?? "";
 const ANON = process.env["SUPABASE_IT_ANON_KEY"] ?? "";
@@ -36,7 +36,7 @@ describe.skipIf(!(URL && ANON && SERVICE))("décisions métier", { timeout: 30_0
     by[w].rpc("authorize_early_work", { p_case: c, p_data: { method: "Téléphone", obtained_at: new Date().toISOString(), collected_by: ids.accueil, notes: "60 € maximum", ...patch } });
   const quote = async (c: string, price = 100, insurance?: object) =>
     ok(await by.administratif.rpc("quote_action", { p_action: "save", p_id: null, p_data: { case_id: c, customer_name: "Client Fictif", vat_rate: 20, lines: [{ kind: "Main-d’œuvre", label: "Réparation fictive", qty: 1, unit_price: price }], ...(insurance ? { insurance } : {}) } })) as string;
-  const agree = async (c: string, id: string) => ok(await q("administratif", id, "accept", await accord(c)));
+  const agree = async (c: string, id: string) => ok(await q("administratif", await finalize(id), "accept", await accord(c)));
   const q = (w: Who, id: string, action: string, data: object = {}) => by[w].rpc("quote_action", { p_action: action, p_id: id, p_data: data });
   const giveBack = async (w: Who, c: string) => by[w].rpc("case_action", { p_action: "return", p_id: c, p_data: {} });
   const billing = async (w: Who, c: string) => ok(await by[w].rpc("case_billing", { p_case: c })) as Record<string, unknown>;

@@ -6,11 +6,11 @@ import { toast } from "sonner";
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
 import { DEMO_BUILD } from "@/lib/demo";
 import { supabase } from "@/lib/supabase";
-import { documentBlob } from "@/lib/quote-pdf";
 import { quoteValidUntil, totals, type CompanyInfo, type Quote } from "@/lib/quotes";
 import { signatureActive, signatureFilters, signatureLabel, signatureWaiting, type SignatureFilter, type SignatureRequest } from "@/lib/signature";
 import { cancelQuoteSignature, refreshQuoteSignature, remindQuoteSignature, sendQuoteForSignature, signatureSetup } from "@/lib/signature.functions";
 import { PdfPreviewButton } from "./pdf-preview";
+import { quoteBlob } from "./quote-finalize";
 import { ReasonDialog } from "./pilotage/reason-dialog";
 import { useQuotes } from "./quotes-provider";
 import { useWorkshop } from "./workshop-provider";
@@ -95,7 +95,7 @@ export function SignaturePanel({ q, sendable, issuer }: { q: Quote; sendable: bo
   return (
     <div className="quote-review" data-testid="signature-panel">
       <div className="quote-review-head">
-        <b>Signature en ligne</b>
+        <b>Signature en ligne{setup?.test ? " · mode test" : ""}</b>
         {last && <span className={`quote-status ${last.status === "accepte" ? "s-Accepté" : ["refuse", "expire", "erreur", "a_verifier"].includes(last.status) ? "s-Refusé" : ""}`}>{late ? "Lien expiré" : signatureLabel(last.status)}</span>}
       </div>
       {last ? (
@@ -105,6 +105,7 @@ export function SignaturePanel({ q, sendable, issuer }: { q: Quote; sendable: bo
             {last.sent_at && ` · envoyé le ${at(last.sent_at)}`}
             {last.opened_at && ` · consulté le ${at(last.opened_at)}`}
             {last.signed_at && ` · signé le ${at(last.signed_at)}`}
+            {last.verified_at && ` · code e-mail validé le ${at(last.verified_at)}`}
             {last.accepted_at && ` · accepté le ${at(last.accepted_at)}`}
             {signatureWaiting(last.status) && last.expires_at && ` · lien valable jusqu’au ${at(last.expires_at)}`}
             {last.reminded_at && ` · relancé le ${at(last.reminded_at)}`}
@@ -148,7 +149,7 @@ export function SignaturePanel({ q, sendable, issuer }: { q: Quote; sendable: bo
         </details>
       )}
       {history.isError && <p className="warning-text">L’état de la signature est momentanément inaccessible.</p>}
-      {dialog === "send" && <ConfirmSend q={q} issuer={issuer} emailCode={!!setup?.emailCode} busy={busy} close={() => setDialog(null)} confirm={(input) => action.mutate(() => send({ data: input }), { onSettled: () => setDialog(null) })} />}
+      {dialog === "send" && <ConfirmSend q={q} issuer={issuer} busy={busy} close={() => setDialog(null)} confirm={(input) => action.mutate(() => send({ data: input }), { onSettled: () => setDialog(null) })} />}
       {dialog === "cancel" && last && (
         <ReasonDialog title="Annuler la demande de signature" description="Le lien envoyé au client ne permettra plus de signer. Le devis lui-même n’est pas annulé." label="Motif" confirm="Annuler la demande" suggestions={["Erreur dans le devis", "Demande du client", "Accord reçu autrement"]} busy={busy}
           onConfirm={(reason) => action.mutateAsync(() => cancel({ data: { id: last.id, reason } })).then((r) => r.ok, () => false)} close={() => setDialog(null)} />
@@ -157,7 +158,7 @@ export function SignaturePanel({ q, sendable, issuer }: { q: Quote; sendable: bo
   );
 }
 
-function ConfirmSend({ q, issuer, emailCode, busy, close, confirm }: { q: Quote; issuer: CompanyInfo; emailCode: boolean; busy: boolean; close: () => void; confirm: (input: { quoteId: string; email: string; amount: number }) => void }) {
+function ConfirmSend({ q, issuer, busy, close, confirm }: { q: Quote; issuer: CompanyInfo; busy: boolean; close: () => void; confirm: (input: { quoteId: string; email: string; amount: number }) => void }) {
   const [checked, setChecked] = useState(false);
   const ttc = Math.round(totals(q.lines, q.vat_rate).ttc * 100) / 100;
   const rows: [string, string][] = [
@@ -167,16 +168,16 @@ function ConfirmSend({ q, issuer, emailCode, busy, close, confirm }: { q: Quote;
     ["Véhicule", q.vehicle],
     ["Montant TTC", euros(ttc)],
     ["Valable jusqu’au", quoteValidUntil(q).toLocaleDateString("fr-FR")],
-    ["Mode de signature", emailCode ? "Signature en ligne simple, avec code reçu par e-mail" : "Signature en ligne simple, par lien personnel reçu par e-mail"],
+    ["Mode de signature", "Signature en ligne simple, confirmée par un code envoyé à cette adresse"],
   ];
   return (
     <Dialog open onOpenChange={(o) => !o && !busy && close()}>
       <DialogContent className="quote-dialog">
         <DialogTitle>Envoyer pour signature</DialogTitle>
-        <DialogDescription>Vérifiez les informations : le contenu du devis sera figé dès l’envoi.</DialogDescription>
+        <DialogDescription>Vérifiez le destinataire : le client recevra le PDF finalisé, sans autre modification possible.</DialogDescription>
         <table className="quote-lines"><tbody>{rows.map(([k, v]) => <tr key={k}><td>{k}</td><td><b>{v}</b></td></tr>)}</tbody></table>
         <div className="quote-actions">
-          <PdfPreviewButton label="Aperçu du PDF à signer" build={() => documentBlob({ ...q, type: "Devis", date: q.created_at, accepted: null, onSignatureSlot: () => undefined }, issuer)} />
+          <PdfPreviewButton label="Aperçu du PDF à signer" build={() => quoteBlob(q, issuer, false)} />
         </div>
         <label className="quote-review-check"><input type="checkbox" checked={checked} onChange={(e) => setChecked(e.target.checked)} /> J’ai vérifié le devis, le montant et l’adresse e-mail du client.</label>
         <div className="quote-actions">

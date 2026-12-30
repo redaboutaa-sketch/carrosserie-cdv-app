@@ -24,7 +24,7 @@ export function ReadyEmailControl({ caseId, returned }: { caseId: string; return
   const status = c.ready_email_status;
   const statusLabel =
     status === "Envoyé"
-      ? "Accepté par Brevo"
+      ? "E-mail envoyé"
       : status || "Aucun envoi enregistré";
   async function openPreview() {
     setBusy(true);
@@ -57,12 +57,12 @@ export function ReadyEmailControl({ caseId, returned }: { caseId: string; return
         <b>E-mail client · {statusLabel}</b>
         {status === "Envoyé" && (
           <p className="success-text">
-            Accepté par Brevo{c.ready_email_sent_at ? ` le ${new Date(c.ready_email_sent_at).toLocaleString("fr-FR")}` : ""}
+            E-mail envoyé{c.ready_email_sent_at ? ` le ${new Date(c.ready_email_sent_at).toLocaleString("fr-FR")}` : ""}
             {c.ready_email_recipient ? ` pour ${c.ready_email_recipient}` : ""}.
           </p>
         )}
         {status === "Adresse manquante" && <p className="warning-text">Adresse manquante : corrigez la fiche client avant de réessayer.</p>}
-        {status === "Échec" && <p className="warning-text">Échec confirmé : {c.ready_email_error || "Brevo a refusé l’envoi"}.</p>}
+        {status === "Échec" && <p className="warning-text">Échec confirmé : {c.ready_email_error || "Le service d’envoi a refusé l’envoi"}.</p>}
         {status === "Résultat à vérifier" && <p className="warning-text">Résultat à vérifier : aucune relance tant que l’envoi précédent n’est pas confirmé.</p>}
         {status === "En cours" && <p>Envoi en cours ; les doubles clics et relances simultanées sont bloqués.</p>}
         {!status && <p>Le client n’a pas encore été prévenu. L’accueil peut envoyer l’e-mail d’ici.</p>}

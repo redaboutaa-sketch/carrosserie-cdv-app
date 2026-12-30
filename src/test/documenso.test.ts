@@ -1,10 +1,10 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { documensoClient, documensoConfig, sameSecret, type DocumensoConfig } from "@/lib/documenso.server";
+import { documensoClient, documensoConfig, recipientAllowed, sameSecret, type DocumensoConfig } from "@/lib/documenso.server";
 import { createDocument, type DocumentData, type SignatureSlot } from "@/lib/quote-pdf";
 import { signatureActive, signatureLabels } from "@/lib/signature";
 
 const secret = "s".repeat(40);
-const config: DocumensoConfig = { apiUrl: "https://signature.test/api/v2", apiKey: "cle-fictive", webhookSecret: secret, syncSecret: secret, emailCode: false };
+const config: DocumensoConfig = { apiUrl: "https://signature.test/api/v2", apiKey: "cle-fictive", webhookSecret: secret, syncSecret: secret, live: false, testRecipients: ["essai@example.test"] };
 const reply = (status: number, body: unknown = {}) => new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json" } });
 const slot: SignatureSlot = { page: 1, signature: { positionX: 8, positionY: 60, width: 20, height: 4 }, date: { positionX: 31, positionY: 60, width: 13, height: 4 } };
 const input = { externalId: "demande-1", title: "Devis D-1", fileName: "Devis-D-1.pdf", pdf: new Uint8Array([37, 80, 68, 70, 45]), signer: { name: "Client Fictif", email: "client@example.test" }, slot, days: 12 };
@@ -19,7 +19,7 @@ describe("adaptateur Documenso", () => {
     vi.stubEnv("DOCUMENSO_ENABLED", "");
     expect(documensoConfig()).toBeNull();
     vi.stubEnv("DOCUMENSO_ENABLED", "true");
-    expect(documensoConfig()).toMatchObject({ apiUrl: "https://signature.test/api/v2", emailCode: false });
+    expect(documensoConfig()).toMatchObject({ apiUrl: "https://signature.test/api/v2", live: false, testRecipients: [] });
     vi.stubEnv("DOCUMENSO_WEBHOOK_SECRET", "court");
     expect(documensoConfig()).toBeNull();
   });
@@ -40,14 +40,28 @@ describe("adaptateur Documenso", () => {
     expect(payload).toMatchObject({ externalId: "demande-1", meta: { language: "fr", distributionMethod: "NONE", envelopeExpirationPeriod: { unit: "day", amount: 12 } } });
     expect(payload.recipients).toHaveLength(1);
     expect(payload.recipients[0].fields.map((f: { type: string }) => f.type)).toEqual(["SIGNATURE", "DATE"]);
-    expect(payload.recipients[0].accessAuth).toBeUndefined();
+    expect(payload.recipients[0].accessAuth).toEqual(["TWO_FACTOR_AUTH"]);
     expect(Object.values(payload.meta.emailSettings)).not.toContain(true);
   });
 
-  it("demande un code par e-mail seulement si l’option est activée", async () => {
-    const fetcher = vi.fn(async (_url: unknown, _init?: RequestInit) => reply(200, { id: "envelope_1" }));
-    await documensoClient({ ...config, emailCode: true }, fetcher as unknown as typeof fetch).create(input);
-    expect(JSON.parse(String((fetcher.mock.calls[0]![1]!.body as FormData).get("payload"))).recipients[0].accessAuth).toEqual(["TWO_FACTOR_AUTH"]);
+  it("sans activation commerciale, n’accepte que les adresses de test", () => {
+    expect(recipientAllowed(config, " Essai@example.test ")).toBe(true);
+    expect(recipientAllowed(config, "client@example.test")).toBe(false);
+    expect(recipientAllowed({ ...config, testRecipients: [] }, "")).toBe(false);
+    expect(recipientAllowed({ ...config, live: true }, "client@example.test")).toBe(true);
+  });
+
+  it("lit la validation du code dans le journal, pour ce signataire et par e-mail uniquement", async () => {
+    const signer = { id: 7, email: "client@example.test" };
+    const entry = (data: object, type = "DOCUMENT_ACCESS_AUTH_2FA_VALIDATED") => ({ type, createdAt: "2026-12-30T10:00:00.000Z", data: { recipientId: 7, recipientEmail: signer.email, recipientName: "x", method: "email", ...data } });
+    const read = (...pages: object[][]) => {
+      let n = 0;
+      return documensoClient(config, (async () => reply(200, { data: pages[n++], totalPages: pages.length })) as unknown as typeof fetch).codeValidated("e", signer);
+    };
+    expect(await read([entry({})])).toBe("2026-12-30T10:00:00.000Z");
+    expect(await read([entry({}, "DOCUMENT_ACCESS_AUTH_2FA_FAILED")], [entry({})])).toBe("2026-12-30T10:00:00.000Z");
+    for (const data of [{ recipientId: 8 }, { recipientEmail: "autre@example.test" }, { method: "external" }, { method: undefined }]) expect(await read([entry(data)])).toBeNull();
+    expect(await read([])).toBeNull();
   });
 
   it("ne rejoue jamais une écriture, mais reprend une lecture", async () => {

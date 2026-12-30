@@ -2,7 +2,7 @@ import { z } from "zod";
 import type { Case } from "./workshop";
 import type { Registry } from "./registry";
 
-export const quoteStatuses = ["Brouillon", "Envoyé", "Accepté", "Refusé", "Annulé", "Remplacé", "Facturé"] as const;
+export const quoteStatuses = ["Brouillon", "Finalisé", "Envoyé", "Accepté", "Refusé", "Annulé", "Remplacé", "Facturé"] as const;
 export type QuoteStatus = (typeof quoteStatuses)[number];
 export const acceptMethods = ["Signature", "E-mail", "Courrier"] as const;
 /** `vat_rate` : taux de TVA propre à la ligne ; absent sur les anciens documents, qui gardent le taux du document. */
@@ -137,7 +137,14 @@ export type Quote = {
   accepted_name?: string;
   accepted_amount?: number | null;
   closed_reason?: string;
+  /** PDF figé à la finalisation : c’est lui qui est envoyé et signé. */
+  finalized_at?: string | null;
+  final_path?: string;
+  final_sha256?: string;
+  final_slot?: unknown;
 };
+/** Contrôle avant finalisation, calculé par la base. */
+export type QuoteIssue = { code: string; level: "bloquant" | "avertissement"; message: string };
 export type Invoice = {
   id: string;
   number: string;
@@ -154,6 +161,7 @@ export type Invoice = {
   issuer?: CompanyInfo;
   insurance?: Partial<QuoteInsurance>;
   template?: string;
+  mileage?: number | null;
 };
 /** Facture brouillon : sans numéro, entièrement modifiable ; son émission crée la facture définitive. */
 export type InvoiceDraft = {
@@ -168,6 +176,7 @@ export type InvoiceDraft = {
   vat_rate: number;
   insurance?: Partial<QuoteInsurance>;
   template?: string;
+  mileage?: number | null;
   created_at: string;
   updated_at: string;
 };
@@ -180,6 +189,8 @@ export type QuoteInput = {
   vat_rate: number;
   insurance?: QuoteInsurance;
   template?: string;
+  /** Factures seulement. */
+  mileage?: number | null;
 };
 
 export const QUOTE_DAYS = 30;
@@ -189,7 +200,7 @@ export function quoteValidUntil(q: Pick<Quote, "created_at">) {
   return new Date(d.getFullYear(), d.getMonth(), d.getDate() + QUOTE_DAYS, 23, 59, 59);
 }
 /** Un devis accepté à temps reste valable ; seul un devis sans réponse expire. */
-export const quoteExpired = (q: Pick<Quote, "created_at" | "status">, now = Date.now()) => ["Brouillon", "Envoyé"].includes(q.status) && quoteValidUntil(q).getTime() < now;
+export const quoteExpired = (q: Pick<Quote, "created_at" | "status">, now = Date.now()) => ["Brouillon", "Finalisé", "Envoyé"].includes(q.status) && quoteValidUntil(q).getTime() < now;
 export const quoteLabel = (q: Pick<Quote, "created_at" | "status">) => (quoteExpired(q) ? "Expiré" : q.status);
 
 /** Lignes libres toujours disponibles ; les prestations tarifées viennent de la grille (src/lib/rates.ts). */
@@ -261,6 +272,7 @@ export function validateQuote(p: QuoteInput) {
     if (l.vat_rate !== undefined && !(l.vat_rate >= 0 && l.vat_rate <= 100)) throw Error("Taux de TVA invalide");
   const t = totals(p.lines, p.vat_rate);
   if (t.ht < 0) throw Error("Le total du devis ne peut pas être négatif");
+  if (p.mileage != null && !(Number.isInteger(p.mileage) && p.mileage > 0 && p.mileage <= 9_999_999)) throw Error("Kilométrage invalide");
   if (p.template && !documentModels.includes(p.template as DocumentModel)) throw Error("Modèle de document invalide");
   if (p.insurance) {
     if (!(p.insurance.deductible >= 0) || !(p.insurance.covered >= 0)) throw Error("Montant d’assurance invalide");
@@ -278,11 +290,13 @@ export type QuoteState = {
   seq: { quote: number; invoice: number; draft?: number };
   drafts?: InvoiceDraft[];
 };
+/** Relevé du dossier ; 0 signifie « non renseigné ». */
+export const caseMileage = (cases: Pick<Case, "id" | "mileage">[], id: string) => cases.find((c) => c.id === id)?.mileage || null;
 const year = (now: string) => now.slice(0, 4);
 const pad = (n: number) => String(n).padStart(4, "0");
 
-export type QuoteAction = "save" | "accept" | "refuse" | "cancel" | "revise" | "external" | "send" | "invoice";
-export type QuotePayload = Partial<QuoteInput> & { method?: string; proof_path?: string; name?: string; accepted_at?: string; reason?: string; reference?: string; amount?: string };
+export type QuoteAction = "save" | "finalize" | "accept" | "refuse" | "cancel" | "revise" | "external" | "send" | "invoice";
+export type QuotePayload = Partial<QuoteInput> & { method?: string; proof_path?: string; name?: string; accepted_at?: string; reason?: string; reference?: string; amount?: string; /** État du devis relu avant finalisation. */ key?: string };
 export function quoteDemo(
   s: QuoteState,
   action: QuoteAction,
@@ -343,8 +357,13 @@ export function quoteDemo(
       insurance: input.insurance ?? emptyInsurance,
       template: input.template ?? q.template ?? "",
     });
+  } else if (action === "finalize") {
+    if (q.status !== "Brouillon") throw Error(`Ce devis est déjà « ${q.status} »`);
+    q.status = "Finalisé";
+    q.finalized_at = now;
   } else if (action === "accept") {
-    if (q.status !== "Brouillon" && q.status !== "Envoyé")
+    if (q.status === "Brouillon") throw Error("Finalisez le devis avant d’enregistrer l’accord du client");
+    if (q.status !== "Finalisé" && q.status !== "Envoyé")
       throw Error("Ce devis ne peut plus recevoir d’accord");
     if (!acceptMethods.includes(p.method as never)) throw Error("Mode d’acceptation invalide");
     q.status = "Accepté";
@@ -355,28 +374,29 @@ export function quoteDemo(
     q.accepted_name = p.name || q.customer_name;
     q.accepted_amount = totals(q.lines, q.vat_rate).ttc;
   } else if (action === "refuse") {
-    if (q.status !== "Brouillon" && q.status !== "Envoyé")
+    if (!["Brouillon", "Finalisé", "Envoyé"].includes(q.status))
       throw Error("Ce devis ne peut plus être refusé");
     q.status = "Refusé";
   } else if (action === "cancel") {
-    if (!["Brouillon", "Envoyé", "Accepté"].includes(q.status)) throw Error("Ce devis ne peut plus être annulé");
+    if (!["Brouillon", "Finalisé", "Envoyé", "Accepté"].includes(q.status)) throw Error("Ce devis ne peut plus être annulé");
     if ((p.reason ?? "").trim().length < 3) throw Error("Indiquez le motif de l’annulation");
     q.status = "Annulé";
     q.closed_reason = p.reason!;
   } else if (action === "revise") {
     if (["Facturé", "Remplacé"].includes(q.status)) throw Error("Ce devis ne peut plus être révisé");
     const version = (q.version ?? 1) + 1;
-    d.quotes.unshift({ ...structuredClone(q), id: `${q.id}-v${version}`, number: `${q.number.replace(/-V\d+$/, "")}-V${version}`, version, previous_id: q.id, status: "Brouillon", accepted_at: null, accepted_method: null, accepted_by: null, accepted_proof_path: "", accepted_name: "", accepted_amount: null, sent_at: null, send_status: "", created_at: now });
-    if (["Brouillon", "Envoyé", "Accepté"].includes(q.status)) q.status = "Remplacé";
+    d.quotes.unshift({ ...structuredClone(q), id: `${q.id}-v${version}`, number: `${q.number.replace(/-V\d+$/, "")}-V${version}`, version, previous_id: q.id, status: "Brouillon", finalized_at: null, accepted_at: null, accepted_method: null, accepted_by: null, accepted_proof_path: "", accepted_name: "", accepted_amount: null, sent_at: null, send_status: "", created_at: now });
+    if (["Brouillon", "Finalisé", "Envoyé", "Accepté"].includes(q.status)) q.status = "Remplacé";
   } else if (action === "send") {
     if (["Refusé", "Annulé", "Remplacé"].includes(q.status)) throw Error("Un devis refusé, annulé ou remplacé ne peut pas être envoyé");
+    if (q.status === "Brouillon") throw Error("Finalisez le devis avant de l’envoyer");
     if (!q.customer_email.includes("@")) throw Error("Renseignez l’e-mail du client");
     q.sent_at = now;
     q.sent_by = "demo";
     q.send_status = "Mode test";
     q.send_origin = "test";
     q.send_attempted_at = now;
-    if (q.status === "Brouillon") q.status = "Envoyé";
+    if (q.status === "Finalisé") q.status = "Envoyé";
   } else if (action === "invoice") {
     if (d.invoices.some((invoice) => invoice.quote_id === q.id)) return d;
     if (q.status !== "Accepté") throw Error("Seul un devis accepté peut être facturé");
@@ -396,6 +416,7 @@ export function quoteDemo(
       issuer: structuredClone(company),
       insurance: readInsurance(q.insurance),
       template: q.template ?? "",
+      mileage: caseMileage(cases, q.case_id),
     });
     q.status = "Facturé";
   }
@@ -463,6 +484,7 @@ export function draftDemo(
       vat_rate: q.vat_rate,
       insurance: readInsurance(q.insurance),
       template: q.template ?? "",
+      mileage: caseMileage(cases, q.case_id),
       created_at: now,
       updated_at: now,
     };
@@ -481,11 +503,12 @@ export function draftDemo(
       insurance: input.insurance ?? emptyInsurance,
       updated_at: now,
       ...(input.template !== undefined ? { template: input.template } : {}),
+      ...(input.mileage !== undefined ? { mileage: input.mileage } : {}),
     };
     if (!id) {
       const c = cases.find((x) => x.id === input.case_id);
       if (!c) throw Error("Dossier introuvable");
-      const draft: InvoiceDraft = { id: nextId(), case_id: c.id, quote_id: null, vehicle: `${c.brand} ${c.model} · ${c.plate}`, created_at: now, ...fields };
+      const draft: InvoiceDraft = { id: nextId(), case_id: c.id, quote_id: null, vehicle: `${c.brand} ${c.model} · ${c.plate}`, mileage: caseMileage(cases, c.id), created_at: now, ...fields };
       drafts.unshift(draft);
       return { state: d, id: draft.id };
     }
@@ -519,6 +542,7 @@ export function draftDemo(
       issuer: structuredClone(company),
       insurance: readInsurance(draft.insurance),
       template: draft.template ?? "",
+      mileage: draft.mileage ?? null,
     };
     d.invoices.unshift(invoice);
     d.drafts = drafts.filter((x) => x.id !== draft.id);

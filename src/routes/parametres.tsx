@@ -10,6 +10,7 @@ import { useWorkshop } from "@/components/workshop-provider";
 import { useQuotes } from "@/components/quotes-provider";
 import type { CompanyInfo } from "@/lib/quotes";
 import { RatesSettings } from "@/components/rates-settings";
+import { RetentionSettings } from "@/components/retention-settings";
 import { PlanningSettingsForm } from "@/components/planning-settings";
 
 export const Route = createFileRoute("/parametres")({
@@ -17,7 +18,7 @@ export const Route = createFileRoute("/parametres")({
   head: () => ({
     meta: [
       { title: "Paramètres · Carrosserie de Vendeville" },
-      { name: "description", content: "Informations légales de l’atelier, sécurité, e-mails Brevo et SMS simulés." },
+      { name: "description", content: "Informations légales de l’atelier, sécurité, e-mails et SMS simulés." },
       { property: "og:title", content: "Paramètres de votre atelier" },
       { property: "og:description", content: "Votre atelier et les paramètres de notification." },
       { property: "og:type", content: "website" },
@@ -118,6 +119,7 @@ function Settings() {
       <div className="settings-grid">
         <div>
           <CompanySettings />
+          <RetentionSettings />
           <section className="section-card">
             <h2>Notifications client</h2>
             <div className="settings-row">
@@ -126,7 +128,7 @@ function Settings() {
                 <b>E-mail de fin de travaux</b>
                 <p>Envoi automatique après validation du devis et fin de toutes les interventions. Expéditeur : contact@carrosserie-cdv.fr.</p>
               </div>
-              <span className="badge success">Brevo · expéditeur actif</span>
+              <span className="badge success">Activé</span>
             </div>
             <div className="settings-row">
               <FlaskConical size={22} />

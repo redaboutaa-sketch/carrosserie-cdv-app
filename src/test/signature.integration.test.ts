@@ -3,7 +3,8 @@
 import { createClient } from "@supabase/supabase-js";
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { cancelSignature, receiveWebhook, reconcileSignatures, remindSignature, sendForSignature, syncSignature } from "@/lib/signature.server";
-import { accord, openCase, saveQuote } from "./flow";
+import { finalizeQuote } from "@/lib/quote-final.server";
+import { accord, openCase, saveQuote, finalize } from "./flow";
 
 const URL_ = process.env["SUPABASE_IT_URL"] ?? "";
 const ANON = process.env["SUPABASE_IT_ANON_KEY"] ?? "";
@@ -17,10 +18,10 @@ const EMAIL = "client.fictif@example.test";
 const API = "https://documenso.test/api/v2";
 const pdf = (text: string) => new TextEncoder().encode(`%PDF-1.7 ${text}`);
 
-type Fake = { id: string; externalId: string; status: string; original: Uint8Array; recipients: { id: number; email: string; name: string; role: string; token: string; readStatus: string; signingStatus: string; signedAt: string | null; expiresAt: string; rejectionReason: string | null }[] };
+type Fake = { code: "email" | "external" | null; auth: string[]; id: string; externalId: string; status: string; original: Uint8Array; recipients: { id: number; email: string; name: string; role: string; token: string; readStatus: string; signingStatus: string; signedAt: string | null; expiresAt: string; rejectionReason: string | null }[] };
 const docs = new Map<string, Fake>();
 const mails: { to: { email: string }[]; subject: string; htmlContent: string; attachment?: unknown[] }[] = [];
-let down = false, mailStatus = 201, noFiles = false, noCopy = false, seq = 0;
+let down = false, mailStatus = 201, noFiles = false, noCopy = false, noCode = false, seq = 0;
 const json = (v: unknown, status = 200) => new Response(JSON.stringify(v), { status });
 
 async function fakeDocumenso(path: string, init?: RequestInit): Promise<Response> {
@@ -28,7 +29,7 @@ async function fakeDocumenso(path: string, init?: RequestInit): Promise<Response
   const body = typeof init?.body === "string" ? JSON.parse(init.body) : null;
   if (path === "/envelope/create") {
     const form = init!.body as FormData, p = JSON.parse(String(form.get("payload"))), id = `envelope_${run}${++seq}`;
-    docs.set(id, { id, externalId: p.externalId, status: "DRAFT", original: new Uint8Array(await (form.get("files") as File).arrayBuffer()), recipients: [{ id: Date.now() + seq, email: p.recipients[0].email, name: p.recipients[0].name, role: "SIGNER", token: `jeton-${id}`, readStatus: "NOT_OPENED", signingStatus: "NOT_SIGNED", signedAt: null, expiresAt: new Date(Date.now() + p.meta.envelopeExpirationPeriod.amount * 86_400_000).toISOString(), rejectionReason: null }] });
+    docs.set(id, { code: null, auth: noCode ? [] : p.recipients[0].accessAuth, id, externalId: p.externalId, status: "DRAFT", original: new Uint8Array(await (form.get("files") as File).arrayBuffer()), recipients: [{ id: Date.now() + seq, email: p.recipients[0].email, name: p.recipients[0].name, role: "SIGNER", token: `jeton-${id}`, readStatus: "NOT_OPENED", signingStatus: "NOT_SIGNED", signedAt: null, expiresAt: new Date(Date.now() + p.meta.envelopeExpirationPeriod.amount * 86_400_000).toISOString(), rejectionReason: null }] });
     return json({ id });
   }
   const id = body?.envelopeId ?? path.split("/")[2]!.replace("item-", "");
@@ -40,8 +41,9 @@ async function fakeDocumenso(path: string, init?: RequestInit): Promise<Response
   if (path.includes("version=original")) return new Response(d.original as BodyInit);
   if (path.includes("version=signed")) return new Response(pdf(`signé /ByteRange ${d.id}`));
   if (path.includes("/certificate/")) return new Response(pdf(`certificat ${Math.random()}`));
+  if (path.includes("/audit-log?")) return json({ data: [{ type: "DOCUMENT_ACCESS_AUTH_2FA_REQUESTED", createdAt: new Date().toISOString(), data: {} }, ...(d.code ? [{ type: "DOCUMENT_ACCESS_AUTH_2FA_VALIDATED", createdAt: new Date().toISOString(), data: { recipientId: d.recipients[0]!.id, recipientEmail: d.recipients[0]!.email, recipientName: "x", method: d.code } }] : [])], totalPages: 1 });
   if (path.includes("/audit-log/")) return new Response(pdf(`journal ${Math.random()}`));
-  return json({ id: d.id, status: d.status, externalId: d.externalId, completedAt: null, recipients: d.recipients, envelopeItems: [{ id: `item-${d.id}` }] });
+  return json({ id: d.id, status: d.status, externalId: d.externalId, completedAt: null, recipients: d.recipients.map((x) => ({ ...x, authOptions: { accessAuth: d.auth, actionAuth: [] } })), envelopeItems: [{ id: `item-${d.id}` }] });
 }
 
 describe.skipIf(!(URL_ && ANON && SERVICE))("signature électronique des devis", { timeout: 40_000 }, () => {
@@ -51,10 +53,17 @@ describe.skipIf(!(URL_ && ANON && SERVICE))("signature électronique des devis",
     return r.data as NonNullable<T>;
   };
   let n = 0;
+  /** Finalisation réelle : contrôles, PDF et empreinte. */
+  const freeze = async (id: string) => {
+    const { key } = ok(await by.administratif.rpc("quote_finalization", { p_quote: id })) as { key: string };
+    expect(await finalizeQuote(by.administratif, actor, id, key)).toMatchObject({ ok: true });
+    return id;
+  };
+  let actor = "";
   const quote = async (amount = 100) => {
     const c = await openCase(`${run}-${++n}`.toUpperCase());
     const q = await saveQuote(c, [{ kind: "Main-d’œuvre", label: "Réparation fictive", qty: 1, unit_price: amount }], { customer_email: EMAIL }, by.administratif);
-    return { c, q };
+    return { c, q: await freeze(q) };
   };
   const q1 = async (id: string) => ok(await admin().from("quotes").select("*").eq("id", id).single());
   const req = async (quoteId: string) => ok(await admin().from("signature_requests").select("*").eq("quote_id", quoteId).order("created_at", { ascending: false }).limit(1).single());
@@ -67,6 +76,7 @@ describe.skipIf(!(URL_ && ANON && SERVICE))("signature électronique des devis",
   };
   const signs = (d: Fake) => {
     d.status = "COMPLETED";
+    d.code = "email";
     Object.assign(d.recipients[0]!, { readStatus: "OPENED", signingStatus: "SIGNED", signedAt: new Date().toISOString() });
   };
   const gate = async (c: string) => ok(await by.accueil.rpc("reception_gate", { p_case: c })) as { allowed: boolean; code: string };
@@ -82,20 +92,21 @@ describe.skipIf(!(URL_ && ANON && SERVICE))("signature électronique des devis",
       if (url.includes("/__l5e/")) return new Response(null, { status: 404 });
       return real(input, init);
     });
-    for (const [k, v] of Object.entries({ SUPABASE_ADMIN_URL: URL_, SUPABASE_SERVICE_ROLE_KEY: SERVICE, BREVO_API_KEY: "fictive", BREVO_BASE_URL: "https://brevo.test", BREVO_TEST_RECIPIENT: "", DOCUMENSO_ENABLED: "true", DOCUMENSO_API_URL: API, DOCUMENSO_API_KEY: "fictive", DOCUMENSO_WEBHOOK_SECRET: "w".repeat(40) })) vi.stubEnv(k, v);
+    for (const [k, v] of Object.entries({ SUPABASE_ADMIN_URL: URL_, SUPABASE_SERVICE_ROLE_KEY: SERVICE, BREVO_API_KEY: "fictive", BREVO_BASE_URL: "https://brevo.test", BREVO_TEST_RECIPIENT: "", DOCUMENSO_ENABLED: "true", DOCUMENSO_LIVE: "true", DOCUMENSO_API_URL: API, DOCUMENSO_API_KEY: "fictive", DOCUMENSO_WEBHOOK_SECRET: "w".repeat(40) })) vi.stubEnv(k, v);
     ok(await admin().from("company_settings").update({ legal_form: "SAS", capital: "1 €", siret: "00000000000000", vat_number: "FR00", insurance: "Fictive" }).eq("id", 1).select("id"));
     await Promise.all((["administratif", "accueil", "technicien"] as const).map(async (role) => {
       const email = `${role}-${run}@example.test`;
       const { data, error } = await admin().auth.admin.createUser({ email, password: PASSWORD, email_confirm: true, user_metadata: { display_name: `Fictif ${role}` } });
       if (error) throw error;
       ok(await admin().from("user_roles").insert({ user_id: data.user.id, role }).select());
+      if (role === "administratif") actor = data.user.id;
       by[role] = createClient(URL_, ANON, opts);
       const signed = await by[role].auth.signInWithPassword({ email, password: PASSWORD });
       if (signed.error) throw signed.error;
     }));
   }, 60_000);
   beforeEach(() => {
-    down = noFiles = noCopy = false;
+    down = noFiles = noCopy = noCode = false;
     mailStatus = 201;
     mails.length = 0;
     vi.spyOn(console, "error").mockImplementation(() => undefined);
@@ -108,7 +119,8 @@ describe.skipIf(!(URL_ && ANON && SERVICE))("signature électronique des devis",
   it("envoi : e-mail avec lien, original archivé, devis « Envoyé » mais ni accepté ni réceptionnable", async () => {
     const { c, q, r } = await sent();
     expect(r).toMatchObject({ status: "envoye", quote_version: 1, signer_email: EMAIL, amount: 120 });
-    expect(r.original_sha256).toMatch(/^[0-9a-f]{64}$/);
+    // Le client signe l’octet près le PDF figé à la finalisation.
+    expect(r.original_sha256).toBe((await q1(q)).final_sha256);
     expect(await q1(q)).toMatchObject({ status: "Envoyé", accepted_at: null });
     expect(mails).toHaveLength(1);
     expect(mails[0]!.to[0]!.email).toBe(EMAIL);
@@ -141,9 +153,9 @@ describe.skipIf(!(URL_ && ANON && SERVICE))("signature électronique des devis",
     expect((await send(q)).message).toContain("déjà en cours");
     expect(mails).toHaveLength(1);
     const c = await openCase(`${run}-${++n}`.toUpperCase());
-    const nomail = await saveQuote(c, undefined, {}, by.administratif);
+    const nomail = await freeze(await saveQuote(c, undefined, {}, by.administratif));
     expect((await send(nomail, "administratif", 120, "")).message).toContain("e-mail");
-    const old = ok(await admin().from("quotes").insert({ case_id: c, customer_name: "Client Fictif", customer_email: EMAIL, vat_rate: 20, lines: [{ kind: "T1", label: "x", qty: 1, unit_price: 100 }], created_at: new Date(Date.now() - 40 * 86_400_000).toISOString() }).select("id").single()).id as string;
+    const old = ok(await admin().from("quotes").insert({ case_id: c, customer_name: "Client Fictif", customer_email: EMAIL, vat_rate: 20, lines: [{ kind: "T1", label: "x", qty: 1, unit_price: 100 }], status: "Finalisé", finalized_at: new Date().toISOString(), finalized_by: actor, final_path: "x", final_sha256: "a".repeat(64), final_slot: {}, created_at: new Date(Date.now() - 40 * 86_400_000).toISOString() }).select("id").single()).id as string;
     expect((await send(old)).message).toContain("30 jours");
     ok(await by.administratif.rpc("quote_action", { p_action: "cancel", p_id: nomail, p_data: { reason: "Essai" } }));
     expect((await send(nomail)).message).toContain("Annulé");
@@ -208,6 +220,8 @@ describe.skipIf(!(URL_ && ANON && SERVICE))("signature électronique des devis",
     expect((await req(a.q)).status).toBe("annulation");
     expect(await syncSignature(a.r.id)).toBe("annule");
     expect(a.d.status).toBe("CANCELLED");
+    expect((await send(next)).message).toContain("Finalisez le devis");
+    await freeze(next);
     expect(await send(next)).toMatchObject({ ok: true });
     expect((await req(next)).quote_version).toBe(2);
 
@@ -220,6 +234,51 @@ describe.skipIf(!(URL_ && ANON && SERVICE))("signature électronique des devis",
     expect(await q1(b.q)).toMatchObject({ status: "Remplacé", accepted_at: null });
     expect(await gate(b.c)).toMatchObject({ allowed: false });
     expect(await notices(b.c)).toContain("Signature à vérifier");
+  });
+
+  it("code e-mail : exigé à l’envoi, et une signature sans code validé par e-mail ne vaut pas accord", async () => {
+    const { q } = await quote();
+    noCode = true;
+    expect((await send(q)).message).toContain("code de vérification");
+    expect(mails).toHaveLength(0);
+    noCode = false;
+    for (const code of [null, "external"] as const) {
+      const { c, q, r, d } = await sent();
+      signs(d);
+      d.code = code;
+      expect(await syncSignature(r.id)).toBe("a_verifier");
+      expect((await req(q)).error).toContain("code de vérification");
+      expect(await q1(q)).toMatchObject({ status: "Envoyé", accepted_at: null });
+      expect(await gate(c)).toMatchObject({ allowed: false });
+    }
+    const fine = await sent();
+    signs(fine.d);
+    expect(await syncSignature(fine.r.id)).toBe("accepte");
+    expect((await req(fine.q)).verified_at).toBeTruthy();
+  });
+
+  it("mode test : seules les adresses autorisées reçoivent une demande ; le PDF par e-mail ne double pas la signature", async () => {
+    const { q } = await quote();
+    vi.stubEnv("DOCUMENSO_LIVE", "");
+    expect((await send(q)).message).toContain("Mode test");
+    vi.stubEnv("DOCUMENSO_TEST_RECIPIENTS", ` ${EMAIL.toUpperCase()} , autre@example.test`);
+    expect(await send(q)).toMatchObject({ ok: true });
+    vi.stubEnv("DOCUMENSO_LIVE", "true");
+    expect((await by.administratif.rpc("claim_quote_send", { p_quote: q })).error?.message).toContain("en cours de signature");
+    expect(mails).toHaveLength(1);
+  });
+
+  it("brouillon jamais envoyé en signature, relecture périmée refusée, PDF altéré bloqué", async () => {
+    const c = await openCase(`${run}-${++n}`.toUpperCase());
+    const q = await saveQuote(c, undefined, { customer_email: EMAIL }, by.administratif);
+    expect((await send(q)).message).toContain("Finalisez le devis");
+    expect(await finalizeQuote(by.administratif, actor, q, "0".repeat(32))).toMatchObject({ ok: false });
+    expect(await finalizeQuote(by.accueil, actor, q, "0".repeat(32))).toMatchObject({ ok: false });
+    expect(await q1(q)).toMatchObject({ status: "Brouillon", final_path: "" });
+    // Empreinte sans rapport avec le fichier archivé : rien ne part.
+    await finalize(q);
+    expect((await send(q)).message).toContain("empreinte");
+    expect(mails).toHaveLength(0);
   });
 
   it("autre signataire, original modifié ou document d’une autre demande : accord non retenu", async () => {
@@ -268,7 +327,7 @@ describe.skipIf(!(URL_ && ANON && SERVICE))("signature électronique des devis",
     down = true;
     expect(await send(q)).toMatchObject({ ok: false });
     expect(await req(q)).toMatchObject({ status: "erreur" });
-    expect(await q1(q)).toMatchObject({ status: "Brouillon" });
+    expect(await q1(q)).toMatchObject({ status: "Finalisé" });
     down = false;
     mailStatus = 400;
     expect((await send(q)).message).toContain("Brevo");

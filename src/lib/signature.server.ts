@@ -1,11 +1,12 @@
-import { createHash } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Database } from "@/integrations/supabase/types";
 import logoAsset from "@/assets/logo-carrosserie-vendeville.png.asset.json";
 import { accountAdmin } from "@/lib/auth/admin.server";
-import { brevoConfig, brevoHeaders, brevoRecipients, brevoSender, brevoUrl, type BrevoConfig } from "@/lib/brevo.server";
-import { documensoClient, documensoConfig, DocumensoError, type DocumensoClient, type Envelope } from "@/lib/documenso.server";
-import { createDocument, type SignatureSlot } from "@/lib/quote-pdf";
+import { deliver, escapeHtml, MAIL_OFF, mailer, MAX_ATTACHMENT, type Mailer } from "@/lib/mail.server";
+import { documensoClient, documensoConfig, recipientAllowed, DocumensoError, type DocumensoClient, type Envelope } from "@/lib/documenso.server";
+import { finalPdf, sha256 } from "@/lib/quote-final.server";
+import type { SignatureSlot } from "@/lib/quote-pdf";
 import { companySchema, totals, type CompanyInfo, type Quote } from "@/lib/quotes";
 import type { SignatureRequest } from "@/lib/signature";
 
@@ -13,15 +14,11 @@ type Client = SupabaseClient<Database>;
 export type SignatureResult = { ok: boolean; message: string };
 type Claim = { request: SignatureRequest; quote: Quote; issuer: unknown; valid_until: string; days: number };
 
-const sha256 = (bytes: Uint8Array) => createHash("sha256").update(bytes).digest("hex");
 const text = (e: unknown) => (e instanceof Error ? e.message : "Erreur inconnue").slice(0, 400);
 const euros = (n: number) => n.toLocaleString("fr-FR", { style: "currency", currency: "EUR" });
 const frenchDay = (day: string) => day.split("-").reverse().join("/");
-const escapeHtml = (v: string) => v.replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]!);
 const folder = (id: string) => `signatures/${id}`;
 const OFF = "La signature électronique n’est pas activée sur ce serveur.";
-/** Brevo refuse une pièce jointe de 4 Mo ou plus. */
-const MAX_ATTACHMENT = 3_900_000;
 
 async function rpc<T = unknown>(client: Client, name: string, args: object): Promise<T> {
   const { data, error } = await client.rpc(name as never, args as never);
@@ -48,48 +45,33 @@ async function deposit(admin: Client, bucket: "archives" | "dossiers", path: str
 // ---------------------------------------------------------------- E-mails au client
 
 type Mail = { subject: string; intro: string; button?: string; url?: string; outro: string; attachment?: { name: string; bytes: Uint8Array } };
-/** « incertain » : Brevo n’a pas répondu, l’e-mail est peut-être parti. */
-async function sendMail(brevo: BrevoConfig, c: Pick<Claim, "request" | "quote" | "valid_until">, issuer: CompanyInfo, mail: Mail): Promise<"sent" | "uncertain"> {
+/** « incertain » : le service d’envoi n’a pas répondu, l’e-mail est peut-être parti. */
+async function sendMail(mail: Mailer, c: Pick<Claim, "request" | "quote" | "valid_until">, issuer: CompanyInfo, m: Mail, key: string): Promise<"sent" | "uncertain"> {
   const q = c.quote;
   const facts: [string, string][] = [
     ["Devis", q.number],
     ["Véhicule", q.vehicle],
     ["Montant TTC", euros(totals(q.lines, q.vat_rate).ttc)],
-    ...(mail.url ? ([["Valable jusqu’au", frenchDay(c.valid_until)]] as [string, string][]) : []),
+    ...(m.url ? ([["Valable jusqu’au", frenchDay(c.valid_until)]] as [string, string][]) : []),
   ];
-  const contact = [issuer.company_name, issuer.address, brevo.senderEmail].filter(Boolean);
+  const contact = [issuer.company_name, issuer.address, mail.senderEmail].filter(Boolean);
   const html = `<div style="background:#f4f8fa;padding:24px 12px;font-family:Arial,sans-serif;color:#172b3b"><div style="max-width:560px;margin:auto;background:#fff;border-radius:12px;overflow:hidden">
 <div style="background:#071326;padding:18px;text-align:center"><img src="https://app.carrosserie-cdv.fr${logoAsset.url}" alt="${escapeHtml(issuer.company_name)}" width="220" style="max-width:100%;height:auto;color:#fff"></div>
-<div style="padding:26px"><p>Bonjour ${escapeHtml(q.customer_name)},</p><p>${escapeHtml(mail.intro)}</p>
+<div style="padding:26px"><p>Bonjour ${escapeHtml(q.customer_name)},</p><p>${escapeHtml(m.intro)}</p>
 <table style="width:100%;border-collapse:collapse;margin:18px 0">${facts.map(([k, v]) => `<tr><td style="padding:7px 0;color:#526475;border-bottom:1px solid #dce5ec">${k}</td><td style="padding:7px 0;text-align:right;font-weight:bold;border-bottom:1px solid #dce5ec">${escapeHtml(v)}</td></tr>`).join("")}</table>
-${mail.url ? `<p style="text-align:center;margin:26px 0"><a href="${escapeHtml(mail.url)}" style="background:#0078be;color:#fff;text-decoration:none;font-weight:bold;padding:14px 22px;border-radius:8px;display:inline-block">${mail.button}</a></p>` : ""}
-<p style="font-size:14px;color:#526475">${escapeHtml(mail.outro)}</p></div>
+${m.url ? `<p style="text-align:center;margin:26px 0"><a href="${escapeHtml(m.url)}" style="background:#0078be;color:#fff;text-decoration:none;font-weight:bold;padding:14px 22px;border-radius:8px;display:inline-block">${m.button}</a></p>` : ""}
+<p style="font-size:14px;color:#526475">${escapeHtml(m.outro)}</p></div>
 <div style="padding:16px 26px;border-top:1px solid #dce5ec;font-size:12px;color:#526475">${contact.map(escapeHtml).join("<br>")}</div></div></div>`;
-  const plain = [`Bonjour ${q.customer_name},`, mail.intro, facts.map(([k, v]) => `${k} : ${v}`).join("\n"), ...(mail.url ? [`${mail.button} : ${mail.url}`] : []), mail.outro, contact.join("\n")].join("\n\n");
-  let response: Response;
-  try {
-    response = await fetch(brevoUrl(brevo, "smtp/email"), {
-      method: "POST",
-      redirect: "manual",
-      signal: AbortSignal.timeout(20_000),
-      headers: brevoHeaders(brevo, true),
-      body: JSON.stringify({
-        sender: brevoSender(brevo, issuer.company_name),
-        replyTo: { email: brevo.senderEmail, name: issuer.company_name },
-        to: brevoRecipients(brevo, [{ email: c.request.signer_email, name: c.request.signer_name }]),
-        subject: mail.subject,
-        textContent: plain,
-        htmlContent: html,
-        ...(mail.attachment ? { attachment: [{ name: mail.attachment.name, content: Buffer.from(mail.attachment.bytes).toString("base64") }] } : {}),
-        tags: [`signature-${c.request.id}`],
-      }),
-    });
-  } catch {
-    return "uncertain";
-  }
-  // Le corps de la réponse peut contenir l’adresse du client : seul le code est conservé.
-  if (!response.ok) throw new Error(`L’e-mail a été refusé par Brevo (${response.status})`);
-  return "sent";
+  const plain = [`Bonjour ${q.customer_name},`, m.intro, facts.map(([k, v]) => `${k} : ${v}`).join("\n"), ...(m.url ? [`${m.button} : ${m.url}`] : []), m.outro, contact.join("\n")].join("\n\n");
+  const sent = await deliver(mail, {
+    to: { email: c.request.signer_email, name: c.request.signer_name },
+    company: issuer.company_name,
+    subject: m.subject, text: plain, html, attachment: m.attachment,
+    tags: [`signature-${c.request.id}`],
+    key,
+  });
+  if (sent.status === "refused") throw new Error(`L’e-mail n’est pas parti : ${sent.reason}`);
+  return sent.status;
 }
 
 const invitation = (c: Claim, issuer: CompanyInfo, url: string, reminder = false): Mail => ({
@@ -97,7 +79,7 @@ const invitation = (c: Claim, issuer: CompanyInfo, url: string, reminder = false
   intro: reminder ? "Votre devis attend toujours votre réponse. Vous pouvez le consulter, le télécharger, puis le signer ou le refuser en ligne." : "Votre devis est prêt. Vous pouvez le consulter, le télécharger, puis le signer ou le refuser en ligne, depuis un ordinateur ou un téléphone, sans créer de compte.",
   button: "Consulter et signer mon devis",
   url,
-  outro: "Ce lien vous est personnel : ne le transférez pas. Une question ? Répondez simplement à cet e-mail. Vous recevrez une copie du devis signé.",
+  outro: "Pour vérifier que c’est bien vous, un code à usage unique vous sera envoyé à cette même adresse avant la signature. Ce lien vous est personnel : ne le transférez pas. Une question ? Répondez simplement à cet e-mail. Vous recevrez une copie du devis signé.",
 });
 
 // ---------------------------------------------------------------- Envoi, relance, annulation
@@ -106,8 +88,9 @@ const invitation = (c: Claim, issuer: CompanyInfo, url: string, reminder = false
 export async function sendForSignature(supabase: Client, input: { quoteId: string; email: string; amount: number }): Promise<SignatureResult> {
   const config = documensoConfig();
   if (!config) return { ok: false, message: OFF };
-  const brevo = brevoConfig();
-  if (!brevo) return { ok: false, message: "Envoi indisponible : la connexion Brevo est incomplète." };
+  const mail = mailer();
+  if (!mail) return { ok: false, message: MAIL_OFF };
+  if (!recipientAllowed(config, input.email)) return { ok: false, message: "Mode test : seules les adresses de test autorisées sur le serveur peuvent recevoir une demande de signature." };
   let claim: Claim;
   try {
     claim = await rpc<Claim>(supabase, "claim_signature", { p_quote: input.quoteId, p_email: input.email, p_amount: input.amount });
@@ -120,10 +103,10 @@ export async function sendForSignature(supabase: Client, input: { quoteId: strin
   let envelopeId = "";
   try {
     const issuer = companySchema.parse(claim.issuer);
-    let slot: SignatureSlot | undefined;
-    const pdf = await createDocument({ ...quote, type: "Devis", date: quote.created_at, accepted: null, onSignatureSlot: (s) => void (slot = s) }, issuer);
-    if (!slot) throw new Error("L’emplacement de signature n’a pas pu être préparé");
-    const bytes = new Uint8Array(pdf.output("arraybuffer"));
+    // Le client signe exactement le PDF figé à la finalisation, jamais une nouvelle mise en page.
+    const bytes = await finalPdf(admin, quote);
+    const slot = quote.final_slot as SignatureSlot | null | undefined;
+    if (!bytes || !slot) throw new Error("Ce devis n’a pas de version finalisée");
     const path = `${folder(request.id)}/devis-original.pdf`;
     await deposit(admin, "archives", path, async () => bytes);
     envelopeId = await documenso.create({
@@ -136,12 +119,13 @@ export async function sendForSignature(supabase: Client, input: { quoteId: strin
       days: claim.days,
     });
     const draft = await documenso.get(envelopeId);
+    if (!draft.recipients[0]?.authOptions?.accessAuth?.includes("TWO_FACTOR_AUTH")) throw new Error("Le code de vérification par e-mail n’est pas exigé par Documenso");
     await rpc(admin, "signature_prepared", { p_id: request.id, p_envelope: envelopeId, p_item: draft.envelopeItems[0]?.id ?? "", p_path: path, p_sha256: sha256(bytes) });
     await documenso.distribute(envelopeId);
     const open = await documenso.get(envelopeId);
     const signer = open.recipients[0];
     if (open.status !== "PENDING" || open.recipients.length !== 1 || !signer) throw new Error("Documenso n’a pas ouvert le document à la signature");
-    const mailed = await sendMail(brevo, claim, issuer, invitation(claim, issuer, documenso.signingUrl(signer.token)));
+    const mailed = await sendMail(mail, claim, issuer, invitation(claim, issuer, documenso.signingUrl(signer.token)), `signature-${request.id}`);
     const note = mailed === "uncertain" ? "E-mail à vérifier : la connexion a été interrompue pendant l’envoi. Relancez le client si besoin." : "";
     await rpc(admin, "signature_sent", { p_id: request.id, p_recipient: signer.id, p_expires: signer.expiresAt ?? null, p_note: note });
     return { ok: true, message: note || `Devis ${quote.number} envoyé pour signature à ${request.signer_email}.` };
@@ -164,8 +148,8 @@ async function revoke(documenso: DocumensoClient, envelopeId: string) {
 }
 
 export async function remindSignature(supabase: Client, id: string): Promise<SignatureResult> {
-  const config = documensoConfig(), brevo = brevoConfig();
-  if (!config || !brevo) return { ok: false, message: OFF };
+  const config = documensoConfig(), mail = mailer();
+  if (!config || !mail) return { ok: false, message: config ? MAIL_OFF : OFF };
   try {
     // Un devis déjà signé ou refusé ne doit pas être relancé.
     await syncSignature(id);
@@ -174,7 +158,8 @@ export async function remindSignature(supabase: Client, id: string): Promise<Sig
     const signer = (await documenso.get(claim.request.envelope_id!)).recipients.find((r) => r.id === claim.request.recipient_id);
     if (!signer) throw new Error("Signataire introuvable chez Documenso");
     const issuer = companySchema.parse(claim.issuer);
-    const sent = await sendMail(brevo, claim, issuer, invitation(claim, issuer, documenso.signingUrl(signer.token), true));
+    if (!recipientAllowed(config, claim.request.signer_email)) throw new Error("Mode test : cette adresse n’est pas autorisée");
+    const sent = await sendMail(mail, claim, issuer, invitation(claim, issuer, documenso.signingUrl(signer.token), true), `rappel-${randomUUID()}`);
     return sent === "sent" ? { ok: true, message: `Relance envoyée à ${claim.request.signer_email}.` } : { ok: false, message: "Relance à vérifier : la connexion a été interrompue." };
   } catch (e) {
     return { ok: false, message: text(e) };
@@ -261,6 +246,7 @@ async function complete(admin: Client, documenso: DocumensoClient, r: SignatureR
       return bytes;
     });
     const certificate = await deposit(admin, "archives", at("certificat"), () => documenso.certificate(envelope.id));
+    const verified = signer ? await documenso.codeValidated(envelope.id, signer) : null;
     const audit = await deposit(admin, "archives", at("journal"), () => documenso.auditLog(envelope.id));
     const proof = `${r.case_id}/accord-signature-${r.id}.pdf`;
     await deposit(admin, "dossiers", proof, async () => signed);
@@ -272,6 +258,7 @@ async function complete(admin: Client, documenso: DocumensoClient, r: SignatureR
         recipient_id: signer?.id ?? null,
         signer_email: signer?.email ?? "",
         signed_at: signer?.signedAt ?? null,
+        verified_at: verified,
         original_sha256: sha256(original),
         signed_path: at("devis-signe"), signed_sha256: sha256(signed),
         certificate_path: at("certificat"), certificate_sha256: sha256(certificate),
@@ -290,8 +277,8 @@ async function complete(admin: Client, documenso: DocumensoClient, r: SignatureR
 
 /** Copie signée au client, une seule fois. Un échec d’e-mail ne remet jamais l’accord en cause. */
 async function sendCopy(admin: Client, id: string) {
-  const brevo = brevoConfig();
-  if (!brevo) return;
+  const mail = mailer();
+  if (!mail) return;
   try {
     const request = await read(admin, id);
     if (request.copy_sent_at) return;
@@ -306,12 +293,12 @@ async function sendCopy(admin: Client, id: string) {
     // Réservé une fois les pièces lues : une archive momentanément illisible laisse la copie à renvoyer.
     if (!(await rpc<boolean>(admin, "claim_signature_copy", { p_id: id }))) return;
     const q = quote.data as unknown as Quote;
-    const sent = await sendMail(brevo, { request, quote: q, valid_until: "" }, companySchema.parse(company.data), {
+    const sent = await sendMail(mail, { request, quote: q, valid_until: "" }, companySchema.parse(company.data), {
       subject: `Votre devis ${q.number} signé`,
       intro: heavy ? "Nous avons bien reçu votre devis signé. Merci de votre confiance." : "Nous avons bien reçu votre devis signé. Vous en trouverez une copie en pièce jointe. Merci de votre confiance.",
       outro: "Nous vous contactons pour convenir du dépôt de votre véhicule.",
       ...(heavy ? {} : { attachment: { name: `Devis-${q.number}-signe.pdf`, bytes } }),
-    });
+    }, `copie-${id}`);
     if (sent === "uncertain") throw new Error("connexion interrompue");
   } catch (e) {
     console.error("Copie signée non envoyée", id, text(e));

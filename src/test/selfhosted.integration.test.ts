@@ -4,7 +4,7 @@
  * Lancement : /opt/carrosserie-cdv-app/db/integration-test.sh (crée puis détruit une instance isolée).
  * Toutes les données sont fictives (domaine example.test).
  */
-import { accord } from "./flow";
+import { accord, finalize } from "./flow";
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 import { beforeAll, describe, expect, it } from "vitest";
 
@@ -163,7 +163,7 @@ describe.skipIf(!enabled)("Supabase self-hosted : sécurité et règles métier"
       });
       expect(quote.error).toBeNull();
       const quoteId = quote.data as unknown as string;
-      expect((await responsable.client.rpc("quote_action", { p_action: "accept", p_id: quoteId, p_data: await accord(caseId) })).error).toBeNull();
+      expect((await responsable.client.rpc("quote_action", { p_action: "accept", p_id: await finalize(quoteId), p_data: await accord(caseId) })).error).toBeNull();
       const invoice = await responsable.client.rpc("quote_action", { p_action: "invoice", p_id: quoteId, p_data: {} });
       expect(invoice.error, JSON.stringify(invoice.error)).toBeNull();
       expect(invoice.data, "facture créée").toBeTruthy();
