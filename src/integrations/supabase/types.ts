@@ -922,6 +922,7 @@ export type Database = {
           id: string
           insurance: NonNullable<Json>
           lines: NonNullable<Json>
+          mileage: number | null
           quote_id: string | null
           template: string
           updated_at: string
@@ -940,6 +941,7 @@ export type Database = {
           id?: string
           insurance?: NonNullable<Json>
           lines: NonNullable<Json>
+          mileage?: number | null
           quote_id?: string | null
           template?: string
           updated_at?: string
@@ -957,6 +959,7 @@ export type Database = {
           id?: string
           insurance?: NonNullable<Json>
           lines?: NonNullable<Json>
+          mileage?: number | null
           quote_id?: string | null
           template?: string
           updated_at?: string
@@ -1032,6 +1035,7 @@ export type Database = {
           issued_by: string | null
           issuer: NonNullable<Json>
           lines: NonNullable<Json>
+          mileage: number | null
           number: string
           quote_id: string | null
           template: string
@@ -1050,6 +1054,7 @@ export type Database = {
           issued_by?: string | null
           issuer?: NonNullable<Json>
           lines: NonNullable<Json>
+          mileage?: number | null
           number?: string
           quote_id?: string | null
           template?: string
@@ -1067,6 +1072,7 @@ export type Database = {
           issued_by?: string | null
           issuer?: NonNullable<Json>
           lines?: NonNullable<Json>
+          mileage?: number | null
           number?: string
           quote_id?: string | null
           template?: string
@@ -1663,6 +1669,65 @@ export type Database = {
           },
         ]
       }
+      retention_policies: {
+        Row: {
+          basis: string
+          kind: string
+          label: string
+          validated_at: string | null
+          validated_by: string | null
+          years: number
+        }
+        ComputedFields: never
+        Insert: {
+          basis?: string
+          kind: string
+          label: string
+          validated_at?: string | null
+          validated_by?: string | null
+          years: number
+        }
+        Update: {
+          basis?: string
+          kind?: string
+          label?: string
+          validated_at?: string | null
+          validated_by?: string | null
+          years?: number
+        }
+        Relationships: []
+      }
+      legal_holds: {
+        Row: {
+          case_id: string
+          created_at: string
+          created_by: string
+          id: string
+          reason: string
+          released_at: string | null
+          released_by: string | null
+        }
+        ComputedFields: never
+        Insert: {
+          case_id: string
+          created_at?: string
+          created_by: string
+          id?: string
+          reason: string
+          released_at?: string | null
+          released_by?: string | null
+        }
+        Update: {
+          case_id?: string
+          created_at?: string
+          created_by?: string
+          id?: string
+          reason?: string
+          released_at?: string | null
+          released_by?: string | null
+        }
+        Relationships: []
+      }
       quotes: {
         Row: {
           accepted_amount: number | null
@@ -1683,12 +1748,18 @@ export type Database = {
           customer_name: string
           expiry_notified: boolean
           external_reference: string
+          final_path: string
+          final_sha256: string
+          final_slot: Json | null
+          finalized_at: string | null
+          finalized_by: string | null
           id: string
           insurance: NonNullable<Json>
           kind: string
           lines: NonNullable<Json>
           number: string
           previous_id: string | null
+          quote_valid_until: string | null
           send_attempt_id: string | null
           send_attempted_at: string | null
           send_error: string
@@ -1697,14 +1768,14 @@ export type Database = {
           send_status: string
           sent_at: string | null
           sent_by: string | null
+          signature_state: string | null
           status: string
           template: string
           vat_rate: number
           vehicle: string
           version: number
-          quote_valid_until: string | null
         }
-        ComputedFields: "quote_valid_until"
+        ComputedFields: "quote_valid_until" | "signature_state"
         Insert: {
           accepted_amount?: number | null
           accepted_at?: string | null
@@ -1724,6 +1795,11 @@ export type Database = {
           customer_name: string
           expiry_notified?: boolean
           external_reference?: string
+          final_path?: string
+          final_sha256?: string
+          final_slot?: Json | null
+          finalized_at?: string | null
+          finalized_by?: string | null
           id?: string
           insurance?: NonNullable<Json>
           kind?: string
@@ -1763,6 +1839,11 @@ export type Database = {
           customer_name?: string
           expiry_notified?: boolean
           external_reference?: string
+          final_path?: string
+          final_sha256?: string
+          final_slot?: Json | null
+          finalized_at?: string | null
+          finalized_by?: string | null
           id?: string
           insurance?: NonNullable<Json>
           kind?: string
@@ -1872,6 +1953,167 @@ export type Database = {
           user_id?: string
         }
         Relationships: []
+      }
+      signature_events: {
+        Row: {
+          actor_id: string | null
+          created_at: string
+          dedupe_key: string | null
+          id: number
+          request_id: string | null
+          source: string
+          title: string
+        }
+        Insert: {
+          actor_id?: string | null
+          created_at?: string
+          dedupe_key?: string | null
+          id?: number
+          request_id?: string | null
+          source: string
+          title: string
+        }
+        Update: {
+          actor_id?: string | null
+          created_at?: string
+          dedupe_key?: string | null
+          id?: number
+          request_id?: string | null
+          source?: string
+          title?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "signature_events_request_id_fkey"
+            columns: ["request_id"]
+            isOneToOne: false
+            referencedRelation: "signature_requests"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      signature_requests: {
+        Row: {
+          accepted_at: string | null
+          amount: number
+          audit_path: string | null
+          audit_sha256: string | null
+          case_id: string
+          certificate_path: string | null
+          certificate_sha256: string | null
+          copy_sent_at: string | null
+          created_at: string
+          created_by: string
+          envelope_id: string | null
+          envelope_item_id: string | null
+          error: string
+          expires_at: string | null
+          id: string
+          opened_at: string | null
+          original_path: string | null
+          original_sha256: string | null
+          quote_id: string
+          quote_number: string
+          quote_version: number
+          recipient_id: number | null
+          refusal_reason: string
+          reminded_at: string | null
+          sent_at: string | null
+          signed_at: string | null
+          signed_path: string | null
+          signed_sha256: string | null
+          signer_email: string
+          signer_name: string
+          status: string
+          synced_at: string | null
+          verified_at: string | null
+        }
+        Insert: {
+          accepted_at?: string | null
+          amount: number
+          audit_path?: string | null
+          audit_sha256?: string | null
+          case_id: string
+          certificate_path?: string | null
+          certificate_sha256?: string | null
+          copy_sent_at?: string | null
+          created_at?: string
+          created_by: string
+          envelope_id?: string | null
+          envelope_item_id?: string | null
+          error?: string
+          expires_at?: string | null
+          id?: string
+          opened_at?: string | null
+          original_path?: string | null
+          original_sha256?: string | null
+          quote_id: string
+          quote_number: string
+          quote_version: number
+          recipient_id?: number | null
+          refusal_reason?: string
+          reminded_at?: string | null
+          sent_at?: string | null
+          signed_at?: string | null
+          signed_path?: string | null
+          signed_sha256?: string | null
+          signer_email: string
+          signer_name: string
+          status?: string
+          synced_at?: string | null
+          verified_at?: string | null
+        }
+        Update: {
+          accepted_at?: string | null
+          amount?: number
+          audit_path?: string | null
+          audit_sha256?: string | null
+          case_id?: string
+          certificate_path?: string | null
+          certificate_sha256?: string | null
+          copy_sent_at?: string | null
+          created_at?: string
+          created_by?: string
+          envelope_id?: string | null
+          envelope_item_id?: string | null
+          error?: string
+          expires_at?: string | null
+          id?: string
+          opened_at?: string | null
+          original_path?: string | null
+          original_sha256?: string | null
+          quote_id?: string
+          quote_number?: string
+          quote_version?: number
+          recipient_id?: number | null
+          refusal_reason?: string
+          reminded_at?: string | null
+          sent_at?: string | null
+          signed_at?: string | null
+          signed_path?: string | null
+          signed_sha256?: string | null
+          signer_email?: string
+          signer_name?: string
+          status?: string
+          synced_at?: string | null
+          verified_at?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "signature_requests_case_id_fkey"
+            columns: ["case_id"]
+            isOneToOne: false
+            referencedRelation: "cases"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "signature_requests_quote_id_fkey"
+            columns: ["quote_id"]
+            isOneToOne: false
+            referencedRelation: "quotes"
+            referencedColumns: ["id"]
+          },
+        ]
       }
       service_rates: {
         Row: {
@@ -2648,6 +2890,46 @@ export type Database = {
         Args: { p_id: string; p_recipient: string }
         Returns: string
       }
+      cancel_signature: {
+        Args: { p_id: string; p_reason: string }
+        Returns: string
+      }
+      claim_signature: {
+        Args: { p_amount: number; p_email: string; p_quote: string }
+        Returns: Json
+      }
+      claim_signature_copy: { Args: { p_id: string }; Returns: boolean }
+      claim_signature_reminder: { Args: { p_id: string }; Returns: Json }
+      signature_accept: { Args: { p_data: Json; p_id: string }; Returns: string }
+      signature_counts: { Args: never; Returns: Json }
+      signature_pending: { Args: { p_limit?: number }; Returns: string[] }
+      signature_prepared: {
+        Args: {
+          p_envelope: string
+          p_id: string
+          p_item: string
+          p_path: string
+          p_sha256: string
+        }
+        Returns: undefined
+      }
+      signature_sent: {
+        Args: {
+          p_expires: string
+          p_id: string
+          p_note?: string
+          p_recipient: number
+        }
+        Returns: undefined
+      }
+      signature_sync: {
+        Args: { p_at?: string; p_id: string; p_note?: string; p_state: string }
+        Returns: string
+      }
+      signature_webhook: {
+        Args: { p_envelope: string; p_event: string; p_key: string }
+        Returns: string
+      }
       claim_quote_send: { Args: { p_quote: string }; Returns: Json }
       claim_ready_email:
         | { Args: { p_case: string }; Returns: Json }
@@ -2906,6 +3188,13 @@ export type Database = {
         }
         Returns: string
       }
+      quote_finalization: { Args: { p_quote: string }; Returns: Json }
+      quote_finalized: {
+        Args: { p_actor: string; p_key: string; p_path: string; p_quote: string; p_sha256: string; p_slot: Json }
+        Returns: undefined
+      }
+      save_retention: { Args: { p_basis: string; p_kind: string; p_validated: boolean; p_years: number }; Returns: undefined }
+      set_legal_hold: { Args: { p_case: string; p_reason: string }; Returns: undefined }
       quote_action: {
         Args: { p_action: string; p_data: Json; p_id: string }
         Returns: string

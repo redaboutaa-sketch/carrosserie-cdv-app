@@ -39,14 +39,20 @@ describe("devis", () => {
     const s = quoteDemo(created(), "save", null, base, now, cases);
     expect(s.quotes.map((q) => q.number)).toEqual(["D-2026-0002", "D-2026-0001"]);
   });
-  it("permet l’envoi avant acceptation et passe le brouillon à Envoyé", () => {
-    const s = quoteDemo(created(), "send", "quote-1", {}, now);
+  const finalized = () => quoteDemo(created(), "finalize", "quote-1", {}, now);
+  it("exige la finalisation avant tout envoi ou accord, puis fige le contenu", () => {
+    for (const a of ["send", "accept"] as const) expect(() => quoteDemo(created(), a, "quote-1", { method: "Signature" }, now)).toThrow("Finalisez");
+    expect(() => quoteDemo(finalized(), "save", "quote-1", base, now, cases)).toThrow("brouillon");
+    expect(() => quoteDemo(finalized(), "finalize", "quote-1", {}, now)).toThrow("déjà");
+  });
+  it("permet l’envoi avant acceptation et passe le devis finalisé à Envoyé", () => {
+    const s = quoteDemo(finalized(), "send", "quote-1", {}, now);
     expect(s.quotes[0]!.status).toBe("Envoyé");
     expect(s.quotes[0]!.send_status).toBe("Mode test");
     expect(() => quoteDemo(s, "invoice", "quote-1", {}, now)).toThrow("devis accepté");
   });
   it("enregistre un accord externe sans envoi, avec mode, date, collaborateur et justificatif", () => {
-    const s = quoteDemo(created(), "accept", "quote-1", { method: "Courrier", proof_path: "case/accord.pdf" }, now);
+    const s = quoteDemo(finalized(), "accept", "quote-1", { method: "Courrier", proof_path: "case/accord.pdf" }, now);
     expect(s.quotes[0]!.status).toBe("Accepté");
     expect(s.quotes[0]!.accepted_at).toBe(now);
     expect(s.quotes[0]!.accepted_by).toBe("demo");
@@ -55,21 +61,21 @@ describe("devis", () => {
     expect(s.quotes[0]!.sent_at).toBeNull();
   });
   it("accepte un accord après envoi et conserve Accepté lors d’un renvoi", () => {
-    let s = quoteDemo(created(), "send", "quote-1", {}, now);
+    let s = quoteDemo(finalized(), "send", "quote-1", {}, now);
     s = quoteDemo(s, "accept", "quote-1", { method: "E-mail" }, now);
     s = quoteDemo(s, "send", "quote-1", {}, "2026-12-10T11:00:00Z");
     expect(s.quotes[0]!.status).toBe("Accepté");
     expect(s.quotes[0]!.accepted_method).toBe("E-mail");
   });
   it("ne modifie pas un devis accepté lorsqu’un autre devis est refusé", () => {
-    let s = quoteDemo(created(), "accept", "quote-1", { method: "Signature" }, now);
+    let s = quoteDemo(finalized(), "accept", "quote-1", { method: "Signature" }, now);
     s = quoteDemo(s, "save", null, base, now, cases);
     s = quoteDemo(s, "refuse", "quote-2", {}, now);
     expect(s.quotes.find((q) => q.id === "quote-1")!.status).toBe("Accepté");
     expect(s.quotes.find((q) => q.id === "quote-2")!.status).toBe("Refusé");
   });
   it("renvoie la facture existante lors d’une répétition sans créer de doublon", () => {
-    let s = quoteDemo(created(), "accept", "quote-1", { method: "Signature" }, now);
+    let s = quoteDemo(finalized(), "accept", "quote-1", { method: "Signature" }, now);
     s = quoteDemo(s, "invoice", "quote-1", {}, now);
     const repeated = quoteDemo(s, "invoice", "quote-1", {}, "2026-12-10T12:00:00Z");
     expect(repeated.invoices).toHaveLength(1);
@@ -187,7 +193,7 @@ describe("factures brouillon et facturation directe", () => {
   };
   const accepted = () => {
     const s = quoteDemo({ quotes: [], invoices: [], seq: { quote: 0, invoice: 0 } }, "save", null, input, now, cases);
-    return quoteDemo(s, "accept", s.quotes[0]!.id, { method: "Signature" }, now, cases);
+    return quoteDemo(quoteDemo(s, "finalize", s.quotes[0]!.id, {}, now), "accept", s.quotes[0]!.id, { method: "Signature" }, now, cases);
   };
   it("convertit un devis accepté en un seul brouillon modifiable, sans numéro, en conservant le devis", () => {
     const s0 = accepted();

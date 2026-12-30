@@ -21,6 +21,9 @@ export function office(): Promise<Client> {
     const c = createClient(URL, process.env["SUPABASE_IT_ANON_KEY"] ?? "", opts);
     const signed = await c.auth.signInWithPassword({ email, password });
     if (signed.error) throw signed.error;
+    // La finalisation exige les informations légales de l’émetteur.
+    if ((must(await service().rpc("company_missing_fields")) as string[]).length)
+      must(await service().from("company_settings").update({ company_name: "Atelier Fictif", address: "1 rue Fictive", legal_form: "SAS", capital: "1 000 €", siret: "12345678901234", vat_number: "FR00000000000", insurance: "Assureur fictif" }).eq("id", 1).select("id"));
     return c;
   })());
 }
@@ -37,8 +40,18 @@ export async function proof(caseId: string) {
 export const accord = async (caseId: string, patch: object = {}) => ({ method: "Signature", name: "Client Fictif", proof_path: await proof(caseId), ...patch });
 export const saveQuote = async (caseId: string, own: object[] = lines, extra: object = {}, by?: Client) =>
   must(await (by ?? (await office())).rpc("quote_action", { p_action: "save", p_id: null, p_data: { case_id: caseId, customer_name: "Client Fictif", vat_rate: 20, lines: own, ...extra } })) as string;
+/** Devis figé, avec un PDF fictif archivé, comme le fait le serveur. */
+export async function finalize(id: string) {
+  const review = must(await (await office()).rpc("quote_finalization", { p_quote: id })) as { key: string; quote: { number: string } };
+  const path = `devis/${review.quote.number}/final-${crypto.randomUUID()}.pdf`;
+  must(await service().storage.from("archives").upload(path, new Uint8Array([37, 80, 68, 70]), { contentType: "application/pdf" }));
+  const actor = (await (await office()).auth.getUser()).data.user!.id;
+  const done = await service().rpc("quote_finalized", { p_quote: id, p_actor: actor, p_key: review.key, p_path: path, p_sha256: "a".repeat(64), p_slot: { page: 1 } });
+  if (done.error) throw new Error(done.error.message);
+  return id;
+}
 export async function acceptedQuote(caseId: string, own?: object[], extra?: object) {
-  const id = await saveQuote(caseId, own, extra);
+  const id = await finalize(await saveQuote(caseId, own, extra));
   must(await (await office()).rpc("quote_action", { p_action: "accept", p_id: id, p_data: await accord(caseId) }));
   return id;
 }

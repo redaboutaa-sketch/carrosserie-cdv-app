@@ -3,6 +3,7 @@ import { ArrowRight, FileText, Upload } from "lucide-react";
 import { toast } from "sonner";
 import { supabase } from "@/lib/supabase";
 import { DEMO_BUILD } from "@/lib/demo";
+import { LegalHold } from "@/components/retention-settings";
 
 export function Documents({
   caseId,
@@ -79,6 +80,7 @@ export function Documents({
   return (
     <div className="documents">
       <h3>{pdfOnly ? "Devis PDF" : "Photos de réception et documents"}</h3>
+      {!pdfOnly && <LegalHold caseId={caseId} />}
       {canUpload && (
         <label className="upload-zone">
           <Upload size={23} />

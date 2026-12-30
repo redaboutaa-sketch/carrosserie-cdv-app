@@ -1,7 +1,8 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { z } from "zod";
 import type { Database } from "@/integrations/supabase/types";
-import { brevoConfig, brevoHeaders, brevoRecipients, brevoSender, brevoUrl, type BrevoConfig } from "@/lib/brevo.server";
+import { brevoHeaders, brevoUrl } from "@/lib/brevo.server";
+import { deliver, escapeHtml, MAIL_OFF, mailer } from "@/lib/mail.server";
 import { readyEmailSubject, readyEmailText } from "@/lib/workshop";
 
 const vehicleSchema = z.object({
@@ -32,22 +33,6 @@ const claimSchema = z.object({
   model: z.string().optional(),
 });
 
-function escapeHtml(value: string) {
-  return value.replace(
-    /[&<>"']/g,
-    (character) =>
-      ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[character]!,
-  );
-}
-
-function credentials(): BrevoConfig | null {
-  return brevoConfig();
-}
-
-function headers(key: BrevoConfig, json = false) {
-  return brevoHeaders(key, json);
-}
-
 export async function sendReadyEmailForCase(
   supabase: SupabaseClient<Database>,
   caseId: string,
@@ -69,7 +54,7 @@ export async function sendReadyEmailForCase(
       message: "Corrigez ou ajoutez l’adresse e-mail sur la fiche client, puis utilisez « Réessayer l’envoi ».",
     };
   if (claim.status === "already_sent")
-    return { caseId, emailStatus: "already_sent", message: "Aucun doublon : Brevo a déjà accepté l’e-mail pour ce dossier." };
+    return { caseId, emailStatus: "already_sent", message: "Aucun doublon : l’e-mail de ce dossier est déjà parti." };
   if (claim.status === "in_progress")
     return { caseId, emailStatus: "in_progress", message: "Un envoi est déjà en cours ; aucun doublon n’a été créé." };
   if (claim.status === "not_ready")
@@ -77,7 +62,9 @@ export async function sendReadyEmailForCase(
   if (claim.status === "ignored")
     return { caseId, emailStatus: "ignored", message: "Aucun envoi automatique sur un dossier déjà restitué." };
 
-  const key = credentials();
+  const mail = mailer();
+  // Seul Brevo permet de retrouver un envoi ; par SMTP, la vérification se fait dans la boîte d’envoi ou auprès du client.
+  const key = mail?.kind === "brevo" ? mail.brevo : null;
   const finish = async (status: "Envoyé" | "Échec" | "Résultat à vérifier", providerId = "", error = "", attemptId = claim.attempt_id!) => {
     const { error: finishError } = await supabase.rpc("finish_ready_email", {
       p_case: caseId,
@@ -86,26 +73,26 @@ export async function sendReadyEmailForCase(
       p_provider_id: providerId,
       p_error: error,
     });
-    if (finishError) console.error("Impossible d’enregistrer le résultat Brevo", finishError.message);
+    if (finishError) console.error("Impossible d’enregistrer le résultat d’envoi", finishError.message);
   };
 
   const vehicle = vehicleSchema.parse(claim);
   const returned = Boolean(claim.returned_at);
   if (claim.status === "uncertain") {
     if (!key || !claim.attempt_id)
-      return { caseId, emailStatus: "uncertain", message: "Résultat à vérifier : la vérification Brevo est indisponible. Aucune relance effectuée." };
+      return { caseId, emailStatus: "uncertain", message: "Résultat à vérifier : vérifiez auprès du client s’il a reçu l’e-mail. Aucune relance effectuée." };
     try {
       let foundId = "";
       if (claim.provider_id) {
         const response = await fetch(
           brevoUrl(key, `smtp/emails/${encodeURIComponent(claim.provider_id)}`),
-          { headers: headers(key), redirect: "manual" },
+          { headers: brevoHeaders(key), redirect: "manual" },
         );
         if (response.ok) foundId = claim.provider_id;
       } else if (claim.recipient) {
         const response = await fetch(
           brevoUrl(key, `smtp/emails?email=${encodeURIComponent(claim.recipient)}&limit=10&sort=desc`),
-          { headers: headers(key), redirect: "manual" },
+          { headers: brevoHeaders(key), redirect: "manual" },
         );
         if (response.ok) {
           const body = (await response.json()) as {
@@ -131,39 +118,28 @@ export async function sendReadyEmailForCase(
     }
   }
 
-  if (!key) {
-    await finish("Échec", "", "Connexion Brevo non configurée");
-    return { caseId, emailStatus: "error", message: "Envoi indisponible : la connexion Brevo est incomplète." };
+  if (!mail) {
+    await finish("Échec", "", "Connexion e-mail non configurée");
+    return { caseId, emailStatus: "error", message: MAIL_OFF };
   }
   const attemptId = claim.attempt_id!;
-  try {
-    const response = await fetch(brevoUrl(key, "smtp/email"), {
-      method: "POST",
-      redirect: "manual",
-      headers: headers(key, true),
-      body: JSON.stringify({
-        sender: brevoSender(key, "Carrosserie de Vendeville"),
-        replyTo: { email: key.senderEmail, name: "Carrosserie de Vendeville" },
-        to: brevoRecipients(key, [{ email: claim.recipient!, name: claim.client_name! }]),
-        subject: readyEmailSubject(vehicle, returned),
-        textContent: readyEmailText(vehicle, returned),
-        htmlContent: `<div style="font-family:Arial,sans-serif;max-width:600px;margin:auto;padding:28px;color:#17202a"><h1 style="font-size:22px;color:#1264a3">${returned ? "Véhicule restitué" : "Votre véhicule est prêt"}</h1><p>Bonjour ${escapeHtml(claim.client_name!)},</p><p>Votre <strong>${escapeHtml(claim.brand!)} ${escapeHtml(claim.model!)}</strong> (${escapeHtml(claim.plate!)}) ${returned ? "vous a bien été restitué" : "est prêt à être récupéré"}.</p><p>Carrosserie de Vendeville,<br>21 rue de Faches, 59175 Vendeville.</p><p>À bientôt !</p></div>`,
-        tags: [`vehicule-pret-${caseId}`, `envoi-${attemptId}`],
-      }),
-    });
-    if (!response.ok) {
-      const errorBody = await response.text();
-      console.error(`Brevo request failed [${response.status}]: ${errorBody}`);
-      const providerMessage = `Brevo a refusé l’envoi (${response.status}) : ${errorBody.slice(0, 300)}`;
-      await finish("Échec", "", providerMessage);
-      return { caseId, emailStatus: "error", message: `L’e-mail n’est pas parti. ${providerMessage}` };
-    }
-    const result = (await response.json()) as { messageId?: string };
-    await finish("Envoyé", result.messageId ?? "");
-    return { caseId, emailStatus: "sent", message: "Brevo a accepté l’e-mail ; aucun doublon n’a été créé." };
-  } catch (error) {
-    console.error("Résultat Brevo de fin de travaux incertain", error);
+  const sent = await deliver(mail, {
+    to: { email: claim.recipient!, name: claim.client_name! },
+    company: "Carrosserie de Vendeville",
+    subject: readyEmailSubject(vehicle, returned),
+    text: readyEmailText(vehicle, returned),
+    html: `<div style="font-family:Arial,sans-serif;max-width:600px;margin:auto;padding:28px;color:#17202a"><h1 style="font-size:22px;color:#1264a3">${returned ? "Véhicule restitué" : "Votre véhicule est prêt"}</h1><p>Bonjour ${escapeHtml(claim.client_name!)},</p><p>Votre <strong>${escapeHtml(claim.brand!)} ${escapeHtml(claim.model!)}</strong> (${escapeHtml(claim.plate!)}) ${returned ? "vous a bien été restitué" : "est prêt à être récupéré"}.</p><p>Carrosserie de Vendeville,<br>21 rue de Faches, 59175 Vendeville.</p><p>À bientôt !</p></div>`,
+    tags: [`vehicule-pret-${caseId}`, `envoi-${attemptId}`],
+    key: `vehicule-pret-${attemptId}`,
+  });
+  if (sent.status === "refused") {
+    await finish("Échec", "", sent.reason);
+    return { caseId, emailStatus: "error", message: `L’e-mail n’est pas parti : ${sent.reason}.` };
+  }
+  if (sent.status === "uncertain") {
     await finish("Résultat à vérifier", "", "Coupure ou réponse illisible après la demande d’envoi.");
     return { caseId, emailStatus: "uncertain", message: "Résultat à vérifier : la connexion a été interrompue. Aucune relance n’a été effectuée." };
   }
+  await finish("Envoyé", sent.id);
+  return { caseId, emailStatus: "sent", message: "E-mail remis au service d’envoi ; aucun doublon n’a été créé." };
 }

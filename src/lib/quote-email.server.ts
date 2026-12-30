@@ -2,7 +2,8 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import { z } from "zod";
 import type { Database } from "@/integrations/supabase/types";
 import { createDocument } from "@/lib/quote-pdf";
-import { brevoConfig, brevoHeaders, brevoRecipients, brevoSender, brevoUrl } from "@/lib/brevo.server";
+import { deliver, escapeHtml, MAIL_OFF, mailer } from "@/lib/mail.server";
+import { finalPdf } from "@/lib/quote-final.server";
 import { companySchema, quoteArchiveFolder, type CompanyInfo, type Quote } from "@/lib/quotes";
 
 const claimSchema = z.object({
@@ -19,22 +20,12 @@ export type QuoteEmailResult = {
   message: string;
 };
 
-function escapeHtml(value: string) {
-  return value.replace(
-    /[&<>"']/g,
-    (character) =>
-      ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[character]!,
-  );
-}
-
 export async function sendQuoteEmailForId(
   supabase: SupabaseClient<Database>,
   quoteId: string,
 ): Promise<QuoteEmailResult> {
-  const brevo = brevoConfig();
-  if (!brevo) {
-    return { status: "unavailable", message: "Envoi indisponible : la connexion Brevo est incomplète. Le PDF reste téléchargeable." };
-  }
+  const mail = mailer();
+  if (!mail) return { status: "unavailable", message: `${MAIL_OFF} Le PDF reste téléchargeable.` };
 
   const { data: rawClaim, error: claimError } = await supabase.rpc("claim_quote_send", {
     p_quote: quoteId,
@@ -68,71 +59,51 @@ export async function sendQuoteEmailForId(
       p_provider_id: providerId,
       p_error: error,
     });
-    if (finishError) console.error("Impossible d’enregistrer le résultat Brevo du devis", finishError.message);
+    if (finishError) console.error("Impossible d’enregistrer le résultat d’envoi du devis", finishError.message);
   };
 
   try {
-    const pdf = await createDocument(
-      {
-        type: "Devis",
-        number: quote.number,
-        date: quote.created_at,
-        customer_name: quote.customer_name,
-        customer_address: quote.customer_address,
-        customer_email: quote.customer_email,
-        vehicle: quote.vehicle,
-        lines: quote.lines,
-        vat_rate: quote.vat_rate,
-        accepted: quote.accepted_at,
-        insurance: quote.insurance,
-        template: quote.template,
-      },
-      issuer,
-    );
-    const attachment = pdf.output("datauristring").split(",")[1];
-    if (!attachment) throw new Error("Le PDF n’a pas pu être préparé");
-    const response = await fetch(brevoUrl(brevo, "smtp/email"), {
-      method: "POST",
-      redirect: "manual",
-      headers: brevoHeaders(brevo, true),
-      body: JSON.stringify({
-        sender: brevoSender(brevo, issuer.company_name),
-        replyTo: { email: brevo.senderEmail, name: issuer.company_name },
-        to: brevoRecipients(brevo, [{ email: quote.customer_email, name: quote.customer_name }]),
-        subject: `Devis ${quote.number} · ${issuer.company_name}`,
-        textContent: `Bonjour ${quote.customer_name},\n\nVous trouverez votre devis ${quote.number} en pièce jointe pour votre véhicule ${quote.vehicle}.\n\nVotre accord peut être signé ou transmis par écrit. À bientôt !`,
-        htmlContent: `<div style="font-family:Arial,sans-serif;max-width:600px;margin:auto;padding:28px;color:#17202a"><h1 style="font-size:22px;color:#1264a3">Votre devis ${escapeHtml(quote.number)}</h1><p>Bonjour ${escapeHtml(quote.customer_name)},</p><p>Vous trouverez votre devis en pièce jointe pour <strong>${escapeHtml(quote.vehicle)}</strong>.</p><p>Votre accord peut être signé ou transmis par écrit.</p><p>À bientôt !</p></div>`,
-        attachment: [{ name: `Devis-${quote.number}.pdf`, content: attachment }],
-        tags: [`devis-${quote.id}`, `envoi-${attemptId}`],
-      }),
+    // Le client reçoit le PDF figé à la finalisation ; les devis plus anciens sont remis en page.
+    let bytes = await finalPdf(supabase, quote);
+    const archived = !!bytes;
+    if (!bytes) {
+      const pdf = await createDocument({ ...quote, type: "Devis", date: quote.created_at, accepted: quote.accepted_at }, issuer);
+      bytes = new Uint8Array(pdf.output("arraybuffer"));
+    }
+    const sent = await deliver(mail, {
+      to: { email: quote.customer_email, name: quote.customer_name },
+      company: issuer.company_name,
+      subject: `Devis ${quote.number} · ${issuer.company_name}`,
+      text: `Bonjour ${quote.customer_name},\n\nVous trouverez votre devis ${quote.number} en pièce jointe pour votre véhicule ${quote.vehicle}.\n\nVotre accord peut être signé ou transmis par écrit. À bientôt !`,
+      html: `<div style="font-family:Arial,sans-serif;max-width:600px;margin:auto;padding:28px;color:#17202a"><h1 style="font-size:22px;color:#1264a3">Votre devis ${escapeHtml(quote.number)}</h1><p>Bonjour ${escapeHtml(quote.customer_name)},</p><p>Vous trouverez votre devis en pièce jointe pour <strong>${escapeHtml(quote.vehicle)}</strong>.</p><p>Votre accord peut être signé ou transmis par écrit.</p><p>À bientôt !</p></div>`,
+      attachment: { name: `Devis-${quote.number}.pdf`, bytes },
+      tags: [`devis-${quote.id}`, `envoi-${attemptId}`],
+      key: `devis-${attemptId}`,
     });
-    if (!response.ok) {
-      const errorBody = await response.text();
-      console.error(`Brevo quote request failed [${response.status}]: ${errorBody}`);
-      const message = `Échec Brevo (${response.status}) : ${errorBody.slice(0, 300)}`;
+    if (sent.status === "refused") {
+      const message = `L’e-mail n’est pas parti : ${sent.reason}`;
       await finish("Échec", "", message);
       return { status: "error", message };
     }
-    const result = (await response.json()) as { messageId?: string };
-    await finish("Envoyé", result.messageId ?? "");
-    // Original conservé tel qu’il a été envoyé ; un échec d’archivage ne remet pas en cause l’envoi.
-    try {
-      const { error: archiveError } = await supabase.storage
-        .from("archives")
-        .upload(`${quoteArchiveFolder(quote.number)}/${attemptId}.pdf`, pdf.output("arraybuffer"), {
-          contentType: "application/pdf",
-        });
-      if (archiveError) console.error("Archivage du devis envoyé impossible", archiveError.message);
-    } catch (archiveError) {
-      console.error("Archivage du devis envoyé impossible", archiveError);
+    if (sent.status === "uncertain") {
+      await finish("Résultat à vérifier", "", "Coupure ou réponse illisible après la demande d’envoi.");
+      return { status: "uncertain", message: "Résultat à vérifier : la connexion a été interrompue. Aucun nouvel envoi n’a été effectué." };
     }
-    return { status: "sent", message: `Brevo a accepté l’envoi du devis ${quote.number} à ${quote.customer_email}.` };
+    await finish("Envoyé", sent.id);
+    if (!archived) {
+      // Original conservé tel qu’il a été envoyé ; un échec d’archivage ne remet pas en cause l’envoi.
+      try {
+        const kept = await supabase.storage.from("archives").upload(`${quoteArchiveFolder(quote.number)}/${attemptId}.pdf`, bytes, { contentType: "application/pdf" });
+        if (kept.error) throw kept.error;
+      } catch (e) {
+        console.error("Archivage du devis envoyé impossible", quote.id, e instanceof Error ? e.message : "");
+      }
+    }
+    return { status: "sent", message: `Devis ${quote.number} remis au service d’envoi pour ${quote.customer_email}.` };
   } catch (error) {
-    console.error("Résultat Brevo du devis incertain", error);
-    await finish("Résultat à vérifier", "", "Coupure ou réponse illisible après la demande d’envoi.");
-    return {
-      status: "uncertain",
-      message: "Résultat à vérifier : la connexion a été interrompue. Aucun nouvel envoi n’a été effectué.",
-    };
+    // Rien n’a été remis au service d’envoi : la préparation du document a échoué.
+    const message = error instanceof Error ? error.message.slice(0, 300) : "Préparation de l’envoi impossible";
+    await finish("Échec", "", message);
+    return { status: "error", message };
   }
 }

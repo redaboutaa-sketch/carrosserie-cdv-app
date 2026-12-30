@@ -8,7 +8,7 @@ fail(){ echo "SMOKE KO : $*"; exit 1; }
 for m in "Camille Durand" "Vue de démonstration" "/~oauth"; do
   grep -rqsF -- "$m" "$DIR/.output/public" "$DIR/.output/server" && fail "marqueur interdit dans le build : $m"
 done
-grep -rqsE 'SUPABASE_SERVICE_ROLE_KEY|DEEPSEEK_API_KEY|BREVO_API_KEY' "$DIR/.output/public" && fail "nom de secret serveur dans le bundle public"
+grep -rqsE 'SUPABASE_SERVICE_ROLE_KEY|DEEPSEEK_API_KEY|BREVO_API_KEY|SMTP_PASSWORD|DOCUMENSO_API_KEY|DOCUMENSO_WEBHOOK_SECRET' "$DIR/.output/public" && fail "nom de secret serveur dans le bundle public"
 # 2. Serveur temporaire
 # --env-file et non « . fichier » : comme systemd, accepte les valeurs avec espaces non protégés (BREVO_SENDER_NAME) ;
 # les variables déjà présentes dans l'environnement (hôte, port) l'emportent sur le fichier.
@@ -24,5 +24,10 @@ for p in / /planning /clients /vehicules /etats-des-lieux /devis /interventions 
   [[ $code == 307 || $code == 302 || $code == 303 ]] || fail "$p répond $code sans session (redirection attendue)"
   grep -qiE '^location: [^ ]*/connexion' <<<"$r" || fail "$p ne redirige pas vers /connexion"
   grep -qE 'vehicle-table|class="sidebar|nav-item' <<<"$r" && fail "$p contient du contenu applicatif"
+done
+# 4. Signature en ligne : sans secret, ni webhook ni contrôle périodique (404 quand l'option est désactivée)
+for p in /api/webhooks/documenso /api/signatures/sync; do
+  code=$(curl -s -m 15 -o /dev/null -w '%{http_code}' -X POST -H 'content-type: application/json' -d '{}' "$B$p")
+  [[ $code == 401 || $code == 404 ]] || fail "$p répond $code sans secret"
 done
 echo "SMOKE OK : accès anonyme fermé, aucun mode démonstration"

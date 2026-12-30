@@ -6,6 +6,8 @@ import { useServerFn } from "@tanstack/react-start";
 import { toast } from "sonner";
 import { supabase } from "@/lib/supabase";
 import { sendQuoteEmail } from "@/lib/quote-email.functions";
+import { finalizeQuoteDocument } from "@/lib/quote-final.functions";
+import { refreshQuoteSignature } from "@/lib/signature.functions";
 import { useWorkshop } from "./workshop-provider";
 import {
   company as demoLegalCompany,
@@ -66,6 +68,8 @@ export function QuotesProvider({ children }: { children: ReactNode }) {
   const w = useWorkshop();
   const qc = useQueryClient();
   const runSendQuote = useServerFn(sendQuoteEmail);
+  const runFinalize = useServerFn(finalizeQuoteDocument);
+  const refreshSignature = useServerFn(refreshQuoteSignature);
   const [demo, setDemo] = useState<QuoteState>(() =>
     DEMO_BUILD ? makeQuoteDemo(w.data.cases) : { quotes: [], invoices: [], seq: { quote: 0, invoice: 0 } },
   );
@@ -93,9 +97,15 @@ export function QuotesProvider({ children }: { children: ReactNode }) {
         const next = quoteDemo(demo, a, id, p, now, w.data.cases);
         setDemo(next);
         const quote = next.quotes.find((x) => x.id === id) ?? next.quotes[0]!;
-        const state = { accept: "accepte", refuse: "refuse", cancel: "annule", revise: "brouillon", send: "envoye", save: "brouillon" }[a as string];
+        const state = { accept: "accepte", refuse: "refuse", cancel: "annule", revise: "brouillon", send: "envoye", save: "brouillon", finalize: "finalise" }[a as string];
         if (state && !(a === "send" && quote.status !== "Envoyé")) await w.action("quote", quote.case_id, { state, reference: quote.number, ...(p.method ? { method: p.method } : {}) });
         return { id: a === "revise" ? next.quotes[0]!.id : quote.id };
+      }
+      if (a === "finalize") {
+        const done = await runFinalize({ data: { quoteId: id!, key: p.key ?? "" } });
+        await Promise.all([qc.invalidateQueries({ queryKey: ["quotes"] }), qc.invalidateQueries({ queryKey: ["atelier"] })]);
+        if (!done.ok) throw Error(done.message);
+        return { id };
       }
       if (a === "send") {
         const emailResult = await runSendQuote({ data: { quoteId: id! } });
@@ -109,6 +119,8 @@ export function QuotesProvider({ children }: { children: ReactNode }) {
         p_data: p as never,
       });
       if (error) throw Error(error.message);
+      // Un devis clos ou remplacé révoque son lien de signature ; à défaut, le contrôle périodique s’en charge.
+      if (id && ["accept", "refuse", "cancel", "revise"].includes(a)) void refreshSignature({ data: { quoteId: id } }).catch(() => undefined);
       await qc.invalidateQueries({ queryKey: ["quotes"] });
       void qc.invalidateQueries({ queryKey: ["billing"] });
       await qc.invalidateQueries({ queryKey: ["atelier"] });
@@ -131,6 +143,7 @@ export function QuotesProvider({ children }: { children: ReactNode }) {
       toast.success(
         {
           save: "Devis enregistré",
+          finalize: "Devis finalisé · son PDF est figé et conservé",
           accept: "Accord du client enregistré",
           external: "Devis externe enregistré avec l’accord du client",
           cancel: "Devis annulé",

@@ -15,7 +15,7 @@ const quote = {
   vehicle: "Renault Clio · TEST-123",
   lines: [{ kind: "T1", label: "Intervention fictive", qty: 1, unit_price: 95 }],
   vat_rate: 20,
-  status: "Brouillon",
+  status: "Envoyé",
   accepted_at: null,
   accepted_method: null,
   accepted_by: null,
@@ -114,7 +114,7 @@ describe("envoi Brevo du devis", () => {
     const finished: string[] = [];
     const result = await sendQuoteEmailForId(mockSupabase(finished), quoteId);
     expect(result.status).toBe("error");
-    expect(result.message).toContain("Échec Brevo (400)");
+    expect(result.message).toContain("refus de Brevo (400)");
     expect(finished).toEqual(["Échec"]);
   });
 

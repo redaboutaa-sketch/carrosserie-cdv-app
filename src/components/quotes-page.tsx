@@ -66,6 +66,9 @@ import { createDocument, documentBlob, downloadDocument } from "@/lib/quote-pdf"
 import { PdfPreviewButton } from "./pdf-preview";
 import { AcceptQuoteForm } from "./dossier/accept-quote";
 import { ReasonDialog } from "./pilotage/reason-dialog";
+import { FinalizePanel, quoteBlob } from "./quote-finalize";
+import { SignatureFilters, SignaturePanel } from "./signature-panel";
+import { signatureLabel } from "@/lib/signature";
 import { isReceived, quoteAccepted } from "@/lib/workshop";
 import { QuoteAssistants } from "./quote-assistants";
 import { partsMargin } from "@/lib/quote-builders";
@@ -78,6 +81,8 @@ export type QuotesSearch = {
   q?: string | undefined;
   id?: string | undefined;
   page?: number | undefined;
+  /** Filtre sur la signature en ligne (« en_attente », « signes »…). */
+  sign?: string | undefined;
   /** Dossier pour lequel ouvrir directement un nouveau devis (bouton « Générer un devis »). */
   new?: string | undefined;
   /** Dossier pour lequel ouvrir directement une nouvelle facture brouillon, sans devis. */
@@ -90,6 +95,15 @@ export type QuotesSearch = {
 const PAGE_SIZE = 25;
 type InvoiceRow = Invoice & { quote_number?: string | undefined };
 type DraftRow = InvoiceDraft & { quote_number?: string | undefined };
+/** États de signature correspondant à chaque compteur, identiques à signature_counts(). */
+const signatureStates: Record<string, string[]> = {
+  a_envoyer: ["", "annule"],
+  en_attente: ["preparation", "envoye", "consulte", "signe"],
+  signes: ["accepte"],
+  refuses: ["refuse"],
+  expires: ["expire"],
+  erreurs: ["erreur", "a_verifier"],
+};
 const matches = (text: string, term: string) => text.toLowerCase().includes(term.toLowerCase());
 
 /** Liste paginée : filtrée et découpée par Lovable Cloud en réel, en mémoire pour la démonstration. */
@@ -99,18 +113,22 @@ function useQuoteList(search: QuotesSearch, tab: "devis" | "factures") {
   const page = Math.max(1, Math.floor(search.page ?? 1));
   const term = (search.q ?? "").trim();
   const status = search.status ?? "";
+  const sign = DEMO_BUILD ? "" : (search.sign ?? "");
   const from = (page - 1) * PAGE_SIZE;
   const enabled = !DEMO_BUILD && !!w.user && s.allowed;
   const list = useQuery({
-    queryKey: ["quotes", "list", w.user?.id, tab, term, status, page],
+    queryKey: ["quotes", "list", w.user?.id, tab, term, status, sign, page],
     enabled,
     placeholderData: keepPreviousData,
     queryFn: async ({ signal }) => {
       const safe = term.replace(/["\\%]/g, " ").trim();
       const or = ["number", "customer_name", "vehicle"].map((c) => `${c}.ilike."%${safe}%"`).join(",");
       if (tab === "devis") {
-        let query = supabase.from("quotes").select("*", { count: "exact" });
+        let query = supabase.from("quotes").select("*, signature_state", { count: "exact" });
         if (status) query = query.eq("status", status);
+        const states = signatureStates[sign];
+        if (states) query = query.in("signature_state", states);
+        if (sign === "a_envoyer") query = query.eq("status", "Finalisé").gte("quote_valid_until", new Date().toLocaleDateString("sv-SE", { timeZone: "Europe/Paris" }));
         if (safe) query = query.or(or);
         const r = await query
           .order("created_at", { ascending: false })
@@ -299,6 +317,7 @@ export function QuotesPage({
               </button>
             ))}
           </div>
+          {tab === "devis" && <SignatureFilters value={search.sign} change={(sign) => change({ sign, status: undefined, page: undefined })} />}
           {tab === "factures" && drafts.rows.length > 0 && (
             <div className="vehicles-panel draft-panel">
               <div className="table-toolbar">
@@ -396,7 +415,7 @@ export function QuotesPage({
                             <td>
                               <span className={`quote-status s-${quoteLabel(q)}`}>{quoteLabel(q)}</span>
                               {q.kind === "complementaire" && <span className="table-subtext"> · complémentaire</span>}
-                              {quoteSendLabel(q) && <span className="table-subtext"> · {quoteSendLabel(q)}</span>}
+                              {q.signature_state ? <span className="table-subtext"> · {signatureLabel(q.signature_state)}</span> : quoteSendLabel(q) && <span className="table-subtext"> · {quoteSendLabel(q)}</span>}
                             </td>
                             <td>
                               <button
@@ -540,7 +559,7 @@ function useArchives(q: Quote, invoice: Invoice | null, issuer: Parameters<typeo
       if (sent.error) throw sent.error;
       for (const f of sent.data)
         files.push({
-          label: `Devis envoyé le ${f.created_at ? new Date(f.created_at).toLocaleString("fr-FR") : "—"}`,
+          label: `Devis ${f.name.startsWith("final-") ? "finalisé" : "envoyé"} le ${f.created_at ? new Date(f.created_at).toLocaleString("fr-FR") : "—"}`,
           path: `${quoteArchiveFolder(q.number)}/${f.name}`,
         });
       if (invoice) {
@@ -572,7 +591,9 @@ export function QuoteDetail({ q, close, edit, toDraft, opened }: { q: Quote; clo
   const received = !!vehicle && isReceived(vehicle) && quoteAccepted(vehicle);
   const closed = !!vehicle && (!!vehicle.returned_at || !!vehicle.closed_at);
   const expired = quoteExpired(q);
-  const waiting = q.status === "Brouillon" || q.status === "Envoyé";
+  const draft = q.status === "Brouillon";
+  // Seul un devis finalisé se présente au client.
+  const waiting = q.status === "Finalisé" || q.status === "Envoyé";
   // Le véhicule est entré sur ce devis : il ne change plus, un devis complémentaire le complète.
   const locked = received && q.kind !== "complementaire" && q.status === "Accepté";
   const revisable = !closed && !locked && !(received && q.kind !== "complementaire") && !["Facturé", "Remplacé"].includes(q.status);
@@ -582,14 +603,17 @@ export function QuoteDetail({ q, close, edit, toDraft, opened }: { q: Quote; clo
   const split = insuranceSplit(t.ttc, q.insurance);
   const review = useServerFn(reviewQuote);
   const ai = useMutation({ mutationFn: () => review({ data: { quoteId: q.id } }) });
-  const quoteDoc = {
-    type: "Devis" as const,
-    date: q.created_at,
-    accepted: q.accepted_at,
-    draft: q.status === "Brouillon" || s.missingCompanyFields.length > 0,
-    ...q,
+  const file = () => quoteBlob(q, s.company, draft || s.missingCompanyFields.length > 0);
+  const pdf = async () => {
+    try {
+      const { blob, name } = await file();
+      const link = Object.assign(document.createElement("a"), { href: URL.createObjectURL(blob), download: name });
+      link.click();
+      setTimeout(() => URL.revokeObjectURL(link.href), 10_000);
+    } catch {
+      toast.error("Le PDF est momentanément inaccessible");
+    }
   };
-  const pdf = () => downloadDocument(quoteDoc, s.company);
   return (
     <Dialog open onOpenChange={(o) => !o && close()}>
       <DialogContent className="quote-dialog">
@@ -722,7 +746,7 @@ export function QuoteDetail({ q, close, edit, toDraft, opened }: { q: Quote; clo
             <p className="form-hint">
               {["Refusé", "Annulé", "Remplacé"].includes(q.status)
                 ? `Ce devis est ${q.status.toLowerCase()} et ne peut pas être converti en facture.`
-                : "Enregistrez d’abord l’accord du client ci-dessous. Vous pourrez ensuite vérifier le devis et le convertir en facture."}
+                : draft ? "Finalisez d’abord le devis, puis obtenez l’accord du client." : "Enregistrez d’abord l’accord du client ci-dessous. Vous pourrez ensuite vérifier le devis et le convertir en facture."}
             </p>
             <div className="quote-actions">
               <button className="button primary" disabled>
@@ -733,6 +757,8 @@ export function QuoteDetail({ q, close, edit, toDraft, opened }: { q: Quote; clo
         )}
         {["Refusé", "Annulé", "Remplacé"].includes(q.status) && q.closed_reason && <p className="form-hint">{q.status} · {q.closed_reason}</p>}
         {expired && <p className="warning-text">Ce devis a dépassé ses 30 jours de validité ({quoteValidUntil(q).toLocaleDateString("fr-FR")}). Préparez une nouvelle version, ou enregistrez un accord donné avant cette date.</p>}
+        {s.canWrite && draft && !closed && !expired && <FinalizePanel q={q} edit={edit} />}
+        <SignaturePanel q={q} sendable={waiting && !!q.final_path && !closed && !expired} issuer={s.company} />
         {s.canWrite && waiting && !closed && (
           <div className="quote-review">
             <b>Accord du client</b>
@@ -742,9 +768,9 @@ export function QuoteDetail({ q, close, edit, toDraft, opened }: { q: Quote; clo
         )}
         {s.canWrite && !closed && (
           <div className="quote-actions">
-            {waiting && <button className="button secondary small" disabled={s.busy} onClick={() => setAsking("refuse")}><X size={14} /> Refusé par le client</button>}
-            {revisable && q.status !== "Brouillon" && <button className="button secondary small" disabled={s.busy} onClick={() => setAsking("revise")}><FileText size={14} /> Préparer une nouvelle version</button>}
-            {(waiting || (q.status === "Accepté" && !locked)) && <button className="button secondary small" disabled={s.busy} onClick={() => setAsking("cancel")}><X size={14} /> Annuler le devis</button>}
+            {(waiting || draft) && <button className="button secondary small" disabled={s.busy} onClick={() => setAsking("refuse")}><X size={14} /> Refusé par le client</button>}
+            {revisable && (!draft || expired) && <button className="button secondary small" disabled={s.busy} onClick={() => setAsking("revise")}><FileText size={14} /> Préparer une nouvelle version</button>}
+            {(waiting || draft || (q.status === "Accepté" && !locked)) && <button className="button secondary small" disabled={s.busy} onClick={() => setAsking("cancel")}><X size={14} /> Annuler le devis</button>}
           </div>
         )}
         {s.canWrite && locked && !closed && <p className="form-hint">Le véhicule est réceptionné sur ce devis : il n’est plus modifiable. Pour des travaux en plus, créez un nouveau devis dans le dossier ; il sera complémentaire.</p>}
@@ -762,12 +788,12 @@ export function QuoteDetail({ q, close, edit, toDraft, opened }: { q: Quote; clo
         )}
         <div className="quote-actions">
           <button className="button secondary small" onClick={pdf}>
-            <FileText size={14} /> Télécharger le PDF{q.status === "Brouillon" ? " brouillon" : ""}
+            <FileText size={14} /> Télécharger le PDF{draft ? " brouillon" : ""}
           </button>
-          {s.canWrite && q.status === "Brouillon" && (
+          {s.canWrite && draft && (
             <button className="button secondary small" onClick={edit}>Modifier</button>
           )}
-          {s.canWrite && !["Refusé", "Annulé", "Remplacé"].includes(q.status) && !expired && (
+          {s.canWrite && !draft && !["Refusé", "Annulé", "Remplacé"].includes(q.status) && !expired && (
             <button
               className="button secondary small"
               disabled={s.busy || s.missingCompanyFields.length > 0 || q.send_status === "En cours" || q.send_status === "Résultat à vérifier"}
@@ -784,7 +810,7 @@ export function QuoteDetail({ q, close, edit, toDraft, opened }: { q: Quote; clo
               <Send size={14} /> {q.sent_at ? "Renvoyer avec PDF" : "Envoyer avec PDF"}
             </button>
           )}
-          <PdfPreviewButton label="Aperçu et impression du devis" build={() => documentBlob(quoteDoc, s.company)} />
+          <PdfPreviewButton label="Aperçu et impression du devis" build={file} />
           {invoice && (
             <PdfPreviewButton
               label="Aperçu de la facture"
@@ -835,7 +861,7 @@ export function QuoteDetail({ q, close, edit, toDraft, opened }: { q: Quote; clo
               </div>
             ) : (
               <p className="form-hint">
-                Aucun original pour l’instant : le PDF est conservé à chaque envoi au client et à l’émission de la facture.
+                Aucun original pour l’instant : le PDF est conservé à la finalisation du devis et à l’émission de la facture.
               </p>
             )}
           </div>
@@ -843,7 +869,7 @@ export function QuoteDetail({ q, close, edit, toDraft, opened }: { q: Quote; clo
         <p className="form-hint">
           {DEMO_BUILD
             ? "Démonstration : l’envoi est marqué « Mode test » et aucun e-mail réel n’est envoyé."
-            : "Le statut « Envoyé » apparaît uniquement après acceptation de la demande par Brevo. Le téléchargement du PDF est une action distincte."}
+            : "Le statut « Envoyé » apparaît uniquement après remise de l’e-mail au service d’envoi. Le téléchargement du PDF est une action distincte."}
         </p>
       </DialogContent>
     </Dialog>
@@ -1054,6 +1080,7 @@ export function QuoteForm({
   const t = totals(lines, vat);
   const split = insuranceSplit(t.ttc, ins);
   const margin = partsMargin(lines);
+  const [mileage, setMileage] = useState(() => String((invoice && row ? (row as InvoiceDraft).mileage : cases.find((c) => c.id === caseId)?.mileage) || ""));
   const { role } = useWorkshop();
   const target = w.data.cases.find((c) => c.id === caseId);
   const extra = !invoice && (row ? "kind" in row && row.kind === "complementaire" : !!target && isReceived(target) && quoteAccepted(target));
@@ -1085,6 +1112,7 @@ export function QuoteForm({
               lines,
               insurance: ins,
               template,
+              ...(invoice ? { mileage: mileage ? Number(mileage) : null } : {}),
             };
             if (invoice) {
               const id = await s.actDraft("save", row?.id ?? null, payload);
@@ -1108,6 +1136,7 @@ export function QuoteForm({
                   setName(n.name);
                   setEmail(n.email);
                   setAddress(n.address);
+                  setMileage(String(cases.find((c) => c.id === e.target.value)?.mileage || ""));
                   switchAudience(audienceForCustomerKind(n.kind));
                 }}
               >
@@ -1130,6 +1159,12 @@ export function QuoteForm({
               <span>Adresse du client</span>
               <input value={address} onChange={(e) => setAddress(e.target.value)} />
             </label>
+            {invoice && (
+              <label className="form-field">
+                <span>Kilométrage du véhicule</span>
+                <input type="number" min="1" max="9999999" step="1" value={mileage} placeholder="Non renseigné" onChange={(e) => setMileage(e.target.value)} />
+              </label>
+            )}
             <label className="form-field">
               <span>Grille tarifaire appliquée</span>
               <select value={audience} onChange={(e) => switchAudience(e.target.value as RateAudience)}>

@@ -131,7 +131,8 @@ export function journey(c: Case, allTasks: Task[], f: Facts) {
     if (abandoned) return null;
     if (!received) {
       const quote = (key: NextAction["key"], label: string, why: string) => act(key, label, "administratif", "devis", why);
-      if (c.quote_state === "brouillon") return quote("envoyer", "Finaliser et envoyer le devis", "Un devis brouillon est prêt");
+      if (c.quote_state === "brouillon") return quote("envoyer", "Finaliser le devis", "Un devis brouillon est prêt");
+      if (c.quote_state === "finalise") return quote("envoyer", "Envoyer le devis au client", "Le devis est finalisé");
       if (c.quote_state === "envoye") return quote("accord", "Enregistrer l’accord client", "Devis envoyé, réponse attendue");
       if (c.quote_state === "expire") return quote("version", "Préparer une nouvelle version", "Le devis a dépassé ses 30 jours de validité");
       if (c.quote_state === "refuse") return quote("version", "Préparer une nouvelle version", "Le client a refusé le devis ; sinon, classez le dossier sans suite");

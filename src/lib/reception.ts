@@ -64,5 +64,5 @@ export function receptionSlot(c: Pick<Case, "reception_at" | "reception_confirme
   return c.reception_confirmed_at && c.quote_state === "accepte" ? "confirme" : "provisoire";
 }
 export const quoteStateLabels: Record<NonNullable<Case["quote_state"]>, string> = {
-  aucun: "Aucun devis", brouillon: "En préparation", envoye: "Envoyé, réponse attendue", expire: "Expiré", refuse: "Refusé par le client", annule: "Annulé", accepte: "Accepté",
+  aucun: "Aucun devis", brouillon: "En préparation", finalise: "Finalisé, à envoyer", envoye: "Envoyé, réponse attendue", expire: "Expiré", refuse: "Refusé par le client", annule: "Annulé", accepte: "Accepté",
 };
