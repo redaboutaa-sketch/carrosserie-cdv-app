@@ -9,6 +9,102 @@ export type Json =
 export type Database = {
   public: {
     Tables: {
+      case_claims: {
+        Row: {
+          case_id: string
+          data: Json
+          updated_at: string
+          updated_by: string | null
+        }
+        Insert: {
+          case_id?: string
+          data?: Json
+          updated_at?: string
+          updated_by?: string | null
+        }
+        Update: {
+          case_id?: string
+          data?: Json
+          updated_at?: string
+          updated_by?: string | null
+        }
+        Relationships: []
+      }
+      data_exceptions: {
+        Row: {
+          case_id: string
+          created_at: string
+          created_by: string
+          id: string
+          proof_path: string
+          reason: string
+          revoked_at: string | null
+          revoked_by: string | null
+          rule: string
+        }
+        Insert: {
+          case_id: string
+          created_at: string
+          created_by: string
+          id: string
+          proof_path: string
+          reason: string
+          revoked_at: string | null
+          revoked_by: string | null
+          rule: string
+        }
+        Update: {
+          case_id?: string
+          created_at?: string
+          created_by?: string
+          id?: string
+          proof_path?: string
+          reason?: string
+          revoked_at?: string | null
+          revoked_by?: string | null
+          rule?: string
+        }
+        Relationships: []
+      }
+      data_rules: {
+        Row: {
+          code: string
+          condition: string
+          derogable: boolean
+          dimension: string
+          entity: string
+          field: string
+          gate: number
+          label: string
+          message: string
+          position: number
+        }
+        Insert: {
+          code: string
+          condition: string
+          derogable: boolean
+          dimension: string
+          entity: string
+          field: string
+          gate: number
+          label: string
+          message: string
+          position: number
+        }
+        Update: {
+          code?: string
+          condition?: string
+          derogable?: boolean
+          dimension?: string
+          entity?: string
+          field?: string
+          gate?: number
+          label?: string
+          message?: string
+          position?: number
+        }
+        Relationships: []
+      }
       absences: {
         Row: {
           created_at: string
@@ -231,6 +327,11 @@ export type Database = {
       }
       cases: {
         Row: {
+          care_mode: string
+          care_note: string
+          customer_id: string | null
+          damage: string
+          quality_grace: boolean
           brand: string
           client_name: string
           closed_at: string | null
@@ -286,6 +387,11 @@ export type Database = {
         }
         ComputedFields: "case_status" | "quote_state"
         Insert: {
+          care_mode?: string
+          care_note?: string
+          customer_id?: string | null
+          damage?: string
+          quality_grace?: boolean
           brand: string
           client_name: string
           closed_at?: string | null
@@ -338,6 +444,11 @@ export type Database = {
           vehicle_id?: string | null
         }
         Update: {
+          care_mode?: string
+          care_note?: string
+          customer_id?: string | null
+          damage?: string
+          quality_grace?: boolean
           brand?: string
           client_name?: string
           closed_at?: string | null
@@ -473,6 +584,15 @@ export type Database = {
       }
       customers: {
         Row: {
+          address_extra: string
+          billing_address: Json | null
+          country: string
+          email_rejected_at: string | null
+          first_name: string
+          last_name: string
+          merged_into: string | null
+          phone_e164: string | null
+          vat_number: string
           address: string
           city: string
           company: string
@@ -489,6 +609,15 @@ export type Database = {
         }
         ComputedFields: never
         Insert: {
+          address_extra?: string
+          billing_address?: Json | null
+          country?: string
+          email_rejected_at?: string | null
+          first_name?: string
+          last_name?: string
+          merged_into?: string | null
+          phone_e164?: string | null
+          vat_number?: string
           address?: string
           city?: string
           company?: string
@@ -504,6 +633,15 @@ export type Database = {
           updated_at?: string
         }
         Update: {
+          address_extra?: string
+          billing_address?: Json | null
+          country?: string
+          email_rejected_at?: string | null
+          first_name?: string
+          last_name?: string
+          merged_into?: string | null
+          phone_e164?: string | null
+          vat_number?: string
           address?: string
           city?: string
           company?: string
@@ -1881,6 +2019,7 @@ export type Database = {
       }
       registry_events: {
         Row: {
+          changes: Json | null
           actor_id: string | null
           created_at: string
           customer_id: string | null
@@ -1890,6 +2029,7 @@ export type Database = {
         }
         ComputedFields: never
         Insert: {
+          changes?: Json | null
           actor_id?: string | null
           created_at?: string
           customer_id?: string | null
@@ -1898,6 +2038,7 @@ export type Database = {
           vehicle_id?: string | null
         }
         Update: {
+          changes?: Json | null
           actor_id?: string | null
           created_at?: string
           customer_id?: string | null
@@ -2728,6 +2869,12 @@ export type Database = {
       }
       vehicles: {
         Row: {
+          color: string
+          energy: string
+          paint_code: string
+          plate_kind: string
+          plate_note: string
+          vin_note: string
           brand: string
           created_at: string
           customer_id: string
@@ -2744,6 +2891,12 @@ export type Database = {
         }
         ComputedFields: never
         Insert: {
+          color?: string
+          energy?: string
+          paint_code?: string
+          plate_kind?: string
+          plate_note?: string
+          vin_note?: string
           brand: string
           created_at?: string
           customer_id: string
@@ -2759,6 +2912,12 @@ export type Database = {
           vin?: string
         }
         Update: {
+          color?: string
+          energy?: string
+          paint_code?: string
+          plate_kind?: string
+          plate_note?: string
+          vin_note?: string
           brand?: string
           created_at?: string
           customer_id?: string
@@ -2815,6 +2974,15 @@ export type Database = {
       }
     }
     Functions: {
+      case_quality: { Args: { p_case: string }; Returns: Json }
+      customer_matches: { Args: { p_data: Json; p_id?: string }; Returns: Json }
+      grant_exception: { Args: { p_case: string; p_proof?: string; p_reason: string; p_rule: string }; Returns: string }
+      merge_customers: { Args: { p_drop: string; p_keep: string; p_reason: string }; Returns: undefined }
+      quality_board: { Args: never; Returns: Json }
+      record_quality: { Args: never; Returns: Json }
+      revoke_exception: { Args: { p_id: string }; Returns: undefined }
+      save_case_quality: { Args: { p_case: string; p_data: Json }; Returns: undefined }
+      set_email_rejected: { Args: { p_customer: string; p_rejected: boolean }; Returns: undefined }
       add_inspection_photo: {
         Args: {
           p_damage?: string

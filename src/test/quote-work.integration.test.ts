@@ -2,7 +2,7 @@
 import { createClient } from "@supabase/supabase-js";
 import { beforeAll, describe, expect, it } from "vitest";
 import type { Role } from "@/lib/workshop";
-import { accord, receive, finalize } from "./flow";
+import { accord, complete, finalize, fullVehicle, person, receive } from "./flow";
 
 const URL = process.env["SUPABASE_IT_URL"] ?? "";
 const ANON = process.env["SUPABASE_IT_ANON_KEY"] ?? "";
@@ -33,8 +33,9 @@ describe.skipIf(!(URL && ANON && SERVICE))("devis, interventions et pièces", { 
   /** Dossier transmis, devis accepté. */
   async function dossier(accept = true) {
     const p = plate();
-    const c = ok(await by.accueil.rpc("receive_vehicle", { p_data: { plate: p, vehicle: { brand: "Marque", model: "Test" }, customer: { name: `Client ${p}`, kind: "Particulier" }, reason: "Choc fictif", mileage: "1200" } })) as string;
-    const q = ok(await by.administratif.rpc("quote_action", { p_action: "save", p_id: null, p_data: { case_id: c, customer_name: "Client Fictif", vat_rate: 20, lines } })) as string;
+    const c = ok(await by.accueil.rpc("receive_vehicle", { p_data: { plate: p, vehicle: fullVehicle, customer: person(p), reason: "Choc fictif", mileage: "1200" } })) as string;
+    await complete(c);
+    const q = ok(await by.administratif.rpc("quote_action", { p_action: "save", p_id: null, p_data: { case_id: c, customer_name: "Client Fictif", customer_address: "1 rue de l’Essai, 59000 Lille", vat_rate: 20, lines } })) as string;
     if (accept) {
       ok(await by.administratif.rpc("quote_action", { p_action: "accept", p_id: await finalize(q), p_data: await accord(c) }));
       await receive(c);

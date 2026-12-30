@@ -2,7 +2,7 @@
 import { createClient } from "@supabase/supabase-js";
 import { beforeAll, describe, expect, it } from "vitest";
 import type { Role } from "@/lib/workshop";
-import { acceptedQuote, openCase } from "./flow";
+import { acceptedQuote, goodChecks, openCase } from "./flow";
 
 const URL = process.env["SUPABASE_IT_URL"] ?? "";
 const ANON = process.env["SUPABASE_IT_ANON_KEY"] ?? "";
@@ -405,7 +405,7 @@ describe.skipIf(!(URL && ANON && SERVICE))("états des lieux", { timeout: 30_000
         await by.responsable.rpc("case_action", {
           p_action: "quality",
           p_id: caseId,
-          p_data: { notes: "" },
+          p_data: { notes: "", checks: await goodChecks() },
         })
       ).error,
     ).toBeNull();

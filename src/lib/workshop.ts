@@ -99,6 +99,12 @@ export const defaultPlanning: PlanningSettings = {
 export type QuoteState = "aucun" | "brouillon" | "finalise" | "envoye" | "expire" | "refuse" | "annule" | "accepte";
 export type Case = {
   id: string;
+  /** Qualité des données (migration 0037). */
+  customer_id?: string | null;
+  care_mode?: string;
+  care_note?: string;
+  damage?: string;
+  quality_grace?: boolean;
   quote_state?: QuoteState;
   /** Présence à l’atelier : « devis » (réceptionné sur un devis accepté) ou « historique » (déjà là avant cette règle) ; vide sinon. */
   reception_origin?: "" | "devis" | "historique";

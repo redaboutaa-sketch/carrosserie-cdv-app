@@ -22,7 +22,7 @@ do $$ begin if to_regclass('public.role_changes') is not null then revoke update
 do $$ declare t text; begin
   foreach t in array array['inspections','inspection_photos','inspection_signatures','inspection_events','inspection_emails','inspection_checklist',
     'task_categories','case_members','task_members','task_dependencies','task_comments','task_time_log','assignment_log','notification_reads',
-    'quality_checks','staff_skills','case_authorizations','billing_confirmations','signature_requests','signature_events','retention_policies','legal_holds'] loop
+    'quality_checks','staff_skills','case_authorizations','billing_confirmations','signature_requests','signature_events','retention_policies','legal_holds','data_rules','data_exceptions','case_claims','quality_history'] loop
     if to_regclass('public.' || t) is not null then execute format('revoke insert, update, delete, truncate, references, trigger on public.%I from service_role', t); end if;
   end loop;
 end $$;

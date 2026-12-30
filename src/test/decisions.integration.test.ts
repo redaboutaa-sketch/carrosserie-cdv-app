@@ -2,7 +2,7 @@
 import { createClient } from "@supabase/supabase-js";
 import { beforeAll, describe, expect, it } from "vitest";
 import type { Role } from "@/lib/workshop";
-import { accord, openCase, receive, receivedCase, finalize } from "./flow";
+import { accord, finalize, goodChecks, openCase, receive, receivedCase } from "./flow";
 
 const URL = process.env["SUPABASE_IT_URL"] ?? "";
 const ANON = process.env["SUPABASE_IT_ANON_KEY"] ?? "";
@@ -35,7 +35,7 @@ describe.skipIf(!(URL && ANON && SERVICE))("décisions métier", { timeout: 30_0
   const consent = (w: Who, c: string, patch: object = {}) =>
     by[w].rpc("authorize_early_work", { p_case: c, p_data: { method: "Téléphone", obtained_at: new Date().toISOString(), collected_by: ids.accueil, notes: "60 € maximum", ...patch } });
   const quote = async (c: string, price = 100, insurance?: object) =>
-    ok(await by.administratif.rpc("quote_action", { p_action: "save", p_id: null, p_data: { case_id: c, customer_name: "Client Fictif", vat_rate: 20, lines: [{ kind: "Main-d’œuvre", label: "Réparation fictive", qty: 1, unit_price: price }], ...(insurance ? { insurance } : {}) } })) as string;
+    ok(await by.administratif.rpc("quote_action", { p_action: "save", p_id: null, p_data: { case_id: c, customer_name: "Client Fictif", customer_address: "1 rue de l’Essai, 59000 Lille", vat_rate: 20, lines: [{ kind: "Main-d’œuvre", label: "Réparation fictive", qty: 1, unit_price: price }], ...(insurance ? { insurance } : {}) } })) as string;
   const agree = async (c: string, id: string) => ok(await q("administratif", await finalize(id), "accept", await accord(c)));
   const q = (w: Who, id: string, action: string, data: object = {}) => by[w].rpc("quote_action", { p_action: action, p_id: id, p_data: data });
   const giveBack = async (w: Who, c: string) => by[w].rpc("case_action", { p_action: "return", p_id: c, p_data: {} });
@@ -123,12 +123,12 @@ describe.skipIf(!(URL && ANON && SERVICE))("décisions métier", { timeout: 30_0
     ok(await act("chef_atelier", t, "finish"));
     refused(await by.chef_atelier.rpc("quality_check", { p_case: c, p_ok: true }), "participé aux travaux");
     refused(await by.chef_atelier.rpc("case_action", { p_action: "quality", p_id: c, p_data: {} }), "participé aux travaux");
-    ok(await by.chef_atelier.rpc("quality_check", { p_case: c, p_ok: true, p_rework: { participation: "Seul responsable présent" } }));
+    ok(await by.chef_atelier.rpc("quality_check", { p_case: c, p_ok: true, p_rework: { participation: "Seul responsable présent", checks: await goodChecks() } }));
     expect(ok(await admin().from("quality_checks").select("*").eq("case_id", c).single())).toMatchObject({ participated: true, participation_reason: "Seul responsable présent" });
     const other = await newCase(true);
     const u = ok(await task("chef_atelier", other, "Peinture", ids.technicien)) as string;
     ok(await act("technicien", u, "finish"));
-    ok(await by.chef_atelier.rpc("quality_check", { p_case: other, p_ok: true }));
+    ok(await by.chef_atelier.rpc("quality_check", { p_case: other, p_ok: true, p_rework: { checks: await goodChecks() } }));
     expect(ok(await admin().from("quality_checks").select("*").eq("case_id", other).single())).toMatchObject({ participated: false, participation_reason: "" });
   });
 

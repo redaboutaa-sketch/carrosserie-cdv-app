@@ -25,6 +25,7 @@ import { Route as ObjectifsRouteImport } from './routes/objectifs'
 import { Route as ParametresRouteImport } from './routes/parametres'
 import { Route as PiecesRouteImport } from './routes/pieces'
 import { Route as PlanningRouteImport } from './routes/planning'
+import { Route as QualiteRouteImport } from './routes/qualite'
 import { Route as ReceptionRouteImport } from './routes/reception'
 import { Route as RentabiliteRouteImport } from './routes/rentabilite'
 import { Route as ResetPasswordRouteImport } from './routes/reset-password'
@@ -117,6 +118,11 @@ const PlanningRoute = PlanningRouteImport.update({
   path: '/planning',
   getParentRoute: () => rootRouteImport,
 } as any)
+const QualiteRoute = QualiteRouteImport.update({
+  id: '/qualite',
+  path: '/qualite',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const ReceptionRoute = ReceptionRouteImport.update({
   id: '/reception',
   path: '/reception',
@@ -190,6 +196,7 @@ export interface FileRoutesByFullPath {
   '/parametres': typeof ParametresRoute
   '/pieces': typeof PiecesRoute
   '/planning': typeof PlanningRoute
+  '/qualite': typeof QualiteRoute
   '/reception': typeof ReceptionRoute
   '/rentabilite': typeof RentabiliteRoute
   '/reset-password': typeof ResetPasswordRoute
@@ -219,6 +226,7 @@ export interface FileRoutesByTo {
   '/parametres': typeof ParametresRoute
   '/pieces': typeof PiecesRoute
   '/planning': typeof PlanningRoute
+  '/qualite': typeof QualiteRoute
   '/reception': typeof ReceptionRoute
   '/rentabilite': typeof RentabiliteRoute
   '/reset-password': typeof ResetPasswordRoute
@@ -249,6 +257,7 @@ export interface FileRoutesById {
   '/parametres': typeof ParametresRoute
   '/pieces': typeof PiecesRoute
   '/planning': typeof PlanningRoute
+  '/qualite': typeof QualiteRoute
   '/reception': typeof ReceptionRoute
   '/rentabilite': typeof RentabiliteRoute
   '/reset-password': typeof ResetPasswordRoute
@@ -280,6 +289,7 @@ export interface FileRouteTypes {
     | '/parametres'
     | '/pieces'
     | '/planning'
+    | '/qualite'
     | '/reception'
     | '/rentabilite'
     | '/reset-password'
@@ -309,6 +319,7 @@ export interface FileRouteTypes {
     | '/parametres'
     | '/pieces'
     | '/planning'
+    | '/qualite'
     | '/reception'
     | '/rentabilite'
     | '/reset-password'
@@ -338,6 +349,7 @@ export interface FileRouteTypes {
     | '/parametres'
     | '/pieces'
     | '/planning'
+    | '/qualite'
     | '/reception'
     | '/rentabilite'
     | '/reset-password'
@@ -368,6 +380,7 @@ export interface RootRouteChildren {
   ParametresRoute: typeof ParametresRoute
   PiecesRoute: typeof PiecesRoute
   PlanningRoute: typeof PlanningRoute
+  QualiteRoute: typeof QualiteRoute
   ReceptionRoute: typeof ReceptionRoute
   RentabiliteRoute: typeof RentabiliteRoute
   ResetPasswordRoute: typeof ResetPasswordRoute
@@ -495,6 +508,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof PlanningRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/qualite': {
+      id: '/qualite'
+      path: '/qualite'
+      fullPath: '/qualite'
+      preLoaderRoute: typeof QualiteRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/reception': {
       id: '/reception'
       path: '/reception'
@@ -592,6 +612,7 @@ const rootRouteChildren: RootRouteChildren = {
   ParametresRoute: ParametresRoute,
   PiecesRoute: PiecesRoute,
   PlanningRoute: PlanningRoute,
+  QualiteRoute: QualiteRoute,
   ReceptionRoute: ReceptionRoute,
   RentabiliteRoute: RentabiliteRoute,
   ResetPasswordRoute: ResetPasswordRoute,

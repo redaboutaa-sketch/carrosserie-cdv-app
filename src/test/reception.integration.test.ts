@@ -2,7 +2,7 @@
 import { createClient } from "@supabase/supabase-js";
 import { beforeAll, describe, expect, it } from "vitest";
 import type { Role } from "@/lib/workshop";
-import { acceptedQuote, receive as enter } from "./flow";
+import { acceptedQuote, complete, fullVehicle, lastName, person, receive as enter } from "./flow";
 
 const URL = process.env["SUPABASE_IT_URL"] ?? "";
 const ANON = process.env["SUPABASE_IT_ANON_KEY"] ?? "";
@@ -25,7 +25,7 @@ describe.skipIf(!(URL && ANON && SERVICE))("réception unifiée", { timeout: 30_
   let n = 0;
   const plate = () => `${run}-${++n}`.toUpperCase();
   const receive = (w: Who, p: string, patch: object = {}) =>
-    by[w].rpc("receive_vehicle", { p_data: { plate: p, vehicle: { brand: "Marque", model: "Test" }, customer: { name: `Client ${p}`, kind: "Particulier" }, reason: "Choc avant fictif", mileage: "1200", ...patch } });
+    by[w].rpc("receive_vehicle", { p_data: { plate: p, vehicle: fullVehicle, customer: person(p), reason: "Choc avant fictif", mileage: "1200", ...patch } });
   const row = async (id: string) => ok(await admin().from("cases").select("*").eq("id", id).single());
   const close = async (id: string) => ok(await by.administratif.rpc("close_case", { p_case: id, p_note: "Dossier fictif sans suite" }).then((r) => ({ ...r, data: true })));
 
@@ -48,12 +48,12 @@ describe.skipIf(!(URL && ANON && SERVICE))("réception unifiée", { timeout: 30_
     const p = plate();
     refused(await receive("technicien", p), "Réservé");
     refused(await receive("accueil", p, { reason: "" }), "motif");
-    refused(await receive("accueil", p, { customer: { name: "" } }), "nom du client");
+    refused(await receive("accueil", p, { customer: {} }), "nom du client");
     refused(await receive("accueil", p, { vehicle: {} }), "marque");
-    expect(ok(await admin().from("customers").select("id").eq("name", `Client ${p}`))).toHaveLength(0);
+    expect(ok(await admin().from("customers").select("id").eq("name", `Camille ${lastName(p)}`))).toHaveLength(0);
     const c = await row(ok(await receive("accueil", p, { expected_return_date: "2030-01-15" })) as string);
     const v = ok(await admin().from("vehicles").select("*").eq("id", c.vehicle_id).single());
-    expect(c).toMatchObject({ client_name: `Client ${p}`, expected_return_date: "2030-01-15", mileage: 1200, sent_to_workshop_at: null });
+    expect(c).toMatchObject({ client_name: `Camille ${lastName(p)}`, expected_return_date: "2030-01-15", mileage: 1200, sent_to_workshop_at: null });
     expect(v).toMatchObject({ plate: p, mileage: 1200 });
   });
 
@@ -70,7 +70,7 @@ describe.skipIf(!(URL && ANON && SERVICE))("réception unifiée", { timeout: 30_
     expect(third.vehicle_id).toBe(one.vehicle_id);
     // Le compteur du véhicule ne recule jamais
     expect(ok(await admin().from("vehicles").select("mileage").eq("id", one.vehicle_id).single()).mileage).toBe(1200);
-    expect(ok(await admin().from("customers").select("id").eq("name", `Client ${p}`))).toHaveLength(1);
+    expect(ok(await admin().from("customers").select("id").eq("name", `Camille ${lastName(p)}`))).toHaveLength(1);
   });
 
   it("deux réceptions simultanées de la même plaque : une seule aboutit", async () => {
@@ -83,22 +83,24 @@ describe.skipIf(!(URL && ANON && SERVICE))("réception unifiée", { timeout: 30_
     const p = plate();
     const c = await row(ok(await receive("accueil", p)) as string);
     await close(c.id);
-    refused(await receive("accueil", p, { customer: { name: "Nouvel acheteur", kind: "Particulier" } }), "autre client");
-    const next = await row(ok(await receive("accueil", p, { customer: { name: "Nouvel acheteur", kind: "Particulier" }, change_owner: "true" })) as string);
-    expect(next.client_name).toBe("Nouvel acheteur");
-    expect((await row(c.id)).client_name).toBe(`Client ${p}`);
+    const buyer = { ...person(p), first_name: "Nouvel", last_name: "Acheteur", email: `acheteur-${lastName(p)}@example.test` };
+    refused(await receive("accueil", p, { customer: buyer }), "autre client");
+    const next = await row(ok(await receive("accueil", p, { customer: buyer, change_owner: "true" })) as string);
+    expect(next.client_name).toBe("Nouvel Acheteur");
+    expect((await row(c.id)).client_name).toBe(`Camille ${lastName(p)}`);
   });
 
   it("aucun dossier non relié, même par l’ancienne action", async () => {
     refused(await by.accueil.rpc("case_action", { p_action: "create", p_data: { plate: plate(), brand: "M", model: "T", client_name: "Sans fiche" } }), "Réception");
     const p = plate();
     await close(ok(await receive("accueil", p)) as string);
-    const id = ok(await by.accueil.rpc("case_action", { p_action: "create", p_data: { plate: p, brand: "M", model: "T", client_name: "Avec fiche" } })) as string;
+    const id = ok(await by.accueil.rpc("case_action", { p_action: "create", p_data: { plate: p, brand: "M", model: "T", client_name: "Avec fiche", reason: "Contrôle fictif" } })) as string;
     expect((await row(id)).vehicle_id).not.toBeNull();
   });
 
   it("travaux et transmission refusés avant la réception ; plus aucune dérogation", async () => {
     const id = ok(await receive("accueil", plate())) as string;
+    await complete(id);
     await acceptedQuote(id);
     const task = ok(await by.chef_atelier.rpc("save_task", { p_id: null, p_case: id, p_data: { title: "Peinture fictive", category: "Peinture", assignee_id: ids.technicien } })) as string;
     const start = () => by.technicien.rpc("task_action", { p_id: task, p_action: "start", p_data: {} });
@@ -118,7 +120,7 @@ describe.skipIf(!(URL && ANON && SERVICE))("réception unifiée", { timeout: 30_
   it("faits du dossier : limités aux dossiers accessibles, sans montant", async () => {
     const mine = ok(await receive("accueil", plate())) as string, other = ok(await receive("accueil", plate())) as string;
     ok(await admin().from("tasks").insert({ case_id: mine, title: "Fictive", category: "Peinture", assignee_id: ids.technicien }).select("id"));
-    ok(await by.administratif.rpc("quote_action", { p_action: "save", p_id: null, p_data: { case_id: mine, customer_name: "Client Fictif", vat_rate: 20, lines: [{ kind: "Autre", label: "Ligne fictive", qty: 1, unit_price: 777 }] } }));
+    ok(await by.administratif.rpc("quote_action", { p_action: "save", p_id: null, p_data: { case_id: mine, customer_name: "Client Fictif", customer_address: "1 rue de l’Essai, 59000 Lille", vat_rate: 20, lines: [{ kind: "Autre", label: "Ligne fictive", qty: 1, unit_price: 777 }] } }));
     const facts = async (w: Who) => ok(await by[w].rpc("case_facts", { p_cases: [mine, other] })) as Record<string, { quote: object; billing: object | null; reception: string }>;
     const tech = await facts("technicien");
     expect(Object.keys(tech)).toEqual([mine]);

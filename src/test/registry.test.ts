@@ -1,5 +1,8 @@
 import { describe, it, expect } from "vitest";
 import {
+  blankCustomer,
+  blankVehicle,
+  vehicleErrors,
   customerSchema,
   vehicleSchema,
   makeRegistry,
@@ -9,18 +12,21 @@ import {
 } from "@/lib/registry";
 import { makeDemo, demoAction } from "@/lib/workshop";
 const customer = {
+  ...blankCustomer,
   kind: "Professionnel" as const,
-  name: "Garage Horizon",
-  email: "contact@example.com",
+  first_name: "Zoé",
+  last_name: "D’Essai",
+  email: "contact@garage-horizon.test",
   phone: "03 20 00 00 00",
   address: "10 rue des Lilas",
   postal_code: "59175",
   city: "Vendeville",
   company: "Horizon",
-  siret: "",
+  siret: "73282932000074",
   notes: "",
 };
 const vehicle = {
+  ...blankVehicle,
   customer_id: "customer-0",
   plate: "ZZ-123-ZZ",
   vin: "VF1RFB00123456789",
@@ -36,12 +42,11 @@ describe("Répertoire clients et véhicules", () => {
     for (const kind of ["Particulier", "Professionnel", "Flotte", "Assurance"])
       expect(customerSchema.parse({ ...customer, kind }).kind).toBe(kind);
     const r = saveDemoCustomer(makeRegistry(makeDemo().cases), customer, "new");
-    expect(r.customers.find((c) => c.id === "new")?.email).toBe("contact@example.com");
+    expect(r.customers.find((c) => c.id === "new")?.email).toBe("contact@garage-horizon.test");
   });
   it("refuse un VIN invalide", () => {
-    expect(vehicleSchema.safeParse({ ...vehicle, vin: "VF1OFB00123456789" }).success).toBe(false);
-    expect(vehicleSchema.safeParse({ ...vehicle, vin: "123" }).success).toBe(false);
-    expect(vehicleSchema.safeParse(vehicle).success).toBe(true);
+    for (const vin of ["VF1OFB00123456789", "123"]) expect(vehicleErrors({ ...vehicle, vin })["vin"]).toContain("17 caractères");
+    expect(vehicleErrors(vehicle)).toEqual({});
   });
   it("refuse un kilométrage négatif", () => {
     expect(vehicleSchema.safeParse({ ...vehicle, mileage: -1 }).success).toBe(false);

@@ -4,7 +4,7 @@
  * Lancement : /opt/carrosserie-cdv-app/db/integration-test.sh (crée puis détruit une instance isolée).
  * Toutes les données sont fictives (domaine example.test).
  */
-import { accord, finalize } from "./flow";
+import { accord, finalize, fullCase, fullCustomer, fullVehicle } from "./flow";
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 import { beforeAll, describe, expect, it } from "vitest";
 
@@ -69,15 +69,15 @@ describe.skipIf(!enabled)("Supabase self-hosted : sécurité et règles métier"
     });
     if (companyError) throw companyError;
     // Un devis se finalise sur un dossier relié à une fiche véhicule.
-    const customer = await admin.from("customers").insert({ name: "Client Fictif" }).select("id").single();
+    const customer = await admin.from("customers").insert(fullCustomer).select("id").single();
     if (customer.error) throw customer.error;
-    const vehicle = await admin.from("vehicles").insert({ customer_id: customer.data.id, plate: "ZZ-001-ZZ", brand: "Marque", model: "Fictive" }).select("id").single();
+    const vehicle = await admin.from("vehicles").insert({ ...fullVehicle, customer_id: customer.data.id, plate: "ZZ-001-ZZ", model: "Fictive" }).select("id").single();
     if (vehicle.error) throw vehicle.error;
     const cases = await admin
       .from("cases")
       .insert([
-        { vehicle_id: vehicle.data.id, plate: "ZZ-001-ZZ", brand: "Marque", model: "Fictive", client_name: "Client Fictif" },
-        { plate: "ZZ-002-ZZ", brand: "Marque", model: "Autre", client_name: "Autre Fictif" },
+        { vehicle_id: vehicle.data.id, plate: "ZZ-001-ZZ", brand: "Marque", model: "Fictive", client_name: "Client Fictif", ...fullCase },
+        { plate: "ZZ-002-ZZ", brand: "Marque", model: "Autre", client_name: "Autre Fictif", ...fullCase },
       ])
       .select("id");
     if (cases.error) throw cases.error;
@@ -153,7 +153,7 @@ describe.skipIf(!enabled)("Supabase self-hosted : sécurité et règles métier"
     const denied = await technicien.client.rpc("quote_action", {
       p_action: "save",
       p_id: null as never,
-      p_data: { case_id: caseId, customer_name: "Client Fictif", lines: [line] },
+      p_data: { case_id: caseId, customer_name: "Client Fictif", customer_address: "1 rue de l’Essai, 59000 Lille", lines: [line] },
     });
     expect(denied.error?.message).toContain("réservés au service administratif");
     // L’accueil consulte les devis sans les modifier.
@@ -164,7 +164,7 @@ describe.skipIf(!enabled)("Supabase self-hosted : sécurité et règles métier"
       const quote = await responsable.client.rpc("quote_action", {
         p_action: "save",
         p_id: null as never,
-        p_data: { case_id: caseId, customer_name: "Client Fictif", lines: [line], vat_rate: 20 },
+        p_data: { case_id: caseId, customer_name: "Client Fictif", customer_address: "1 rue de l’Essai, 59000 Lille", lines: [line], vat_rate: 20 },
       });
       expect(quote.error).toBeNull();
       const quoteId = quote.data as unknown as string;

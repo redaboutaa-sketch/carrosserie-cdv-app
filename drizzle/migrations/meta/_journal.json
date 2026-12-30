@@ -260,6 +260,20 @@
       "when": 1798660800000,
       "tag": "0036_finalisation_kilometrage",
       "breakpoints": true
+    },
+    {
+      "idx": 37,
+      "version": "7",
+      "when": 1798747200000,
+      "tag": "0037_qualite_donnees",
+      "breakpoints": true
+    },
+    {
+      "idx": 38,
+      "version": "7",
+      "when": 1798833600000,
+      "tag": "0038_controles_par_etape",
+      "breakpoints": true
     }
   ]
 }

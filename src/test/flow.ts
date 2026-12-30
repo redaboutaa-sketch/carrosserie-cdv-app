@@ -39,7 +39,7 @@ export async function proof(caseId: string) {
 }
 export const accord = async (caseId: string, patch: object = {}) => ({ method: "Signature", name: "Client Fictif", proof_path: await proof(caseId), ...patch });
 export const saveQuote = async (caseId: string, own: object[] = lines, extra: object = {}, by?: Client) =>
-  must(await (by ?? (await office())).rpc("quote_action", { p_action: "save", p_id: null, p_data: { case_id: caseId, customer_name: "Client Fictif", vat_rate: 20, lines: own, ...extra } })) as string;
+  must(await (by ?? (await office())).rpc("quote_action", { p_action: "save", p_id: null, p_data: { case_id: caseId, customer_name: "Client Fictif", customer_address: "1 rue de l’Essai, 59000 Lille", vat_rate: 20, lines: own, ...extra } })) as string;
 /** Devis figé, avec un PDF fictif archivé, comme le fait le serveur. */
 export async function finalize(id: string) {
   const review = must(await (await office()).rpc("quote_finalization", { p_quote: id })) as { key: string; quote: { number: string } };
@@ -55,11 +55,31 @@ export async function acceptedQuote(caseId: string, own?: object[], extra?: obje
   must(await (await office()).rpc("quote_action", { p_action: "accept", p_id: id, p_data: await accord(caseId) }));
   return id;
 }
+/** Fiches complètes, telles que les exigent les contrôles de qualité. */
+export const fullCustomer = { first_name: "Camille", last_name: "Fictif", name: "Client Fictif", email: "client@example.test", phone: "+33612345678", address: "1 rue de l’Essai", postal_code: "59000", city: "Lille", country: "FR" };
+export const fullVehicle = { brand: "Marque", model: "Berline", vin_note: "VIN fictif non relevé (essai)", first_registration: "2020-01-15", energy: "Essence", color: "Gris", paint_code: "GF01", plate_kind: "provisoire", plate_note: "Plaque fictive (essai)" };
+/** Client propre à une plaque : le nom ne contient que des lettres, le téléphone et l’e-mail sont uniques. */
+export const lastName = (plate: string) => `Essai${plate.replace(/\W/g, "").toLowerCase().replace(/\d/g, (d) => "abcdefghij"[Number(d)]!)}`;
+export const person = (plate: string) => ({ ...fullCustomer, name: undefined, kind: "Particulier", last_name: lastName(plate), phone: `06${String(crypto.getRandomValues(new Uint32Array(1))[0]! % 1e8).padStart(8, "0")}`, email: `${lastName(plate)}@example.test` });
+export const fullCase = { reason: "Choc fictif", care_mode: "particulier", damage: "Aile avant enfoncée (essai)" };
+/** Complète un dossier créé à l’accueil : prise en charge, dommages et photo. */
+export async function complete(caseId: string) {
+  must(await service().from("cases").update(fullCase).eq("id", caseId).select("id"));
+  await photo(caseId);
+  return caseId;
+}
+/** Tous les points communs du contrôle qualité, conformes. */
+export const goodChecks = async () => (must(await service().from("inspection_checklist").select("label").eq("active", true).eq("phase", "controle").eq("scope", "toutes")) as { label: string }[]).map((k) => ({ label: k.label, result: "conforme" }));
+export async function photo(caseId: string) {
+  must(await service().storage.from("dossiers").upload(`${caseId}/dommage-${crypto.randomUUID()}.jpg`, new Uint8Array([255, 216, 255, 217]), { contentType: "image/jpeg" }));
+}
 /** Dossier relié à une fiche véhicule, sans devis. */
 export async function openCase(plate: string, patch: object = {}) {
-  const customer = must(await service().from("customers").insert({ name: "Client Fictif", email: "client@example.test" }).select("id").single()).id as string;
-  const vehicle = must(await service().from("vehicles").insert({ customer_id: customer, plate, brand: "Marque", model: "Test" }).select("id").single()).id as string;
-  return must(await service().from("cases").insert({ vehicle_id: vehicle, plate, brand: "Marque", model: "Test", client_name: "Client Fictif", ...patch }).select("id").single()).id as string;
+  const customer = must(await service().from("customers").insert(fullCustomer).select("id").single()).id as string;
+  const vehicle = must(await service().from("vehicles").insert({ ...fullVehicle, customer_id: customer, plate }).select("id").single()).id as string;
+  const id = must(await service().from("cases").insert({ vehicle_id: vehicle, plate, brand: "Marque", model: "Test", client_name: "Client Fictif", ...fullCase, ...patch }).select("id").single()).id as string;
+  await photo(id);
+  return id;
 }
 export const revision = async (id: string) => must(await service().from("inspections").select("revision").eq("id", id).single()).revision as number;
 export async function draftReception(caseId: string, by?: Client) {
