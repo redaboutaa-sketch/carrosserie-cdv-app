@@ -68,10 +68,15 @@ describe.skipIf(!enabled)("Supabase self-hosted : sécurité et règles métier"
       insurance: "Assurance fictive",
     });
     if (companyError) throw companyError;
+    // Un devis se finalise sur un dossier relié à une fiche véhicule.
+    const customer = await admin.from("customers").insert({ name: "Client Fictif" }).select("id").single();
+    if (customer.error) throw customer.error;
+    const vehicle = await admin.from("vehicles").insert({ customer_id: customer.data.id, plate: "ZZ-001-ZZ", brand: "Marque", model: "Fictive" }).select("id").single();
+    if (vehicle.error) throw vehicle.error;
     const cases = await admin
       .from("cases")
       .insert([
-        { plate: "ZZ-001-ZZ", brand: "Marque", model: "Fictive", client_name: "Client Fictif" },
+        { vehicle_id: vehicle.data.id, plate: "ZZ-001-ZZ", brand: "Marque", model: "Fictive", client_name: "Client Fictif" },
         { plate: "ZZ-002-ZZ", brand: "Marque", model: "Autre", client_name: "Autre Fictif" },
       ])
       .select("id");

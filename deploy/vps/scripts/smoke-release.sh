@@ -8,7 +8,7 @@ fail(){ echo "SMOKE KO : $*"; exit 1; }
 for m in "Camille Durand" "Vue de démonstration" "/~oauth"; do
   grep -rqsF -- "$m" "$DIR/.output/public" "$DIR/.output/server" && fail "marqueur interdit dans le build : $m"
 done
-grep -rqsE 'SUPABASE_SERVICE_ROLE_KEY|DEEPSEEK_API_KEY|BREVO_API_KEY|DOCUMENSO_API_KEY|DOCUMENSO_WEBHOOK_SECRET' "$DIR/.output/public" && fail "nom de secret serveur dans le bundle public"
+grep -rqsE 'SUPABASE_SERVICE_ROLE_KEY|DEEPSEEK_API_KEY|BREVO_API_KEY|SMTP_PASSWORD|DOCUMENSO_API_KEY|DOCUMENSO_WEBHOOK_SECRET' "$DIR/.output/public" && fail "nom de secret serveur dans le bundle public"
 # 2. Serveur temporaire
 # --env-file et non « . fichier » : comme systemd, accepte les valeurs avec espaces non protégés (BREVO_SENDER_NAME) ;
 # les variables déjà présentes dans l'environnement (hôte, port) l'emportent sur le fichier.
