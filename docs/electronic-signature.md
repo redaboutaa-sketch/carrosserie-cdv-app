@@ -91,4 +91,6 @@ Données traitées pour la signature : nom, e-mail, adresse IP, appareil, horoda
 6. Essai : `DOCUMENSO_ENABLED=true`, `DOCUMENSO_TEST_RECIPIENTS=<adresse de test>`, puis redémarrer.
 7. Envois commerciaux, après validation de l'essai : `DOCUMENSO_LIVE=true` et redémarrage.
 
+Avant d'appliquer les migrations, enregistrer les fonctions actuelles : `db/snapshot-functions.sh <fichier.sql>`. Pour revenir à la version précédente de l'application, rejouer ce fichier puis lancer `scripts/rollback.sh previous` : aucune donnée n'est perdue.
+
 Retour arrière : `DOCUMENSO_ENABLED=false` et redémarrage. Les demandes déjà envoyées restent signables dans Documenso, mais ne sont plus relues tant que l'option est coupée.
