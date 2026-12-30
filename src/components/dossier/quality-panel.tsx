@@ -6,7 +6,7 @@ import { toast } from "sonner";
 import { supabase } from "@/lib/supabase";
 import { DEMO_BUILD } from "@/lib/demo";
 import { isAdmin, isOffice } from "@/lib/roles";
-import { careModes, checkStatus, entityLabels, fixTarget, gateLabels, nextGate, statusText, type CaseQuality, type Check, type Claim, type Entity } from "@/lib/quality";
+import { careModes, checkStatus, entityLabels, fixTarget, gateLabels, nextGate, phoneLabel, statusText, type CaseQuality, type Check, type Claim, type Entity } from "@/lib/quality";
 import type { Case } from "@/lib/workshop";
 import { useWorkshop } from "@/components/workshop-provider";
 import { useRegistry } from "@/components/registry-provider";
@@ -97,7 +97,7 @@ function InfoForm({ c, start, office, champ, close }: { c: Case; start: Claim; o
     <form ref={root} noValidate onSubmit={(e) => { e.preventDefault(); void save(); }}>
       <div className="form-grid">
         <Input label="Client du dossier" name="customer_id" required hint={c.customer_id ? undefined : `Le dossier est au nom de « ${c.client_name} ». Confirmez sa fiche`}>
-          {(f) => <select {...f} value={v.customer_id} onChange={(e) => setV({ ...v, customer_id: e.target.value })}><option value="">Choisir la fiche client</option>{r.data.customers.map((k) => <option key={k.id} value={k.id}>{k.name}{k.phone ? ` · ${k.phone}` : ""}</option>)}</select>}
+          {(f) => <select {...f} value={v.customer_id} onChange={(e) => setV({ ...v, customer_id: e.target.value })}><option value="">Choisir la fiche client</option>{r.data.customers.map((k) => <option key={k.id} value={k.id}>{k.name}{k.phone ? ` · ${phoneLabel(k.phone)}` : ""}</option>)}</select>}
         </Input>
         <Input label="Qui prend en charge les réparations ?" name="care_mode" required>
           {(f) => <select {...f} value={v.care_mode} onChange={(e) => setV({ ...v, care_mode: e.target.value })}><option value="">À préciser</option>{Object.entries(careModes).map(([k, l]) => <option key={k} value={k}>{l}</option>)}</select>}
@@ -123,7 +123,7 @@ function InfoForm({ c, start, office, champ, close }: { c: Case; start: Claim; o
   );
 }
 
-const rank = { bloquant: 0, tiers: 1, a_completer: 2, exception: 3, complet: 4, sans_objet: 5 } as const;
+const rank = { bloquant: 0, exception: 1, tiers: 2, a_completer: 3, complet: 4, sans_objet: 5 } as const;
 export function CaseQualityPanel({ c }: { c: Case }) {
   const w = useWorkshop(), qc = useQueryClient();
   const [edit, setEdit] = useState(false);
@@ -153,7 +153,7 @@ export function CaseQualityPanel({ c }: { c: Case }) {
     <li key={k.code}>
       <div><b>{entityLabels[k.entity as Entity]} · {k.label}</b><p>{k.status === "complet" ? "Renseigné" : k.exception ? `Exception : ${k.exception}` : k.message}{k.status !== "complet" && k.gate > next ? ` · demandé à l’étape « ${gateLabels[k.gate]} »` : ""}</p></div>
       <span className={`qd-badge ${k.status}`}>{statusText[k.status]}</span>
-      {!closed && ["bloquant", "a_completer", "tiers"].includes(k.status) && k.code !== "devis.accepte" && <FixLink issue={k} caseId={c.id} />}
+      {!closed && ["bloquant", "a_completer", "tiers"].includes(k.status) && !["devis.accepte", "client.email_verifie"].includes(k.code) && <FixLink issue={k} caseId={c.id} />}
       {!closed && k.derogable && ["bloquant", "a_completer", "tiers"].includes(k.status) && isAdmin(w.role) && <button type="button" className="text-button" onClick={() => setAsk(k)}>Accorder une exception</button>}
       {!closed && k.status === "exception" && k.exception_id && isAdmin(w.role) && <button type="button" className="text-button" onClick={() => void revoke(k.exception_id!)}>Retirer</button>}
     </li>

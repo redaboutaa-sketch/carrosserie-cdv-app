@@ -160,6 +160,24 @@ export function VehicleFields({ value, onChange, errors, before, vehicles, custo
         {more.options && <datalist id={`${list}-${name}`}>{more.options.map((o) => <option key={o} value={o} />)}</datalist>}</>}
     </Input>
   );
+  const plateKind = (
+    <>
+        <Input label="Type d’immatriculation" name="plate_kind">{(f) => <select {...f} value={value.plate_kind} onChange={(e) => set({ plate_kind: e.target.value as VehicleInput["plate_kind"] })}>{Object.entries(plateKinds).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</select>}</Input>
+        {value.plate_kind && <Input label="Précision sur ce cas particulier" name="plate_note" required error={errors["plate_note"]}>{(f) => <input {...f} maxLength={500} placeholder="Ex. véhicule immatriculé en Belgique" value={value.plate_note} onChange={(e) => set({ plate_note: e.target.value })} />}</Input>}
+    </>
+  );
+  const papers = (
+    <>
+        <Input label="VIN (numéro de série)" name="vin" error={errors["vin"] ?? (twin ? `Ce VIN figure déjà sur la fiche ${twin.plate}` : undefined)} hint={`Repère E de la carte grise · ${value.vin.length}/17. Demandé avant la réception`}>
+          {(f) => <input {...f} autoCapitalize="characters" autoComplete="off" spellCheck={false} maxLength={25} value={value.vin} onChange={(e) => set({ vin: e.target.value.toUpperCase().replace(/[\s-]/g, "") })} />}
+        </Input>
+        <Input label="VIN absent ou ancien : motif" name="vin_note" hint="Seulement si le véhicule n’a pas de VIN à 17 caractères">{(f) => <input {...f} maxLength={500} value={value.vin_note} onChange={(e) => set({ vin_note: e.target.value })} />}</Input>
+        <Input label="Première immatriculation" name="first_registration" error={errors["first_registration"]} hint="Repère B. Demandée avant la réception">{(f) => <input {...f} type="date" value={value.first_registration} onChange={(e) => set({ first_registration: e.target.value })} />}</Input>
+        <Input label="Énergie" name="energy" hint="Repère P.3. Demandée avant la réception">{(f) => <select {...f} value={value.energy} onChange={(e) => set({ energy: e.target.value })}><option value="">Non renseignée</option>{energies.map((k) => <option key={k}>{k}</option>)}</select>}</Input>
+        {field("color", "Couleur", { hint: "Demandée avant la réception", placeholder: "Gris métallisé" })}
+        {field("paint_code", "Code peinture", { hint: "Demandé avant des travaux de peinture" })}
+    </>
+  );
   return (
     <>
       {!intake && <>
@@ -173,22 +191,20 @@ export function VehicleFields({ value, onChange, errors, before, vehicles, custo
         {!intake && <Input label={value.plate_kind === "non_immatricule" ? "Repère du véhicule" : "Immatriculation"} name="plate" required error={errors["plate"] ?? (samePlate ? "Cette immatriculation possède déjà une fiche" : undefined)} hint={value.plate_kind === "non_immatricule" ? "Un repère interne, qui n’est pas une immatriculation" : "AB-123-CD ou 123 ABC 59"}>
           {(f) => <input {...f} autoCapitalize="characters" autoComplete="off" spellCheck={false} maxLength={20} value={value.plate} onChange={(e) => set({ plate: e.target.value.toUpperCase() })} onBlur={() => !value.plate_kind && plateFormat(value.plate) && set({ plate: plateFormat(value.plate)! })} />}
         </Input>}
-        <Input label="Type d’immatriculation" name="plate_kind">{(f) => <select {...f} value={value.plate_kind} onChange={(e) => set({ plate_kind: e.target.value as VehicleInput["plate_kind"] })}>{Object.entries(plateKinds).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</select>}</Input>
-        {value.plate_kind && <Input label="Précision sur ce cas particulier" name="plate_note" required error={errors["plate_note"]}>{(f) => <input {...f} maxLength={500} placeholder="Ex. véhicule immatriculé en Belgique" value={value.plate_note} onChange={(e) => set({ plate_note: e.target.value })} />}</Input>}
+        {!intake && plateKind}
         {field("brand", "Marque", { required: true, options: uniq(vehicles.map((v) => v.brand)) })}
         {field("model", "Modèle", { required: true, options: uniq(vehicles.filter((v) => v.brand.toLowerCase() === value.brand.toLowerCase()).map((v) => v.model)) })}
-        <Input label="VIN (numéro de série)" name="vin" error={errors["vin"] ?? (twin ? `Ce VIN figure déjà sur la fiche ${twin.plate}` : undefined)} hint={`Repère E de la carte grise · ${value.vin.length}/17. Demandé avant la réception`}>
-          {(f) => <input {...f} autoCapitalize="characters" autoComplete="off" spellCheck={false} maxLength={25} value={value.vin} onChange={(e) => set({ vin: e.target.value.toUpperCase().replace(/[\s-]/g, "") })} />}
-        </Input>
-        <Input label="VIN absent ou ancien : motif" name="vin_note" hint="Seulement si le véhicule n’a pas de VIN à 17 caractères">{(f) => <input {...f} maxLength={500} value={value.vin_note} onChange={(e) => set({ vin_note: e.target.value })} />}</Input>
-        <Input label="Première immatriculation" name="first_registration" error={errors["first_registration"]} hint="Repère B. Demandée avant la réception">{(f) => <input {...f} type="date" value={value.first_registration} onChange={(e) => set({ first_registration: e.target.value })} />}</Input>
-        <Input label="Énergie" name="energy" hint="Repère P.3. Demandée avant la réception">{(f) => <select {...f} value={value.energy} onChange={(e) => set({ energy: e.target.value })}><option value="">Non renseignée</option>{energies.map((k) => <option key={k}>{k}</option>)}</select>}</Input>
-        {field("color", "Couleur", { hint: "Demandée avant la réception", placeholder: "Gris métallisé" })}
-        {field("paint_code", "Code peinture", { hint: "Demandé avant des travaux de peinture" })}
+        {!intake && papers}
         {!intake && field("engine", "Motorisation", { placeholder: "1.5 dCi 90" })}
         {!intake && <Input label="Kilométrage" name="mileage" error={errors["mileage"]} hint={value.mileage ? undefined : "0 = inconnu"}>{(f) => <input {...f} inputMode="numeric" value={String(value.mileage)} onChange={(e) => set({ mileage: Number(e.target.value.replace(/\D/g, "").slice(0, 7)) })} />}</Input>}
         {before && value.mileage < before.mileage && <Input label="Motif de la baisse du kilométrage" name="mileage_reason" required>{(f) => <input {...f} maxLength={200} placeholder="Ex. erreur de saisie, compteur remplacé" value={value.mileage_reason ?? ""} onChange={(e) => set({ mileage_reason: e.target.value })} />}</Input>}
       </div>
+      {intake && (
+        <details className="pil-more" open={!!(errors["plate"] || errors["plate_note"] || errors["vin"] || errors["first_registration"] || errors["color"]) || undefined}>
+          <summary>Plaque étrangère ou particulière, carte grise, couleur (à compléter avant la réception)</summary>
+          <div className="form-grid">{plateKind}{papers}</div>
+        </details>
+      )}
       {!intake && <Input label="Notes véhicule" name="notes">{(f) => <textarea {...f} rows={2} maxLength={5000} value={value.notes} onChange={(e) => set({ notes: e.target.value })} />}</Input>}
     </>
   );

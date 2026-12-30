@@ -173,7 +173,7 @@ describe.skipIf(!(URL && ANON && SERVICE))("qualité des données", { timeout: 4
   });
   it("mêmes formats acceptés par la base et par l’écran", async () => {
     const id = ok(await customer()) as string, db = service();
-    for (const [v, e164] of phones) expect(ok(await db.from("customers").update({ phone: v }).eq("id", id).select("phone_e164"))[0].phone_e164, v).toBe(e164);
+    for (const [v, e164] of phones) expect(ok(await db.from("customers").update({ phone: v }).eq("id", id).select("phone_e164"))[0]?.phone_e164, v).toBe(e164);
     const label = { siret: "client.siret", name: "client.nom", email: "client.email" };
     const c = await openCase(`QA${run}7`), owner = ok(await db.from("cases").select("customer_id,vehicle_id").eq("id", c).single());
     const state = async (code: string) => (ok(await by.accueil.rpc("case_quality", { p_case: c })) as { checks: { code: string; state: string }[] }).checks.find((k) => k.code === code)!.state === "ok";
