@@ -2,7 +2,7 @@
 import { createClient } from "@supabase/supabase-js";
 import { afterEach, beforeAll, describe, expect, it } from "vitest";
 import type { Role } from "@/lib/workshop";
-import { accord, acceptedQuote, draftReception, openCase, receive, receivedCase, saveQuote, signReception, finalize } from "./flow";
+import { acceptedQuote, accord, complete, draftReception, finalize, fullCase, fullVehicle, goodChecks, openCase, person, receive, receivedCase, saveQuote, signReception } from "./flow";
 
 const URL = process.env["SUPABASE_IT_URL"] ?? "";
 const ANON = process.env["SUPABASE_IT_ANON_KEY"] ?? "";
@@ -60,7 +60,8 @@ describe.skipIf(!(URL && ANON && SERVICE))("devis accepté avant réception", { 
   it("enregistrement du véhicule et création du devis permis sans réception ; le véhicule n’est pas compté à l’atelier", async () => {
     const before = await present();
     const p = plate();
-    const c = ok(await by.accueil.rpc("receive_vehicle", { p_data: { plate: p, vehicle: { brand: "Marque", model: "Test" }, customer: { name: `Client ${p}`, kind: "Particulier" }, reason: "Choc fictif", mileage: "1200" } })) as string;
+    const c = ok(await by.accueil.rpc("receive_vehicle", { p_data: { plate: p, vehicle: fullVehicle, customer: person(p), reason: "Choc fictif", mileage: "1200" } })) as string;
+    await complete(c);
     expect(await row(c)).toMatchObject({ reception_origin: "", received_at: null });
     expect(await status(c)).toBe("Devis à préparer");
     ok(await visit(c, "estimation"));
@@ -78,7 +79,7 @@ describe.skipIf(!(URL && ANON && SERVICE))("devis accepté avant réception", { 
       envoye: async (c) => ok(await admin().from("quotes").update({ status: "Envoyé" }).eq("id", await finalize(await saveQuote(c))).select("id")),
       refuse: async (c) => ok(await act("refuse", await saveQuote(c))),
       annule: async (c) => ok(await act("cancel", await acceptedQuote(c), { reason: "Client indécis" })),
-      expire: async (c) => ok(await admin().from("quotes").insert({ case_id: c, customer_name: "Client Fictif", status: "Envoyé", lines: [], created_at: new Date(Date.now() - 40 * 86_400_000).toISOString() }).select("id")),
+      expire: async (c) => ok(await admin().from("quotes").insert({ case_id: c, customer_name: "Client Fictif", customer_address: "1 rue de l’Essai, 59000 Lille", status: "Envoyé", lines: [], created_at: new Date(Date.now() - 40 * 86_400_000).toISOString() }).select("id")),
     };
     for (const [state, prepare] of Object.entries(states)) {
       const c = await openCase(plate());
@@ -129,7 +130,7 @@ describe.skipIf(!(URL && ANON && SERVICE))("devis accepté avant réception", { 
     const p = plate();
     const old = await receivedCase(p);
     const vehicle = (await row(old)).vehicle_id;
-    const next = ok(await admin().from("cases").insert({ vehicle_id: vehicle, plate: p, brand: "Marque", model: "Test", client_name: "Client Fictif" }).select("id").single()).id as string;
+    const next = ok(await admin().from("cases").insert({ ...fullCase, vehicle_id: vehicle, plate: p, brand: "Marque", model: "Test", client_name: "Client Fictif" }).select("id").single()).id as string;
     refused(await start(next), IMPOSSIBLE);
     const sheet = ok(await admin().from("inspections").select("id").eq("case_id", old).single()).id;
     for (const quote of [foreign, (await row(old)).reception_quote_id])
@@ -137,9 +138,9 @@ describe.skipIf(!(URL && ANON && SERVICE))("devis accepté avant réception", { 
     // Un devis ne se déplace pas d’un dossier à l’autre
     refused(await admin().from("quotes").update({ case_id: next }).eq("id", foreign), "identité");
     // Le véhicule du dossier doit être celui de la fiche
-    const wrong = ok(await admin().from("cases").insert({ vehicle_id: vehicle, plate: plate(), brand: "Marque", model: "Test", client_name: "Client Fictif" }).select("id").single()).id as string;
-    await acceptedQuote(wrong);
-    refused(await start(wrong), "ne correspond à aucune fiche");
+    const wrong = ok(await admin().from("cases").insert({ ...fullCase, vehicle_id: vehicle, plate: plate(), brand: "Marque", model: "Test", client_name: "Client Fictif" }).select("id").single()).id as string;
+    await expect(acceptedQuote(wrong)).rejects.toThrow("fiche véhicule");
+    refused(await start(wrong), "ne correspond");
   });
 
   it("accord traçable : justificatif, mode écrit, montant et version ; ni envoi ni consultation ne valent accord", async () => {
@@ -174,10 +175,10 @@ describe.skipIf(!(URL && ANON && SERVICE))("devis accepté avant réception", { 
     const codes = async (id: string, level: string) => (ok(await review(id)) as { issues: { code: string; level: string }[] }).issues.filter((i) => i.level === level).map((i) => i.code);
     const free = await saveQuote(c, [{ kind: "Autre", label: "Gratuit", qty: 1, unit_price: 0 }]);
     expect(await codes(free, "bloquant")).toEqual(["montants"]);
-    expect(await codes(free, "avertissement")).toEqual(["email", "adresse", "prix", "main_oeuvre", "pieces"]);
+    expect(await codes(free, "avertissement")).toEqual(["email", "prix", "main_oeuvre", "pieces"]);
     await expect(finalize(free)).rejects.toThrow("Impossible de finaliser le devis");
     const orphan = ok(await admin().from("cases").insert({ plate: plate(), brand: "Marque", model: "Test", client_name: "Client Fictif" }).select("id").single()).id as string;
-    expect(await codes(await saveQuote(orphan), "bloquant")).toEqual(["vehicule"]);
+    expect(await codes(await saveQuote(orphan), "bloquant")).toEqual(["vehicule", "dossier.client", "dossier.motif", "dossier.prise_en_charge"]);
     const q = await saveQuote(c);
     for (const w of ["accueil", "chef_atelier", "technicien"] as const) refused(await review(q, w), "réservée");
     const { key } = ok(await review(q)) as { key: string };
@@ -205,7 +206,7 @@ describe.skipIf(!(URL && ANON && SERVICE))("devis accepté avant réception", { 
     await receive(c);
     const d = ok(await draft("from_quote", q)) as string;
     expect(await km("invoice_drafts", d)).toBe(1300);
-    const content = { case_id: c, customer_name: "Client Fictif", vat_rate: 20, lines: [{ kind: "T1", label: "Travail", qty: 1, unit_price: 100 }] };
+    const content = { case_id: c, customer_name: "Client Fictif", customer_address: "1 rue de l’Essai, 59000 Lille", vat_rate: 20, lines: [{ kind: "T1", label: "Travail", qty: 1, unit_price: 100 }] };
     for (const mileage of [0, -5, "abc", 99_999_999]) refused(await draft("save", d, { ...content, mileage }), "Kilométrage invalide");
     ok(await draft("save", d, content));
     expect(await km("invoice_drafts", d)).toBe(1300);
@@ -248,7 +249,7 @@ describe.skipIf(!(URL && ANON && SERVICE))("devis accepté avant réception", { 
     const c = await openCase(plate());
     const v1 = await acceptedQuote(c);
     ok(await visit(c, "reception", true));
-    refused(await act("save", v1, { case_id: c, customer_name: "Client Fictif", vat_rate: 20, lines: [{ kind: "Autre", label: "Plus", qty: 1, unit_price: 900 }] }), "");
+    refused(await act("save", v1, { case_id: c, customer_name: "Client Fictif", customer_address: "1 rue de l’Essai, 59000 Lille", vat_rate: 20, lines: [{ kind: "Autre", label: "Plus", qty: 1, unit_price: 900 }] }), "");
     const v2 = ok(await act("revise", v1, { reason: "Travaux modifiés" })) as string;
     expect(await quoteRow(v1)).toMatchObject({ status: "Remplacé", accepted_name: "Client Fictif", accepted_amount: 120 });
     expect(await quoteRow(v2)).toMatchObject({ status: "Brouillon", version: 2, previous_id: v1, accepted_at: null });
@@ -392,7 +393,7 @@ describe.skipIf(!(URL && ANON && SERVICE))("devis accepté avant réception", { 
     ok(await work(t));
     ok(await work(t, "finish"));
     expect(await status(c)).toBe("En attente de contrôle qualité");
-    ok(await by.chef_atelier.rpc("quality_check", { p_case: c, p_ok: true }));
+    ok(await by.chef_atelier.rpc("quality_check", { p_case: c, p_ok: true, p_rework: { checks: await goodChecks() } }));
     expect(await status(c)).toBe("Prêt à restituer");
     ok(await by.administratif.rpc("confirm_billing", { p_case: c, p_reason: "Facture à suivre" }));
     ok(await by.super_admin.rpc("authorize_return", { p_case: c, p_reason: "Client pressé, essai fictif" }));

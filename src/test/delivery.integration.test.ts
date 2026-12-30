@@ -2,7 +2,7 @@
 import { createClient } from "@supabase/supabase-js";
 import { beforeAll, describe, expect, it } from "vitest";
 import type { Role } from "@/lib/workshop";
-import { accord, finalize } from "./flow";
+import { accord, complete, finalize, fullVehicle, goodChecks, person } from "./flow";
 
 const URL = process.env["SUPABASE_IT_URL"] ?? "";
 const ANON = process.env["SUPABASE_IT_ANON_KEY"] ?? "";
@@ -35,8 +35,9 @@ describe.skipIf(!(URL && ANON && SERVICE))("livraison et clôture", { timeout: 3
   /** Dossier reçu, réparé, prêt pour le contrôle. */
   async function dossier(insurance?: object) {
     const p = plate();
-    const c = ok(await by.accueil.rpc("receive_vehicle", { p_data: { plate: p, vehicle: { brand: "Marque", model: "Test" }, customer: { name: `Client ${p}`, kind: "Particulier" }, reason: "Choc fictif", mileage: "1200" } })) as string;
-    const q = ok(await by.administratif.rpc("quote_action", { p_action: "save", p_id: null, p_data: { case_id: c, customer_name: "Client Fictif", vat_rate: 20, lines: [{ kind: "T1", label: "Travail", qty: 1, unit_price: 100 }], ...(insurance ? { insurance } : {}) } })) as string;
+    const c = ok(await by.accueil.rpc("receive_vehicle", { p_data: { plate: p, vehicle: fullVehicle, customer: person(p), reason: "Choc fictif", mileage: "1200" } })) as string;
+    await complete(c);
+    const q = ok(await by.administratif.rpc("quote_action", { p_action: "save", p_id: null, p_data: { case_id: c, customer_name: "Client Fictif", customer_address: "1 rue de l’Essai, 59000 Lille", customer_address: "1 rue de l’Essai, 59000 Lille", vat_rate: 20, lines: [{ kind: "T1", label: "Travail", qty: 1, unit_price: 100 }], ...(insurance ? { insurance } : {}) } })) as string;
     ok(await by.administratif.rpc("quote_action", { p_action: "accept", p_id: await finalize(q), p_data: await accord(c) }));
     expect((await edl(c, "reception")).error?.message ?? "").toBe("");
     const t = ok(await by.chef_atelier.rpc("save_task", { p_id: null, p_case: c, p_data: { title: "Réparer", category: "Peinture", assignee_id: ids.technicien } })) as string;
@@ -44,7 +45,7 @@ describe.skipIf(!(URL && ANON && SERVICE))("livraison et clôture", { timeout: 3
     ok(await by.technicien.rpc("task_action", { p_id: t, p_action: "finish" }));
     return { c, q };
   }
-  const check = (c: string, checks: object[] = [], good = true) => by.chef_atelier.rpc("quality_check", { p_case: c, p_ok: good, p_notes: "", p_files: [], p_rework: { checks } as never });
+  const check = async (c: string, checks: object[] = [], good = true) => by.chef_atelier.rpc("quality_check", { p_case: c, p_ok: good, p_notes: "", p_files: [], p_rework: { checks: [...checks, ...(await goodChecks())] } as never });
   const row = async (c: string) => ok(await admin().from("cases").select("*").eq("id", c).single());
   const board = async (w: Who) => ok(await by[w].rpc("delivery_board")) as Record<string, unknown>[];
   const of = async (w: Who, c: string) => (await board(w)).find((x) => x["id"] === c);
@@ -77,7 +78,7 @@ describe.skipIf(!(URL && ANON && SERVICE))("livraison et clôture", { timeout: 3
     refused(await check(c, [{ label: "Finitions", result: "non_conforme" }]), "non conforme");
     refused(await check(c, [{ label: "Finitions", result: "peut-être" }]), "invalides");
     ok(await check(c, [{ label: "Finitions", result: "conforme", autre: "x" }]));
-    expect(ok(await admin().from("quality_checks").select("checks").eq("case_id", c).single()).checks).toEqual([{ label: "Finitions", result: "conforme" }]);
+    expect(ok(await admin().from("quality_checks").select("checks").eq("case_id", c).single()).checks[0]).toEqual({ label: "Finitions", result: "conforme" });
     expect(await of("accueil", c)).toMatchObject({ group: "pret" });
     await invoice(q, 120);
     const sortie = await exitChecks();
@@ -85,7 +86,7 @@ describe.skipIf(!(URL && ANON && SERVICE))("livraison et clôture", { timeout: 3
     refused(await edl(c, "restitution", { decision: "sans_reserve", checks: sortie.slice(1) }), "Complétez tous les points");
     expect((await edl(c, "restitution", { decision: "sans_reserve", checks: sortie })).error?.message ?? "").toBe("");
     const signed = ok(await admin().from("inspections").select("snapshot,content_sha256").eq("case_id", c).eq("kind", "restitution").single());
-    expect((signed.snapshot as { quality: object }).quality).toMatchObject({ by: "Fictif chef_atelier", checks: [{ label: "Finitions", result: "conforme" }] });
+    expect((signed.snapshot as { quality: object }).quality).toMatchObject({ by: "Fictif chef_atelier", checks: expect.arrayContaining([{ label: "Finitions", result: "conforme" }]) });
     expect(signed.content_sha256).toMatch(/^[0-9a-f]{64}$/);
     // Restitution physique enregistrée ; la clôture reste un acte distinct.
     expect(await row(c)).toMatchObject({ closed_at: null });
