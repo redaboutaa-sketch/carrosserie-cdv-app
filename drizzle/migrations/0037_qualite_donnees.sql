@@ -54,10 +54,15 @@ ALTER TABLE public.cases
   ADD COLUMN customer_id uuid REFERENCES public.customers(id),
   ADD COLUMN care_mode text NOT NULL DEFAULT '' CHECK (care_mode IN ('', 'particulier', 'entreprise', 'assurance', 'mixte', 'autre')),
   ADD COLUMN care_note text NOT NULL DEFAULT '' CHECK (length(care_note) <= 500),
-  ADD COLUMN claim jsonb NOT NULL DEFAULT '{}' CHECK (jsonb_typeof(claim) = 'object'),
   ADD COLUMN damage text NOT NULL DEFAULT '' CHECK (length(damage) <= 4000),
   -- Véhicule déjà à l'atelier lors de la mise en place : les nouvelles règles l'avertissent sans l'arrêter.
   ADD COLUMN quality_grace boolean NOT NULL DEFAULT false;
+-- Assurance à part : les techniciens lisent les dossiers, pas les montants ni les contrats.
+CREATE TABLE public.case_claims (case_id uuid PRIMARY KEY REFERENCES public.cases(id) ON DELETE CASCADE, data jsonb NOT NULL DEFAULT '{}' CHECK (jsonb_typeof(data) = 'object'), updated_at timestamptz NOT NULL DEFAULT now(), updated_by uuid);
+ALTER TABLE public.case_claims ENABLE ROW LEVEL SECURITY;
+CREATE POLICY case_claims_read ON public.case_claims FOR SELECT TO authenticated USING ((SELECT public.is_office()));
+REVOKE ALL ON public.case_claims FROM PUBLIC, anon, authenticated, service_role;
+GRANT SELECT ON public.case_claims TO authenticated, service_role;
 CREATE INDEX cases_customer_idx ON public.cases(customer_id);
 ALTER TABLE public.registry_events ADD COLUMN changes jsonb;
 UPDATE public.cases SET quality_grace = true WHERE reception_origin <> '';
@@ -157,7 +162,7 @@ CREATE FUNCTION public.customer_checks(c public.customers) RETURNS TABLE(rule te
   UNION ALL SELECT 'client.email_verifie', CASE WHEN btrim(c.email) = '' THEN 'sans_objet' WHEN EXISTS(SELECT 1 FROM signature_requests r WHERE lower(r.signer_email) = lower(c.email) AND r.verified_at IS NOT NULL) THEN 'ok' ELSE 'tiers' END $$;
 
 CREATE FUNCTION public.vehicle_checks(v public.vehicles) RETURNS TABLE(rule text, state text) LANGUAGE sql STABLE SECURITY DEFINER SET search_path TO 'public' AS $$
-  SELECT 'vehicule.immatriculation', CASE WHEN v.plate_kind <> '' THEN CASE WHEN length(btrim(v.plate_note)) >= 5 THEN 'ok' ELSE 'invalide' END WHEN btrim(v.plate) = '' THEN 'manquant' WHEN plate_format(v.plate) IS NULL THEN 'invalide' ELSE 'ok' END
+  SELECT 'vehicule.immatriculation', CASE WHEN btrim(v.plate) = '' THEN 'manquant' WHEN v.plate_kind <> '' THEN CASE WHEN length(btrim(v.plate_note)) >= 5 THEN 'ok' ELSE 'invalide' END WHEN plate_format(v.plate) IS NULL THEN 'invalide' ELSE 'ok' END
   UNION ALL SELECT 'vehicule.marque', CASE WHEN btrim(v.brand) = '' THEN 'manquant' WHEN placeholder(v.brand) THEN 'invalide' ELSE 'ok' END
   UNION ALL SELECT 'vehicule.modele', CASE WHEN btrim(v.model) = '' THEN 'manquant' WHEN placeholder(v.model) THEN 'invalide' ELSE 'ok' END
   UNION ALL SELECT 'vehicule.vin', CASE WHEN v.vin ~ '^[A-HJ-NPR-Z0-9]{17}$' THEN 'ok' WHEN length(btrim(v.vin_note)) >= 5 THEN 'ok' WHEN v.vin = '' THEN 'manquant' ELSE 'invalide' END
@@ -171,7 +176,7 @@ DECLARE k public.customers; v public.vehicles; q public.quotes := public.current
 BEGIN
   SELECT * INTO k FROM customers WHERE id = c.customer_id; SELECT * INTO v FROM vehicles WHERE id = c.vehicle_id;
   SELECT * INTO r FROM inspections WHERE case_id = c.id AND kind = 'reception' AND status IN ('signe', 'brouillon') ORDER BY (status = 'signe') DESC, version DESC LIMIT 1;
-  ins := jsonb_strip_nulls(jsonb_build_object('insurer', nullif(q.insurance->>'name', ''), 'number', nullif(q.insurance->>'claim_number', ''), 'deductible', nullif(q.insurance->>'deductible', ''), 'covered', nullif(q.insurance->>'covered', ''))) || c.claim;
+  ins := jsonb_strip_nulls(jsonb_build_object('insurer', nullif(q.insurance->>'name', ''), 'number', nullif(q.insurance->>'claim_number', ''), 'deductible', nullif(q.insurance->>'deductible', ''), 'covered', nullif(q.insurance->>'covered', ''))) || coalesce((SELECT data FROM case_claims WHERE case_id = c.id), '{}');
   v_body := q.template = 'carrosserie' OR EXISTS(SELECT 1 FROM jsonb_array_elements(coalesce(q.lines, '[]')) l WHERE l->>'kind' IN ('T1', 'T2', 'T3', 'Peinture'));
   v_paint := EXISTS(SELECT 1 FROM jsonb_array_elements(coalesce(q.lines, '[]')) l WHERE l->>'kind' = 'Peinture') OR EXISTS(SELECT 1 FROM tasks t WHERE t.case_id = c.id AND t.category = 'Peinture');
   IF k.id IS NOT NULL THEN RETURN QUERY SELECT * FROM customer_checks(k); END IF;

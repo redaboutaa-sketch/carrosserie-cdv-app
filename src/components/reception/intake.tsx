@@ -1,11 +1,13 @@
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { ArrowRight, Car, Search, TriangleAlert, UserCheck, UserPlus } from "lucide-react";
 import { toast } from "sonner";
 import { useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/lib/supabase";
 import { DEMO_BUILD } from "@/lib/demo";
 import { isOffice } from "@/lib/roles";
-import { customerKinds, plateKey, type Customer } from "@/lib/registry";
+import { blankCustomer, blankVehicle, customerErrors, plateKey, vehicleErrors, type Customer } from "@/lib/registry";
+import { careModes, plateFormat } from "@/lib/quality";
+import { CustomerFields, TwinNotice, VehicleFields, focusField } from "@/components/registry-fields";
 import { lookupPlate, searchCustomers, similarCustomers } from "@/lib/reception";
 import { caseLabel } from "@/lib/inspections";
 import { useWorkshop } from "@/components/workshop-provider";
@@ -13,8 +15,6 @@ import { useRegistry } from "@/components/registry-provider";
 import { Plate, StatusBadge, dateLabel } from "@/components/workshop-shared";
 import { caseStatus } from "@/lib/workshop";
 import { errorText } from "@/components/inspections/use-inspection";
-
-const blank = { kind: "Particulier", name: "", phone: "", email: "", company: "", address: "", postal_code: "", city: "" };
 
 /** Enregistrement administratif : la plaque retrouve le véhicule et son client, sinon ils sont créés avec le dossier. */
 export function Intake({ initial, openCase, received }: { initial: string; openCase: (id: string) => void; received: (id: string) => void }) {
@@ -24,23 +24,34 @@ export function Intake({ initial, openCase, received }: { initial: string; openC
   const [plate, setPlate] = useState(initial.toUpperCase());
   const [again, setAgain] = useState("");
   const [second, setSecond] = useState(false);
-  const [car, setCar] = useState({ brand: "", model: "", vin: "" });
+  const [car, setCar] = useState(blankVehicle);
   const [chosen, setChosen] = useState<Customer | null>(null);
   const [mode, setMode] = useState<"search" | "new">("search");
   const [change, setChange] = useState(false);
   const [query, setQuery] = useState("");
-  const [person, setPerson] = useState(blank);
-  const [visit, setVisit] = useState({ reason: "", mileage: "", expected: "", notes: "", estimate: "" });
+  const [person, setPerson] = useState(blankCustomer);
+  const [twinReason, setTwinReason] = useState("");
+  const [shown, setShown] = useState(false);
+  const root = useRef<HTMLFormElement>(null);
+  const [visit, setVisit] = useState({ care: "", reason: "", mileage: "", expected: "", notes: "", estimate: "" });
   const [busy, setBusy] = useState(false);
   const found = r.loading ? null : lookupPlate(plate, r.data, w.data.cases);
   const office = DEMO_BUILD || isOffice(w.role);
   const known = found?.vehicle;
   const owner = known && !change ? found.owner : chosen;
   const matches = searchCustomers(query, r.data.customers);
-  const twins = mode === "new" ? similarCustomers(person, r.data.customers) : [];
+  const strong = mode === "new" ? similarCustomers({ name: "", phone: person.phone, email: person.email, siret: person.siret }, r.data.customers) : [];
+  const twins = mode === "new" ? [...new Set([...strong, ...similarCustomers({ name: `${person.first_name} ${person.last_name}`, phone: "", email: "" }, r.data.customers)])] : [];
   const blocked = !!found?.open.length && !second;
-  const ready =
-    !!found && !blocked && (known || (car.brand.trim() && car.model.trim())) && (owner || (mode === "new" && person.name.trim())) && visit.reason.trim().length >= 3 && (!second || again.trim().length >= 5);
+  /** Tout ce qui manque, dans l’ordre de l’écran. */
+  const errors: Record<string, string> = !found || blocked ? {} : {
+    ...(known ? {} : vehicleErrors({ ...car, plate, customer_id: "x" })),
+    ...(owner ? {} : mode === "new" ? { ...(strong.length && twinReason.trim().length < 5 ? { duplicate_reason: "Utilisez la fiche existante, ou indiquez un motif (5 caractères au moins)" } : {}), ...customerErrors(person) } : { client: "Choisissez un client, ou créez sa fiche" }),
+    ...(visit.reason.trim().length < 3 ? { reason: "Renseignez le motif de la demande" } : {}),
+    ...(second && again.trim().length < 5 ? { again: "Expliquez pourquoi un second dossier est nécessaire" } : {}),
+  };
+  const err = (k: string) => (shown && errors[k] ? <p className="qd-error" role="alert">{errors[k]}</p> : null);
+  const ready = !!found && !blocked;
 
   function retype(value: string) {
     setPlate(value.toUpperCase());
@@ -54,20 +65,24 @@ export function Intake({ initial, openCase, received }: { initial: string; openC
     try {
       let id: string | null;
       if (DEMO_BUILD) {
-        const customer = owner?.id ?? (await r.saveCustomer({ ...person, siret: "", notes: "" } as Parameters<typeof r.saveCustomer>[0]));
-        const vehicle = known?.id ?? (await r.saveVehicle({ customer_id: customer, plate, ...car, engine: "", mileage: Number(visit.mileage) || 0, first_registration: "", notes: "" }));
+        const customer = owner?.id ?? (await r.saveCustomer(person));
+        const vehicle = known?.id ?? (await r.saveVehicle({ ...car, customer_id: customer, plate, mileage: Number(visit.mileage) || 0 }));
         id = await r.createCase(vehicle, { reason: visit.reason, notes: visit.notes });
       } else {
         const { data, error } = await supabase.rpc("receive_vehicle", {
           p_data: {
-            plate, vehicle: car, reason: visit.reason, notes: visit.notes, mileage: visit.mileage, expected_return_date: visit.expected,
-            ...(owner ? { customer_id: owner.id } : { customer: person }),
+            plate: (!car.plate_kind && plateFormat(plate)) || plate, vehicle: car, reason: visit.reason, notes: visit.notes, mileage: visit.mileage, expected_return_date: visit.expected,
+            ...(owner ? { customer_id: owner.id } : { customer: { ...person, ...(twinReason.trim() ? { duplicate_reason: twinReason.trim() } : {}) } }),
             ...(change ? { change_owner: "true" } : {}),
             ...(second ? { duplicate_reason: again } : {}),
           },
         });
         if (error) throw new Error(error.message);
         id = data;
+        if (visit.care) {
+          const care = await supabase.rpc("save_case_quality", { p_case: id, p_data: { care_mode: visit.care } });
+          if (care.error) toast.warning(`Prise en charge non enregistrée : ${care.error.message}`);
+        }
         // Le dossier existe déjà : un rendez-vous non enregistré se reprend depuis sa page.
         if (visit.estimate) {
           const planned = await supabase.rpc("plan_visit", { p_case: id, p_kind: "estimation", p_at: new Date(visit.estimate).toISOString() });
@@ -91,11 +106,20 @@ export function Intake({ initial, openCase, received }: { initial: string; openC
   );
 
   return (
-    <form className="rec-form" onSubmit={(e) => { e.preventDefault(); if (ready && !busy) void submit(); }}>
+    <form ref={root} noValidate className="rec-form" onSubmit={(e) => {
+      e.preventDefault();
+      if (!ready || busy) return;
+      setShown(true);
+      const first = Object.keys(errors)[0];
+      if (!first) return void submit();
+      toast.error(Object.keys(errors).length > 1 ? `${Object.keys(errors).length} champs sont à compléter` : errors[first]!);
+      requestAnimationFrame(() => focusField(root.current, first));
+    }}>
       <section className="section-card rec-plate">
-        <label className="form-field">
+        <label className="form-field" data-champ="plate">
           <span>Immatriculation du véhicule</span>
           <input aria-label="Immatriculation du véhicule" autoCapitalize="characters" autoComplete="off" spellCheck={false} maxLength={20} placeholder="AA-123-AA" value={plate} onChange={(e) => retype(e.target.value)} />
+          {err("plate")}
         </label>
         {r.error ? <p className="form-hint">Le répertoire n’a pas pu être chargé. <button type="button" className="text-button" onClick={r.retry}>Réessayer</button></p> : !found ? <p className="form-hint">Saisissez la plaque : le véhicule et son client sont retrouvés automatiquement.</p> : null}
         {found && known && (
@@ -119,7 +143,7 @@ export function Intake({ initial, openCase, received }: { initial: string; openC
               </p>
             ))}
             {!second ? <button type="button" className="text-button" onClick={() => setSecond(true)}>Créer quand même un second dossier</button>
-              : <label className="form-field"><span>Pourquoi un second dossier ? <b>*</b></span><input maxLength={500} value={again} placeholder="Ex. second sinistre, pris en charge séparément" onChange={(e) => setAgain(e.target.value)} /></label>}
+              : <label className="form-field" data-champ="again"><span>Pourquoi un second dossier ? <b>*</b></span><input maxLength={500} value={again} placeholder="Ex. second sinistre, pris en charge séparément" onChange={(e) => setAgain(e.target.value)} />{err("again")}</label>}
           </div>
         </section>
       )}
@@ -129,11 +153,7 @@ export function Intake({ initial, openCase, received }: { initial: string; openC
           {!known && (
             <section className="section-card">
               <h2>Véhicule</h2>
-              <div className="form-grid">
-                {input("Marque", car.brand, (brand) => setCar({ ...car, brand }), { required: true, maxLength: 100 })}
-                {input("Modèle", car.model, (model) => setCar({ ...car, model }), { required: true, maxLength: 100 })}
-                {input("Numéro de série (facultatif)", car.vin, (vin) => setCar({ ...car, vin: vin.toUpperCase() }), { maxLength: 17 })}
-              </div>
+              <VehicleFields intake value={car} onChange={setCar} errors={shown ? errors : {}} vehicles={r.data.vehicles} customers={r.data.customers} />
             </section>
           )}
           <section className="section-card">
@@ -149,33 +169,19 @@ export function Intake({ initial, openCase, received }: { initial: string; openC
                 {change && <p className="form-hint">Choisissez le nouveau propriétaire. L’ancien client garde son historique. <button type="button" className="text-button" onClick={() => setChange(false)}>Annuler</button></p>}
                 {mode === "search" ? (
                   <>
-                    <label className="search-box rec-search"><Search size={18} /><input aria-label="Rechercher un client" placeholder="Nom, téléphone, e-mail ou entreprise" value={query} onChange={(e) => setQuery(e.target.value)} /></label>
+                    <label className="search-box rec-search" data-champ="client"><Search size={18} /><input aria-label="Rechercher un client" placeholder="Nom, téléphone, e-mail ou entreprise" value={query} onChange={(e) => setQuery(e.target.value)} /></label>
                     <ul className="rec-list">
                       {matches.map((c) => <li key={c.id}><button type="button" onClick={() => setChosen(c)}><b>{c.name}</b><span>{[c.phone, c.email, c.company].filter(Boolean).join(" · ")}</span></button></li>)}
                     </ul>
+                    {err("client")}
                     {query.trim() && !matches.length && <p className="form-hint">Aucun client ne correspond.</p>}
-                    {office ? <button type="button" className="button secondary" onClick={() => { setPerson({ ...blank, ...(/^[\d +.]+$/.test(query) ? { phone: query } : query.includes("@") ? { email: query } : { name: query }) }); setMode("new"); }}><UserPlus size={17} /> Nouveau client</button>
+                    {office ? <button type="button" className="button secondary" onClick={() => { setPerson({ ...blankCustomer, ...(/^[\d +.]+$/.test(query) ? { phone: query } : query.includes("@") ? { email: query } : { last_name: query }) }); setMode("new"); }}><UserPlus size={17} /> Nouveau client</button>
                       : <p className="form-hint">La création d’un client est réservée à l’accueil et à l’administration.</p>}
                   </>
                 ) : (
                   <>
-                    {twins.length > 0 && (
-                      <div className="dos-note warn"><TriangleAlert size={18} /><div><b>Ce client existe peut-être déjà</b>{twins.slice(0, 3).map((c) => <p key={c.id}>{c.name} · {c.phone || c.email} <button type="button" className="text-button" onClick={() => setChosen(c)}>Utiliser cette fiche</button></p>)}</div></div>
-                    )}
-                    <div className="form-grid">
-                      {input("Nom et prénom", person.name, (name) => setPerson({ ...person, name }), { required: true })}
-                      {input("Téléphone", person.phone, (phone) => setPerson({ ...person, phone }), { type: "tel", maxLength: 30 })}
-                      {input("E-mail (pour prévenir le client)", person.email, (email) => setPerson({ ...person, email }), { type: "email" })}
-                      <label className="form-field"><span>Type de client</span><select value={person.kind} onChange={(e) => setPerson({ ...person, kind: e.target.value })}>{customerKinds.map((k) => <option key={k}>{k}</option>)}</select></label>
-                    </div>
-                    <details className="pil-more"><summary>Entreprise et adresse</summary>
-                      <div className="form-grid">
-                        {input("Entreprise", person.company, (company) => setPerson({ ...person, company }))}
-                        {input("Adresse", person.address, (address) => setPerson({ ...person, address }))}
-                        {input("Code postal", person.postal_code, (postal_code) => setPerson({ ...person, postal_code }), { maxLength: 20 })}
-                        {input("Ville", person.city, (city) => setPerson({ ...person, city }))}
-                      </div>
-                    </details>
+                    <TwinNotice twins={twins} use={setChosen} reason={twinReason} setReason={setTwinReason} error={shown ? errors["duplicate_reason"] : undefined} />
+                    <CustomerFields value={person} onChange={setPerson} errors={shown ? errors : {}} />
                     <button type="button" className="text-button" onClick={() => setMode("search")}>Rechercher un client existant</button>
                   </>
                 )}
@@ -184,9 +190,10 @@ export function Intake({ initial, openCase, received }: { initial: string; openC
           </section>
           <section className="section-card">
             <h2>Demande du client</h2>
-            <label className="form-field"><span>Motif <b>*</b></span><textarea required rows={2} maxLength={2000} value={visit.reason} placeholder="Ex. choc avant gauche, aile enfoncée" onChange={(e) => setVisit({ ...visit, reason: e.target.value })} /></label>
+            <label className="form-field" data-champ="reason"><span>Motif <b>*</b></span><textarea required rows={2} maxLength={2000} value={visit.reason} placeholder="Ex. choc avant gauche, aile enfoncée" onChange={(e) => setVisit({ ...visit, reason: e.target.value })} />{err("reason")}</label>
             <div className="form-grid">
               {input("Kilométrage", visit.mileage, (mileage) => setVisit({ ...visit, mileage: mileage.replace(/\D/g, "").slice(0, 7) }), { inputMode: "numeric" })}
+              {!DEMO_BUILD && <label className="form-field"><span>Qui prend en charge les réparations ?</span><select value={visit.care} onChange={(e) => setVisit({ ...visit, care: e.target.value })}><option value="">À préciser plus tard</option>{Object.entries(careModes).filter(([k]) => k !== "autre").map(([k, v]) => <option key={k} value={k}>{v}</option>)}</select></label>}
               {!DEMO_BUILD && input("Rendez-vous d’estimation (facultatif)", visit.estimate, (estimate) => setVisit({ ...visit, estimate }), { type: "datetime-local" })}
               {input("Livraison souhaitée", visit.expected, (expected) => setVisit({ ...visit, expected }), { type: "date" })}
             </div>

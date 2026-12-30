@@ -7,6 +7,7 @@ export const Route = createFileRoute("/clients")({
     kind: z.string().optional(),
     id: z.string().optional(),
     page: z.number().optional(),
+    champ: z.string().optional(),
   }),
   head: () => ({
     meta: [

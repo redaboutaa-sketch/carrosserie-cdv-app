@@ -144,7 +144,7 @@ export type Quote = {
   final_slot?: unknown;
 };
 /** Contrôle avant finalisation, calculé par la base. */
-export type QuoteIssue = { code: string; level: "bloquant" | "avertissement"; message: string };
+export type QuoteIssue = { code: string; level: "bloquant" | "avertissement"; message: string; entity?: string; field?: string };
 export type Invoice = {
   id: string;
   number: string;

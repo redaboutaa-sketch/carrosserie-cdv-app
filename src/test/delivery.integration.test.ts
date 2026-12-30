@@ -37,7 +37,7 @@ describe.skipIf(!(URL && ANON && SERVICE))("livraison et clôture", { timeout: 3
     const p = plate();
     const c = ok(await by.accueil.rpc("receive_vehicle", { p_data: { plate: p, vehicle: fullVehicle, customer: person(p), reason: "Choc fictif", mileage: "1200" } })) as string;
     await complete(c);
-    const q = ok(await by.administratif.rpc("quote_action", { p_action: "save", p_id: null, p_data: { case_id: c, customer_name: "Client Fictif", customer_address: "1 rue de l’Essai, 59000 Lille", customer_address: "1 rue de l’Essai, 59000 Lille", vat_rate: 20, lines: [{ kind: "T1", label: "Travail", qty: 1, unit_price: 100 }], ...(insurance ? { insurance } : {}) } })) as string;
+    const q = ok(await by.administratif.rpc("quote_action", { p_action: "save", p_id: null, p_data: { case_id: c, customer_name: "Client Fictif", customer_address: "1 rue de l’Essai, 59000 Lille", vat_rate: 20, lines: [{ kind: "T1", label: "Travail", qty: 1, unit_price: 100 }], ...(insurance ? { insurance } : {}) } })) as string;
     ok(await by.administratif.rpc("quote_action", { p_action: "accept", p_id: await finalize(q), p_data: await accord(c) }));
     expect((await edl(c, "reception")).error?.message ?? "").toBe("");
     const t = ok(await by.chef_atelier.rpc("save_task", { p_id: null, p_case: c, p_data: { title: "Réparer", category: "Peinture", assignee_id: ids.technicien } })) as string;

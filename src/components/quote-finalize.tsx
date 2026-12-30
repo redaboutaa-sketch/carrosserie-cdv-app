@@ -7,6 +7,7 @@ import { supabase } from "@/lib/supabase";
 import { documentBlob } from "@/lib/quote-pdf";
 import { companySchema, quoteValidUntil, totals, type CompanyInfo, type Quote, type QuoteIssue } from "@/lib/quotes";
 import { PdfPreviewButton } from "./pdf-preview";
+import { FixLink } from "./dossier/quality-panel";
 import { useQuotes } from "./quotes-provider";
 import { useWorkshop } from "./workshop-provider";
 
@@ -82,8 +83,7 @@ export function FinalizePanel({ q, edit }: { q: Quote; edit: () => void }) {
                   <div className="alert-box" role="alert">
                     <div>
                       <b>Impossible de finaliser le devis : {blocking.length === 1 ? "une information doit être complétée" : `${blocking.length} informations doivent être complétées`}</b>
-                      <ul>{blocking.map((i) => <li key={i.code}>{i.message}</li>)}</ul>
-                      <button className="text-button" onClick={() => { close(); edit(); }}>Modifier le devis</button>
+                      <ul>{blocking.map((i) => <li key={i.code}>{i.message} {i.entity ? <FixLink issue={i} caseId={q.case_id} done={close} /> : <button className="text-button" onClick={() => { close(); edit(); }}>Modifier le devis</button>}</li>)}</ul>
                     </div>
                   </div>
                 )}

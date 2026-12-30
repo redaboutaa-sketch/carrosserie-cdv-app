@@ -1,4 +1,5 @@
 import { plateKey, type Customer, type Registry, type Vehicle } from "./registry";
+import { siretOk } from "./quality";
 import type { Case } from "./workshop";
 
 const plain = (s: string) => s.normalize("NFD").replace(/\p{Diacritic}/gu, "").toLowerCase().trim();
@@ -28,14 +29,15 @@ export function searchCustomers(query: string, customers: Customer[], limit = 6)
     })
     .slice(0, limit);
 }
-/** Fiches qui ressemblent à un nouveau client : même e-mail, même téléphone ou même nom. */
-export function similarCustomers(input: { name: string; phone: string; email: string }, customers: Customer[]) {
+/** Fiches qui ressemblent à un nouveau client : même e-mail, même téléphone, même SIRET ou même nom. */
+export function similarCustomers(input: { name: string; phone: string; email: string; siret?: string }, customers: Customer[]) {
   const name = plain(input.name).split(/\s+/).sort().join(" ");
   const phone = digits(input.phone);
   const email = plain(input.email);
   return customers.filter(
     (c) =>
       (email.length > 3 && plain(c.email) === email) ||
+      (!!input.siret && siretOk(input.siret) && c.siret.replace(/\s/g, "") === input.siret.replace(/\s/g, "")) ||
       (phone.length >= 9 && digits(c.phone) === phone) ||
       (name.length > 3 && plain(c.name).split(/\s+/).sort().join(" ") === name),
   );

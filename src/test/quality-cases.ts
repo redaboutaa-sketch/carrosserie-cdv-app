@@ -1,0 +1,6 @@
+/** Mêmes exemples pour l’écran (quality.test.ts) et pour la base (quality.integration.test.ts). Données fictives. */
+export const phones: [string, string | null][] = [["06 12 34 56 78", "+33612345678"], ["+33 (0)6 12 34 56 78", "+33612345678"], ["0033612345678", "+33612345678"], ["03.20.11.22.33", "+33320112233"], ["+32 470 12 34 56", "+32470123456"], ["0612", null], ["+331234", null], ["00000000", null], ["abc", null], ["", null]];
+export const plates: [string, string | null][] = [["ab123cd", "AB-123-CD"], ["AB-123-CD", "AB-123-CD"], ["123 abc 59", "123 ABC 59"], ["1234 AB 2A", "1234 AB 2A"], ["99 XX 974", "99 XX 974"], ["AI123CD", null], ["B-MW 1234", null], ["", null]];
+export const sirets: [string, boolean][] = [["73282932000074", true], ["732 829 320 00074", true], ["73282932000075", false], ["35600000000048", true], ["00000000000000", false], ["", false]];
+export const names: [string, boolean][] = [["O’Brien", true], ["Jean-Éric", true], ["de La Tour", true], ["Testard", true], ["N/A", false], ["inconnu", false], ["test", false], ["12", false], ["---", false]];
+export const emails: [string, boolean][] = [["a.b@orange.fr", true], ["x@example.test", true], ["a@b", false], ["inconnu@gmail.com", false], ["x@example.com", false], ["a..b@free.fr", false], ["é@free.fr", false]];

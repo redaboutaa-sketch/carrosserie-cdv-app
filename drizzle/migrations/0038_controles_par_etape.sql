@@ -144,8 +144,8 @@ BEGIN
   SELECT * INTO c FROM cases WHERE id = p_case FOR UPDATE;
   IF c.id IS NULL THEN RAISE EXCEPTION 'Dossier introuvable'; END IF;
   IF c.returned_at IS NOT NULL OR c.closed_at IS NOT NULL THEN RAISE EXCEPTION 'Ce dossier est clos'; END IF;
-  v_claim := c.claim;
   IF p_data ? 'claim' THEN
+    IF NOT is_office() THEN RAISE EXCEPTION 'Les informations d’assurance sont réservées à l’accueil et à l’administratif'; END IF;
     IF jsonb_typeof(p_data->'claim') <> 'object' OR length((p_data->'claim')::text) > 6000 THEN RAISE EXCEPTION 'Informations d’assurance invalides'; END IF;
     SELECT coalesce(jsonb_object_agg(key, CASE WHEN jsonb_typeof(value) = 'string' THEN to_jsonb(btrim(value #>> '{}')) ELSE value END), '{}') INTO v_claim FROM jsonb_each(p_data->'claim')
      WHERE key IN ('insurer', 'number', 'date', 'policy', 'expert', 'expert_contact', 'report', 'approval', 'approval_ref', 'deductible', 'covered') AND value <> 'null' AND value #>> '{}' <> '';
@@ -156,7 +156,8 @@ BEGIN
   END IF;
   v_customer := CASE WHEN p_data ? 'customer_id' THEN (p_data->>'customer_id')::uuid ELSE c.customer_id END;
   IF v_customer IS NOT NULL AND NOT EXISTS(SELECT 1 FROM customers WHERE id = v_customer AND merged_into IS NULL) THEN RAISE EXCEPTION 'Client introuvable'; END IF;
-  UPDATE cases SET care_mode = coalesce(p_data->>'care_mode', care_mode), care_note = left(btrim(coalesce(p_data->>'care_note', care_note)), 500), damage = left(btrim(coalesce(p_data->>'damage', damage)), 4000), claim = v_claim, customer_id = v_customer WHERE id = c.id;
+  UPDATE cases SET care_mode = coalesce(p_data->>'care_mode', care_mode), care_note = left(btrim(coalesce(p_data->>'care_note', care_note)), 500), damage = left(btrim(coalesce(p_data->>'damage', damage)), 4000), customer_id = v_customer WHERE id = c.id;
+  IF v_claim IS NOT NULL THEN INSERT INTO case_claims(case_id, data, updated_by) VALUES (c.id, v_claim, auth.uid()) ON CONFLICT (case_id) DO UPDATE SET data = excluded.data, updated_at = now(), updated_by = excluded.updated_by; END IF;
   INSERT INTO events(case_id, actor_id, title) VALUES (c.id, auth.uid(), 'Informations du dossier mises à jour · ' || (SELECT string_agg(CASE key WHEN 'care_mode' THEN 'prise en charge' WHEN 'claim' THEN 'assurance' WHEN 'damage' THEN 'dommages' WHEN 'customer_id' THEN 'client' ELSE 'précisions' END, ', ') FROM jsonb_object_keys(p_data) key));
 END $$;
 
@@ -193,6 +194,19 @@ SELECT pg_temp.patch('public.quote_issues(quotes)', '  RETURN r;', '  IF c.id IS
     r := (SELECT coalesce(jsonb_agg(CASE WHEN i->>''code'' = ''adresse'' THEN i || ''{"level": "bloquant"}'' ELSE i END ORDER BY n), ''[]'') FROM jsonb_array_elements(r) WITH ORDINALITY x(i, n));
   END IF;
   RETURN r;');
+SELECT pg_temp.patch('public.quote_issues(quotes)', '  IF btrim(q.customer_address) = ''''', '  IF btrim(q.customer_email) <> '''' AND EXISTS(SELECT 1 FROM public.customers k WHERE k.id = c.customer_id AND k.email <> '''' AND lower(k.email) <> lower(btrim(q.customer_email))) THEN r := r || jsonb_build_object(''code'', ''email_different'', ''level'', ''avertissement'', ''message'', ''L’adresse e-mail du devis diffère de celle de la fiche client''); END IF;
+  IF btrim(q.customer_address) = ''''');
+-- 4. Envoi : une adresse signalée comme rejetée ne reçoit plus rien tant qu'elle n'est pas corrigée.
+CREATE FUNCTION public.assert_recipient(p_case uuid, p_email text) RETURNS void LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path TO 'public' AS $$
+BEGIN
+  IF EXISTS(SELECT 1 FROM cases c JOIN customers k ON k.id = c.customer_id WHERE c.id = p_case AND k.email_rejected_at IS NOT NULL AND lower(k.email) = lower(btrim(p_email))) THEN
+    RAISE EXCEPTION 'L’adresse e-mail du client est signalée comme rejetée : corrigez sa fiche avant l’envoi'; END IF;
+END $$;
+SELECT pg_temp.patch('public.claim_quote_send(uuid)', '  missing := public.company_missing_fields();', '  PERFORM public.assert_recipient(q.case_id, q.customer_email);
+  missing := public.company_missing_fields();');
+CREATE FUNCTION public.guard_signature_recipient() RETURNS trigger LANGUAGE plpgsql SECURITY DEFINER SET search_path TO 'public' AS $$
+BEGIN PERFORM assert_recipient(NEW.case_id, NEW.signer_email); RETURN NEW; END $$;
+CREATE TRIGGER guard_signature_recipient BEFORE INSERT ON public.signature_requests FOR EACH ROW EXECUTE FUNCTION public.guard_signature_recipient();
 -- 6. Réception : le devis accepté reste vérifié d'abord, puis l'identité du véhicule et du client.
 SELECT pg_temp.patch('public.sign_inspection(uuid,integer,uuid[],jsonb,jsonb)', '    IF jsonb_typeof(d->''keys'') IS DISTINCT FROM ''number'' THEN RAISE EXCEPTION ''Renseignez le nombre de clés remises''; END IF;',
   '    IF jsonb_typeof(d->''keys'') IS DISTINCT FROM ''number'' THEN RAISE EXCEPTION ''Renseignez le nombre de clés remises''; END IF;
@@ -251,7 +265,7 @@ END $$;
 
 -- ------------------------------------------------------------ Droits : aucun accès anonyme, fonctions internes fermées
 DO $$ DECLARE f regprocedure; BEGIN
-  FOR f IN SELECT oid::regprocedure FROM pg_proc WHERE pronamespace = 'public'::regnamespace AND proname IN ('phone_e164', 'plate_format', 'siret_ok', 'placeholder', 'person_name_ok', 'email_ok', 'set_case_customer', 'customer_checks', 'vehicle_checks', 'case_checks', 'gate_issues', 'assert_gate', 'gate_text',
+  FOR f IN SELECT oid::regprocedure FROM pg_proc WHERE pronamespace = 'public'::regnamespace AND proname IN ('phone_e164', 'plate_format', 'siret_ok', 'placeholder', 'person_name_ok', 'email_ok', 'set_case_customer', 'customer_checks', 'vehicle_checks', 'case_checks', 'gate_issues', 'assert_gate', 'gate_text', 'assert_recipient', 'guard_signature_recipient',
     'case_quality', 'customer_matches', 'set_email_rejected', 'merge_customers', 'save_case_quality', 'grant_exception', 'revoke_exception', 'quality_board', 'record_quality', 'save_customer', 'save_vehicle') LOOP
     EXECUTE format('REVOKE ALL ON FUNCTION %s FROM PUBLIC, anon, authenticated', f); END LOOP;
   -- Colonne calculée : le serveur doit pouvoir l'évaluer quand il écrit une fiche.

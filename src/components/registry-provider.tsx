@@ -13,19 +13,24 @@ import {
   customerSchema,
   vehicleSchema,
   type Registry,
-  type CustomerInput,
-  type VehicleInput,
+  type CustomerForm,
+  type VehicleForm,
   type Customer,
   type Vehicle,
 } from "@/lib/registry";
+/** La base refuse d’écraser une fiche modifiée entre-temps par quelqu’un d’autre. */
+const seen = (rows: { id: string; updated_at?: string }[] | undefined, id: string | undefined) => {
+  const at = rows?.find((r) => r.id === id)?.updated_at;
+  return at ? { seen_at: at } : {};
+};
 const RegistryContext = createContext<null | {
   data: Registry;
   loading: boolean;
   error: boolean;
   retry: () => void;
   busy: boolean;
-  saveCustomer: (p: CustomerInput, id?: string) => Promise<string>;
-  saveVehicle: (p: VehicleInput, id?: string) => Promise<string>;
+  saveCustomer: (p: CustomerForm, id?: string) => Promise<string>;
+  saveVehicle: (p: VehicleForm, id?: string) => Promise<string>;
   linkCase: (caseId: string, vehicleId: string) => Promise<void>;
   createCase: (vehicleId: string, p: Record<string, string>) => Promise<string | null>;
 }>(null);
@@ -44,11 +49,12 @@ export function RegistryProvider({ children }: { children: ReactNode }) {
         const { data, error } = await supabase
           .from("customers")
           .select("*")
+          .is("merged_into", null)
           .order("id")
           .range(offset, offset + 199)
           .abortSignal(signal);
         if (error) throw error;
-        customers.push(...((data ?? []) as Customer[]));
+        customers.push(...((data ?? []) as unknown as Customer[]));
         if ((data?.length ?? 0) < 200) break;
       }
       for (let offset = 0; ; offset += 200) {
@@ -59,7 +65,7 @@ export function RegistryProvider({ children }: { children: ReactNode }) {
           .range(offset, offset + 199)
           .abortSignal(signal);
         if (error) throw error;
-        vehicles.push(...((data ?? []) as Vehicle[]));
+        vehicles.push(...((data ?? []) as unknown as Vehicle[]));
         if ((data?.length ?? 0) < 200) break;
       }
       return { customers, vehicles };
@@ -69,7 +75,7 @@ export function RegistryProvider({ children }: { children: ReactNode }) {
     mutationFn: async (a: {
       kind: "customer" | "vehicle" | "link" | "create";
       id?: string;
-      data: Record<string, string>;
+      data: Record<string, unknown>;
     }) => {
       if (a.kind === "customer") {
         const p = customerSchema.parse(a.data);
@@ -79,7 +85,7 @@ export function RegistryProvider({ children }: { children: ReactNode }) {
           return id;
         }
         const { data, error } = await supabase.rpc("save_customer", {
-          p_data: p,
+          p_data: { ...p, ...seen(q.data?.customers, a.id) } as never,
           ...(a.id ? { p_id: a.id } : {}),
         });
         if (error) throw error;
@@ -94,7 +100,7 @@ export function RegistryProvider({ children }: { children: ReactNode }) {
           return id;
         }
         const { data, error } = await supabase.rpc("save_vehicle", {
-          p_data: p,
+          p_data: { ...p, ...seen(q.data?.vehicles, a.id) } as never,
           ...(a.id ? { p_id: a.id } : {}),
         });
         if (error) throw error;
@@ -108,12 +114,12 @@ export function RegistryProvider({ children }: { children: ReactNode }) {
             throw Error(
               "Les immatriculations ne correspondent pas ou le dossier est déjà rattaché",
             );
-          await w.action("link_vehicle", a.id ?? null, a.data);
+          await w.action("link_vehicle", a.id ?? null, a.data as Record<string, string>);
           return null;
         }
         const { error } = await supabase.rpc("link_case_vehicle", {
           p_case: a.id!,
-          p_vehicle: a.data["vehicle_id"]!,
+          p_vehicle: a.data["vehicle_id"] as string,
         });
         if (error) throw error;
         return null;
@@ -123,7 +129,7 @@ export function RegistryProvider({ children }: { children: ReactNode }) {
           c = demo.customers.find((c) => c.id === v?.customer_id);
         if (!v || !c) throw Error("Fiche introuvable");
         await w.action("create", null, {
-          ...a.data,
+          ...(a.data as Record<string, string>),
           vehicle_id: v.id,
           plate: v.plate,
           brand: v.brand,
@@ -136,7 +142,7 @@ export function RegistryProvider({ children }: { children: ReactNode }) {
       }
       const { data, error } = await supabase.rpc("create_vehicle_case", {
         p_vehicle: a.id!,
-        p_data: a.data,
+        p_data: a.data as never,
       });
       if (error) throw error;
       return data;
@@ -149,7 +155,7 @@ export function RegistryProvider({ children }: { children: ReactNode }) {
       ]);
       toast.success("Enregistrement effectué");
     },
-    onError: (e) => toast.error(e instanceof Error ? e.message : "L’enregistrement a échoué"),
+    onError: (e) => toast.error(e instanceof Error ? e.message : ((e as { message?: string } | null)?.message ?? "L’enregistrement a échoué")),
   });
   return (
     <RegistryContext.Provider
@@ -169,7 +175,7 @@ export function RegistryProvider({ children }: { children: ReactNode }) {
           mutation
             .mutateAsync({
               kind: "vehicle",
-              data: { ...p, mileage: String(p.mileage) },
+              data: p,
               ...(id ? { id } : {}),
             })
             .then((id) => id!),

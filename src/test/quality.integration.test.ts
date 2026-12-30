@@ -1,5 +1,6 @@
 /** Qualité des données : règles par étape, doublons, exceptions, tableau de bord. Supabase JETABLE uniquement. */
 import { createClient } from "@supabase/supabase-js";
+import { emails, names, phones, plates, sirets } from "./quality-cases";
 import { beforeAll, describe, expect, it } from "vitest";
 import { acceptedQuote, draftReception, finalize, openCase, photo, saveQuote, service, signReception } from "./flow";
 
@@ -10,7 +11,8 @@ const who = ["responsable", "accueil", "administratif", "chef_atelier", "technic
 
 describe.skipIf(!(URL && ANON && SERVICE))("qualité des données", { timeout: 40_000 }, () => {
   const by = {} as Record<(typeof who)[number], ReturnType<typeof service>>, ids = {} as Record<(typeof who)[number], string>;
-  const ok = <T,>(r: { data: T; error: unknown }) => { expect((r.error as { message: string } | null)?.message ?? "").toBe(""); return r.data as NonNullable<T>; };
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  const ok = <R extends { data: any; error: unknown }>(r: R) => { expect((r.error as { message: string } | null)?.message ?? "").toBe(""); return r.data as NonNullable<R["data"]>; };
   const refused = (r: { error: { message: string } | null }, text: string) => expect(r.error?.message ?? "accepté").toContain(text);
   let n = 0;
   const seq = () => String(Date.now() % 1e6).padStart(6, "0") + String(++n % 100).padStart(2, "0");
@@ -168,6 +170,32 @@ describe.skipIf(!(URL && ANON && SERVICE))("qualité des données", { timeout: 4
     const c = await openCase(`QA${run}6`, { care_mode: "", quality_grace: true }); await acceptedQuote(c);
     expect(await issues(c, 3)).toContain("dossier.prise_en_charge");
     ok(await signReception(await draftReception(c)));
+  });
+  it("mêmes formats acceptés par la base et par l’écran", async () => {
+    const id = ok(await customer()) as string, db = service();
+    for (const [v, e164] of phones) expect(ok(await db.from("customers").update({ phone: v }).eq("id", id).select("phone_e164"))[0].phone_e164, v).toBe(e164);
+    const label = { siret: "client.siret", name: "client.nom", email: "client.email" };
+    const c = await openCase(`QA${run}7`), owner = ok(await db.from("cases").select("customer_id,vehicle_id").eq("id", c).single());
+    const state = async (code: string) => (ok(await by.accueil.rpc("case_quality", { p_case: c })) as { checks: { code: string; state: string }[] }).checks.find((k) => k.code === code)!.state === "ok";
+    await set("customers", owner.customer_id, { kind: "Professionnel", company: "Essai" });
+    for (const [v, good] of sirets) { await set("customers", owner.customer_id, { siret: v }); expect(await state(label.siret), v).toBe(good); }
+    for (const [v, good] of names) { await set("customers", owner.customer_id, { last_name: v }); expect(await state(label.name), v).toBe(good); }
+    for (const [v, good] of emails) { await set("customers", owner.customer_id, { email: v }); expect(await state(label.email), v).toBe(good); }
+    await set("vehicles", owner.vehicle_id, { plate_kind: "" });
+    for (const [v, good] of plates.filter(([p]) => p)) { await set("vehicles", owner.vehicle_id, { plate: `${v}` }); expect(await state("vehicule.immatriculation"), v).toBe(!!good); }
+    await set("vehicles", owner.vehicle_id, { plate: `QA${run}7`, plate_kind: "provisoire" });
+  });
+  it("assurance invisible des techniciens ; adresse rejetée : plus d’envoi", async () => {
+    const c = await openCase(`QA${run}8`, { care_mode: "mixte" });
+    refused(await by.chef_atelier.rpc("save_case_quality", { p_case: c, p_data: { claim: { insurer: "X" } } }), "réservées");
+    ok(await by.accueil.rpc("save_case_quality", { p_case: c, p_data: { claim: { insurer: "Assureur fictif", number: "S-2", date: "2026-12-01", covered: 10, deductible: 0 } } }));
+    ok(await service().from("tasks").insert({ case_id: c, title: "Fictive", category: "Peinture", assignee_id: ids.technicien }).select("id"));
+    expect(ok(await by.technicien.from("cases").select("id").eq("id", c))).toHaveLength(1);
+    expect(ok(await by.technicien.from("case_claims").select("*"))).toEqual([]);
+    expect(ok(await by.accueil.from("case_claims").select("data").eq("case_id", c))).toHaveLength(1);
+    const q = await finalize(await saveQuote(c, undefined, { customer_email: "client@example.test" })), who = ok(await service().from("cases").select("customer_id").eq("id", c).single()).customer_id;
+    ok(await by.accueil.rpc("set_email_rejected", { p_customer: who, p_rejected: true }));
+    refused(await by.administratif.rpc("claim_quote_send", { p_quote: q }), "rejetée");
   });
   it("tableau de bord : droits, indice et évolution ; le score n’ouvre aucun blocage", async () => {
     refused(await by.technicien.rpc("record_quality"), "Réservé"); refused(await by.accueil.rpc("quality_board"), "Réservé");

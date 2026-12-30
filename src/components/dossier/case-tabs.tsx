@@ -34,6 +34,7 @@ import { EarlyWorkPanel } from "./early-work";
 import { ReadyEmailControl } from "./ready-email";
 import { QuoteWork, useQuoteWork } from "./quote-work";
 import { AcceptQuoteForm } from "./accept-quote";
+import { CaseQualityPanel } from "./quality-panel";
 import { ClosingPanel, NoFollowUp } from "./closing";
 import { TaskCard } from "./task-card";
 
@@ -93,6 +94,7 @@ function Summary({ ctx: { c, j, go, supervisor } }: Props) {
           <p className="form-hint">Passages précédents : {previous.map((v) => <button key={v.id} type="button" className="text-button" onClick={() => w.openCase(v.id)}>{v.number ? caseLabel(v.number) : ""} du {dateLabel(v.entry_date)}</button>)}</p>
         )}
       </section>
+      {supervisor && <CaseQualityPanel c={c} />}
       <CaseFollowup c={c} />
       <section className="section-card">
         <div className="section-row"><h2>Interventions</h2><Progress vehicle={c} tasks={w.data.tasks} /></div>

@@ -1,4 +1,4 @@
-import { isAdmin, isOffice, isTechnician, isWorker, roleLabels } from "@/lib/roles";
+import { isAdmin, isBilling, isLead, isOffice, isTechnician, isWorker, roleLabels } from "@/lib/roles";
 import { DEMO_BUILD } from "@/lib/demo";
 import { Link, useRouterState, type LinkProps } from "@tanstack/react-router";
 import {
@@ -25,6 +25,7 @@ import {
   UserCog,
   Wrench,
   KeyRound,
+  ListChecks,
 } from "lucide-react";
 import { useState, type ReactNode } from "react";
 import type { Role } from "@/lib/workshop";
@@ -58,6 +59,7 @@ const nav: { title?: string; items: Item[] }[] = [
   { title: "Administration", items: [
     { to: "/rentabilite", label: "Rentabilité", icon: TrendingUp, show: isAdmin },
     { to: "/objectifs", label: "Objectifs", icon: Target, show: isAdmin },
+    { to: "/qualite", label: "Qualité des données", icon: ListChecks, show: (r) => isLead(r) || isBilling(r) },
     { to: "/utilisateurs", label: "Utilisateurs", icon: UserCog, show: isAdmin },
     { to: "/parametres", label: "Paramètres", icon: Settings, show: isOffice },
   ] },

@@ -15,31 +15,33 @@ import {
   FileText,
   ShieldCheck,
 } from "lucide-react";
-import { toast } from "sonner";
 import { WorkshopShell } from "./workshop-shell";
 import { CaseTeam } from "./pilotage/assign";
 import { ReceiveButton } from "./reception/gate";
 import { quoteStateLabels } from "@/lib/reception";
 import { useWorkshop } from "./workshop-provider";
 import { useRegistry } from "./registry-provider";
-import { Field, Modal } from "./workshop-dialogs";
+import { CustomerDialog, VehicleDialog } from "./registry-form";
+import { CustomerTwins, EmailState, RegistryHistory } from "./registry-admin";
 import { Plate, StatusBadge, dateLabel } from "./workshop-shared";
 import {
   customerKinds,
-  customerSchema,
-  vehicleSchema,
   plateKey,
   canLinkCase,
+  isPro,
   type Customer,
   type Vehicle,
 } from "@/lib/registry";
 import { caseStatus, type Case, type Task } from "@/lib/workshop";
+import { countryName, phoneLabel, plateKinds } from "@/lib/quality";
 import { supabase } from "@/lib/supabase";
 export type RegistrySearch = {
   q?: string | undefined;
   kind?: string | undefined;
   id?: string | undefined;
   page?: number | undefined;
+  /** Champ à compléter : la fiche s’ouvre en modification sur ce champ. */
+  champ?: string | undefined;
 };
 export function RegistryPage({
   mode,
@@ -93,6 +95,11 @@ export function RegistryPage({
     setEditing(row);
     setOwner(ownerId);
     setForm(kind);
+  }
+  const champ = search.champ;
+  function closeForm() {
+    setForm(null);
+    if (champ) change({ champ: undefined });
   }
   const allowed = DEMO_BUILD || isSupervisor(w.role);
   // Le chef d’atelier consulte les clients et gère les véhicules.
@@ -169,18 +176,24 @@ export function RegistryPage({
                     <>
                       <span className="badge neutral">{customer.kind}</span>
                       <dl className="registry-facts">
-                        <Fact label="Téléphone" value={customer.phone} />
+                        <Fact label="Téléphone" value={phoneLabel(customer.phone)} />
                         <Fact label="E-mail" value={customer.email} />
                         <Fact
                           label="Adresse"
-                          value={[customer.address, customer.postal_code, customer.city]
+                          value={[customer.address, customer.address_extra, customer.postal_code, customer.city, countryName(customer.country)]
                             .filter(Boolean)
                             .join(" · ")}
                         />
-                        <Fact label="Entreprise" value={customer.company} />
-                        <Fact label="SIRET" value={customer.siret} />
+                        {isPro(customer.kind) && <>
+                          <Fact label="Raison sociale" value={customer.company} />
+                          <Fact label="Contact" value={`${customer.first_name} ${customer.last_name}`.trim()} />
+                          <Fact label="SIRET" value={customer.siret} />
+                          <Fact label="N° de TVA" value={customer.vat_number} />
+                        </>}
+                        {customer.billing_address && <Fact label="Adresse de facturation" value={[customer.billing_address.name, customer.billing_address.address, customer.billing_address.address_extra, customer.billing_address.postal_code, customer.billing_address.city].filter(Boolean).join(" · ")} />}
                         <Fact label="Notes" value={customer.notes} />
                       </dl>
+                      <EmailState c={customer} />
                     </>
                   ) : (
                     <>
@@ -189,11 +202,14 @@ export function RegistryPage({
                       </h2>
                       <dl className="registry-facts">
                         <Fact label="Client" value={ownerRow?.name ?? ""} />
-                        <Fact label="VIN" value={vehicle!.vin} />
+                        {vehicle!.plate_kind && <Fact label="Immatriculation" value={`${plateKinds[vehicle!.plate_kind]} · ${vehicle!.plate_note}`} />}
+                        <Fact label="VIN" value={vehicle!.vin || vehicle!.vin_note} />
+                        <Fact label="Énergie" value={vehicle!.energy} />
+                        <Fact label="Couleur" value={[vehicle!.color, vehicle!.paint_code].filter(Boolean).join(" · code ")} />
                         <Fact label="Motorisation" value={vehicle!.engine} />
                         <Fact
                           label="Kilométrage"
-                          value={`${vehicle!.mileage.toLocaleString("fr-FR")} km`}
+                          value={vehicle!.mileage ? `${vehicle!.mileage.toLocaleString("fr-FR")} km` : ""}
                         />
                         <Fact
                           label="Première immatriculation"
@@ -268,7 +284,9 @@ export function RegistryPage({
                       </p>
                     )}
                   </section>
+                  {customer && <CustomerTwins c={customer} open={(id) => change({ id })} />}
                   <History key={selected.id} vehicles={owned} selectedVehicle={vehicle ?? null} />
+                  <RegistryHistory customer={customer?.id} vehicle={vehicle?.id} />
                 </div>
               </div>
             </>
@@ -387,61 +405,11 @@ export function RegistryPage({
               </div>
             </>
           )}
-          {form && (
-            <Modal
-              title={
-                form === "customer"
-                  ? editing
-                    ? "Modifier le client"
-                    : "Ajouter un client"
-                  : editing
-                    ? "Modifier le véhicule"
-                    : "Ajouter un véhicule"
-              }
-              description="Les fiches sont réservées à l’accueil et à l’encadrement."
-              close={() => setForm(null)}
-            >
-              <form
-                onSubmit={async (e) => {
-                  e.preventDefault();
-                  const p = Object.fromEntries(new FormData(e.currentTarget));
-                  try {
-                    const parsed =
-                      form === "customer"
-                        ? customerSchema.safeParse(p)
-                        : vehicleSchema.safeParse(p);
-                    if (!parsed.success) {
-                      toast.error(parsed.error.issues[0]?.message ?? "Vérifiez les champs");
-                      return;
-                    }
-                    const id =
-                      form === "customer"
-                        ? await r.saveCustomer(customerSchema.parse(p), editing?.id)
-                        : await r.saveVehicle(vehicleSchema.parse(p), editing?.id);
-                    setForm(null);
-                    if (
-                      (form === "customer" && mode === "clients") ||
-                      (form === "vehicle" && mode === "vehicules")
-                    )
-                      change({ id });
-                  } catch {}
-                }}
-              >
-                {form === "customer" ? (
-                  <CustomerFields row={editing as Customer | null} />
-                ) : (
-                  <VehicleFields row={editing as Vehicle | null} owner={owner} />
-                )}
-                <div className="modal-actions">
-                  <button type="button" className="button secondary" onClick={() => setForm(null)}>
-                    Annuler
-                  </button>
-                  <button className="button primary" disabled={r.busy}>
-                    Enregistrer la fiche
-                  </button>
-                </div>
-              </form>
-            </Modal>
+          {(form === "customer" || (champ && customer && editCustomers)) && (
+            <CustomerDialog key={selected?.id} row={champ ? customer! : (editing as Customer | null)} champ={champ} close={closeForm} saved={(id) => mode === "clients" && change({ id, champ: undefined })} />
+          )}
+          {(form === "vehicle" || (champ && vehicle)) && (
+            <VehicleDialog key={selected?.id} row={champ ? vehicle! : (editing as Vehicle | null)} owner={owner} champ={champ} close={closeForm} saved={(id) => mode === "vehicules" && change({ id, champ: undefined })} />
           )}
         </>
       )}
@@ -454,77 +422,6 @@ function Fact({ label, value }: { label: string; value: string }) {
       <dt>{label}</dt>
       <dd>{value || "Non renseigné"}</dd>
     </div>
-  );
-}
-function CustomerFields({ row }: { row: Customer | null }) {
-  return (
-    <>
-      <div className="form-grid">
-        <label className="form-field">
-          <span>Type de client</span>
-          <select name="kind" defaultValue={row?.kind ?? "Particulier"}>
-            {customerKinds.map((k) => (
-              <option key={k}>{k}</option>
-            ))}
-          </select>
-        </label>
-        <Field label="Nom du client" name="name" required value={row?.name ?? ""} />
-        <Field label="E-mail" name="email" type="email" value={row?.email ?? ""} />
-        <Field label="Téléphone" name="phone" type="tel" value={row?.phone ?? ""} />
-        <Field label="Adresse" name="address" value={row?.address ?? ""} />
-        <Field label="Code postal" name="postal_code" value={row?.postal_code ?? ""} />
-        <Field label="Ville" name="city" value={row?.city ?? ""} />
-        <Field label="Entreprise" name="company" value={row?.company ?? ""} />
-        <Field label="SIRET" name="siret" value={row?.siret ?? ""} />
-      </div>
-      <label className="form-field">
-        <span>Notes client</span>
-        <textarea name="notes" rows={2} maxLength={5000} defaultValue={row?.notes ?? ""} />
-      </label>
-    </>
-  );
-}
-function VehicleFields({ row, owner }: { row: Vehicle | null; owner: string }) {
-  const r = useRegistry();
-  return (
-    <>
-      <label className="form-field">
-        <span>Client propriétaire *</span>
-        <select required name="customer_id" defaultValue={row?.customer_id ?? owner}>
-          <option value="">Choisir un client</option>
-          {r.data.customers.map((c) => (
-            <option key={c.id} value={c.id}>
-              {c.name} · {c.kind}
-            </option>
-          ))}
-        </select>
-      </label>
-      <div className="form-grid">
-        <Field label="Immatriculation" name="plate" required value={row?.plate ?? ""} />
-        <label className="form-field">
-          <span>VIN (17 caractères)</span>
-          <input name="vin" maxLength={17} defaultValue={row?.vin ?? ""} />
-        </label>
-        <Field label="Marque" name="brand" required value={row?.brand ?? ""} />
-        <Field label="Modèle" name="model" required value={row?.model ?? ""} />
-        <Field label="Motorisation" name="engine" value={row?.engine ?? ""} />
-        <Field label="Kilométrage" name="mileage" type="number" value={String(row?.mileage ?? 0)} />
-        <Field
-          label="Première immatriculation"
-          name="first_registration"
-          type="date"
-          value={row?.first_registration ?? ""}
-        />
-      </div>
-      <label className="form-field">
-        <span>Notes véhicule</span>
-        <textarea name="notes" rows={2} maxLength={5000} defaultValue={row?.notes ?? ""} />
-      </label>
-      <p className="form-hint">
-        Identification automatique par plaque non connectée. Photos et documents restent accessibles
-        dans les dossiers liés.
-      </p>
-    </>
   );
 }
 function History({
