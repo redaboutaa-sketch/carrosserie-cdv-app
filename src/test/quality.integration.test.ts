@@ -126,12 +126,14 @@ describe.skipIf(!(URL && ANON && SERVICE))("qualité des données", { timeout: 4
     ok(await save({ insurer: "Assureur fictif", number: "S-1", date: "2026-12-01", approval: "recu", approval_ref: "ACC-9", deductible: 100, covered: 50 }));
     expect(await issues(c, 7)).not.toContain("dossier.accord_assurance");
   });
-  it("réception : devis accepté d’abord, puis VIN, énergie, couleur et mise en circulation", async () => {
+  it("réception : devis accepté d’abord, puis énergie, couleur et mise en circulation ; VIN facultatif", async () => {
     const c = await openCase(`QA${run}3`), v = ok(await service().from("cases").select("vehicle_id").eq("id", c).single()).vehicle_id;
     refused(await by.accueil.rpc("start_inspection", { p_case: c, p_kind: "reception" }), "tant que le devis n’a pas été accepté");
     await acceptedQuote(c); await set("vehicles", v, { vin_note: "", energy: "", color: "", first_registration: null });
     const i = await draftReception(c); refused(await signReception(i), "Réception impossible");
-    ok(await by.accueil.rpc("save_vehicle", { p_id: v, p_data: { vin: vin(), energy: "Diesel", color: "Bleu", first_registration: "2019-05-02" } }));
+    ok(await by.accueil.rpc("save_vehicle", { p_id: v, p_data: { energy: "Diesel", color: "Bleu", first_registration: "2019-05-02" } }));
+    expect(ok(await service().from("vehicles").select("vin, vin_note").eq("id", v).single())).toEqual({ vin: "", vin_note: "" });
+    expect(await issues(c, 6)).toEqual([]);
     ok(await signReception(i));
     expect(ok(await service().from("vehicles").select("mileage").eq("id", v).single()).mileage).toBe(1300);
   });

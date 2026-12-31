@@ -13,7 +13,7 @@ Ajouts des migrations `0037_qualite_donnees` et `0038_controles_par_etape`. Les 
 | customers | merged_into | référence | Fiche conservée après une fusion |
 | vehicles | energy, color, paint_code | texte | Énergie, couleur, code peinture |
 | vehicles | plate_kind, plate_note | texte | Cas particulier d’immatriculation et sa justification |
-| vehicles | vin_note | texte | Motif d’un VIN absent ou antérieur au format à 17 caractères |
+| vehicles | vin_note | texte | Motif d’un VIN antérieur au format à 17 caractères |
 | cases | customer_id | référence | Client du dossier, figé lors de la création |
 | cases | care_mode, care_note | texte | Qui prend en charge les réparations |
 | cases | damage | texte | Description des dommages |

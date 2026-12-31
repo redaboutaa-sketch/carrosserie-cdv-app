@@ -20,7 +20,7 @@
 | vehicule.immatriculation | Immatriculation | vehicule.plate | Toujours | 2 | Immatriculation non reconnue : corrigez-la ou indiquez le cas particulier et son motif | Non |
 | vehicule.marque | Marque | vehicule.brand | Toujours | 2 | Renseignez la marque | Non |
 | vehicule.modele | Modèle | vehicule.model | Toujours | 2 | Renseignez le modèle | Non |
-| vehicule.vin | VIN | vehicule.vin | Toujours | 6 | Renseignez le numéro de série (VIN) relevé sur la carte grise ou le véhicule | Non |
+| vehicule.vin | VIN (facultatif) | vehicule.vin | VIN renseigné | 6 | Le VIN comporte 17 caractères, sans I, O ni Q : corrigez-le ou laissez le champ vide | Non |
 | vehicule.mise_en_circulation | Première immatriculation | vehicule.first_registration | Véhicule immatriculé | 6 | Renseignez la date de première immatriculation | Non |
 | vehicule.energie | Énergie | vehicule.energy | Toujours | 6 | Choisissez l’énergie du véhicule | Non |
 | vehicule.couleur | Couleur | vehicule.color | Toujours | 6 | Renseignez la couleur du véhicule | Non |
