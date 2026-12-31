@@ -168,10 +168,10 @@ export function VehicleFields({ value, onChange, errors, before, vehicles, custo
   );
   const papers = (
     <>
-        <Input label="VIN (numéro de série)" name="vin" error={errors["vin"] ?? (twin ? `Ce VIN figure déjà sur la fiche ${twin.plate}` : undefined)} hint={`Repère E de la carte grise · ${value.vin.length}/17. Demandé avant la réception`}>
+        <Input label="VIN (numéro de série)" name="vin" error={errors["vin"] ?? (twin ? `Ce VIN figure déjà sur la fiche ${twin.plate}` : undefined)} hint={`Repère E de la carte grise · ${value.vin.length}/17. Facultatif`}>
           {(f) => <input {...f} autoCapitalize="characters" autoComplete="off" spellCheck={false} maxLength={25} value={value.vin} onChange={(e) => set({ vin: e.target.value.toUpperCase().replace(/[\s-]/g, "") })} />}
         </Input>
-        <Input label="VIN absent ou ancien : motif" name="vin_note" hint="Seulement si le véhicule n’a pas de VIN à 17 caractères">{(f) => <input {...f} maxLength={500} value={value.vin_note} onChange={(e) => set({ vin_note: e.target.value })} />}</Input>
+        <Input label="VIN ancien : motif" name="vin_note" hint="Seulement si le VIN saisi n’a pas 17 caractères">{(f) => <input {...f} maxLength={500} value={value.vin_note} onChange={(e) => set({ vin_note: e.target.value })} />}</Input>
         <Input label="Première immatriculation" name="first_registration" error={errors["first_registration"]} hint="Repère B. Demandée avant la réception">{(f) => <input {...f} type="date" value={value.first_registration} onChange={(e) => set({ first_registration: e.target.value })} />}</Input>
         <Input label="Énergie" name="energy" hint="Repère P.3. Demandée avant la réception">{(f) => <select {...f} value={value.energy} onChange={(e) => set({ energy: e.target.value })}><option value="">Non renseignée</option>{energies.map((k) => <option key={k}>{k}</option>)}</select>}</Input>
         {field("color", "Couleur", { hint: "Demandée avant la réception", placeholder: "Gris métallisé" })}

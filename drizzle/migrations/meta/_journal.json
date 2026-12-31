@@ -274,6 +274,13 @@
       "when": 1798833600000,
       "tag": "0038_controles_par_etape",
       "breakpoints": true
+    },
+    {
+      "idx": 39,
+      "version": "7",
+      "when": 1798920000000,
+      "tag": "0039_vin_facultatif",
+      "breakpoints": true
     }
   ]
 }
